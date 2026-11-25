@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Quest turn-in log line** (2026-11-25)
+  - Summary: Each quest a bot turns in is logged once (`[QUEST] <bot> turns in <id> <title> (level <n>)`).
+  - Why: Only give-ups were logged, so completions per bot-hour, the measure of questing health, could not be counted.
 - **Temple of Kotmogu leader stances and call-outs** (2026-11-24)
   - Summary: Every 20 s the side's bot leader projects both scores from the public score and picks balanced, hold,
     push or all-in with hysteresis; the side's bots shift their support and hunter split to match, and the leader

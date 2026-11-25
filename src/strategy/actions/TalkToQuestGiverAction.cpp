@@ -167,6 +167,16 @@ bool TalkToQuestGiverAction::TurnInQuest(Quest const* quest, Object* questGiver,
     return true;
 }
 
+namespace
+{
+// One line per turned-in quest, so quest completions per bot-hour can be measured next to the give-up lines.
+void LogTurnIn(Player* bot, Quest const* quest)
+{
+    SF_LOG_INFO("playerbots", "[QUEST] %s turns in %u %s (level %u)", bot->GetName().c_str(), quest->GetQuestId(),
+                quest->GetTitle().c_str(), bot->getLevel());
+}
+}  // namespace
+
 void TalkToQuestGiverAction::RewardNoItem(Quest const* quest, Object* questGiver, std::ostringstream& out)
 {
     if (bot->CanRewardQuest(quest, false))
@@ -177,6 +187,7 @@ void TalkToQuestGiverAction::RewardNoItem(Quest const* quest, Object* questGiver
         // 5.4.8: reward 0 still means "the fixed (non-choice) rewards only" - Player::RewardQuest(),
         // Player.cpp, guards `reward` against RewChoiceItemId[], same as AC.
         bot->RewardQuest(quest, 0, questGiver, false);
+        LogTurnIn(bot, quest);
     }
     else
     {
@@ -195,6 +206,7 @@ void TalkToQuestGiverAction::RewardSingleItem(Quest const* quest, Object* questG
         out << QuestStatusCompleteSingleReward(chat->FormatQuest(quest), FormatItemOrEmpty(itemId));
         BroadcastHelper::BroadcastQuestTurnedIn(botAI, bot, quest);  // AC TalkToQuestGiverAction.cpp:109/130
         bot->RewardQuest(quest, itemId, questGiver, true);
+        LogTurnIn(bot, quest);
     }
     else
     {
@@ -260,6 +272,7 @@ void TalkToQuestGiverAction::RewardMultipleItem(Quest const* quest, Object* ques
             }
             // 5.4.8: choice index -> reward item id - see the file header.
             bot->RewardQuest(quest, quest->RewardChoiceItemId[best], questGiver, true);
+            LogTurnIn(bot, quest);
             out << "Rewarded " << FormatItemOrEmpty(quest->RewardChoiceItemId[best]);
         }
         else
@@ -287,6 +300,7 @@ void TalkToQuestGiverAction::RewardMultipleItem(Quest const* quest, Object* ques
             uint32 firstId = *bestIds.begin();
             // 5.4.8: choice index -> reward item id - see the file header.
             bot->RewardQuest(quest, quest->RewardChoiceItemId[firstId], questGiver, true);
+            LogTurnIn(bot, quest);
 
             out << "Rewarded " << FormatItemOrEmpty(quest->RewardChoiceItemId[firstId]);
         }
