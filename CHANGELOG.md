@@ -100,6 +100,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **A bot on a break does not stay behind when its group moves on** (2026-11-25)
+  - Summary: A solo break ends when the bot joins a group or the Dungeon Finder, and a group break ends once the
+    leader is more than 20 yards away (it was 40), leaves the map or logs out.
+  - Why: In a Ragefire Chasm run a finder bot kept a solo break at the entrance and stood 37 yards behind the leader
+    until the run gave up.
 - **Trade chatter bots join the Trade channel** (2026-11-25)
   - Summary: A bot with a trade line joins its city's Trade channel first (the bots' channel joins at login were
     turned off), in the cities where the core lets a player join it; skipped lines log their reason at most every five

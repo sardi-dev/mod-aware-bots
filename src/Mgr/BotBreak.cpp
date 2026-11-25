@@ -4,6 +4,7 @@
 
 #include "BotBreak.h"
 
+#include "BreakFollowPolicy.h"
 #include "BotLfm.h"
 #include "BotVoice.h"
 #include "CellImpl.h"
@@ -43,8 +44,6 @@ namespace
     // Solo breaks look around this far for anything hostile when they are not in a town, group breaks this far.
     float const SOLO_SAFE_RADIUS = 30.0f;
     float const GROUP_SAFE_RADIUS = 45.0f;
-    // A group break ends when the player walks this far from the bot.
-    float const MASTER_FAR_DISTANCE = 40.0f;
     // A bot that turned an offer down is not offered another for this long.
     uint32 const REFUSED_COOLDOWN_S = 5 * SECONDS_PER_MINUTE;
     uint32 const FULL_PERCENT = 100;
@@ -295,6 +294,12 @@ namespace BotBreak
         uint32 const now = getMSTime();
         Group* group = bot->GetGroup();
         Player* master = botAI->GetMaster();
+        bool const leaderAvailable = master && master != bot && master->IsInWorld();
+        bool const sameMap = leaderAvailable && master->FindMap() == bot->FindMap();
+        float const leaderDistance = sameMap ? bot->GetDistance(master) : 0.0f;
+        bool const groupBreakInvalid = BreakFollowPolicy::EndGroupBreak(group != nullptr, leaderAvailable, sameMap, leaderDistance);
+        bool const soloBreakInvalid = BreakFollowPolicy::EndSoloBreak(
+            group != nullptr, sLFGMgr->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE);
 
         if (entry.state == State::OFFERED)
         {
@@ -302,9 +307,9 @@ namespace BotBreak
             bool ok = getMSTimeDiff(entry.offeredMs, now) < OFFER_LIFETIME_MS && bot->IsAlive() && !bot->IsInCombat() &&
                 !bot->IsInFlight() && !bot->IsInWater() && !bot->IsFlying() && !bot->GetVehicle() && !bot->IsMounted();
             if (ok && entry.group)
-                ok = group && !group->isBGGroup() && !AnyMemberFighting(group) && NothingHostileNear(bot, GROUP_SAFE_RADIUS);
+                ok = !groupBreakInvalid && !group->isBGGroup() && !AnyMemberFighting(group) && NothingHostileNear(bot, GROUP_SAFE_RADIUS);
             else if (ok)
-                ok = !group && (InTown(bot) || (Cfg().soloOutdoors && NothingHostileNear(bot, SOLO_SAFE_RADIUS)));
+                ok = !soloBreakInvalid && (InTown(bot) || (Cfg().soloOutdoors && NothingHostileNear(bot, SOLO_SAFE_RADIUS)));
 
             if (!ok)
             {
@@ -352,8 +357,7 @@ namespace BotBreak
             return;
         }
 
-        if (entry.group && master && master->IsInWorld() &&
-            (master->GetMapId() != bot->GetMapId() || bot->GetExactDist2d(master) > MASTER_FAR_DISTANCE))
+        if ((entry.group && groupBreakInvalid) || (!entry.group && soloBreakInvalid))
         {
             EndBreak(botAI, bot, "player left");
             return;
