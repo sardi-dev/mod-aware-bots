@@ -859,7 +859,12 @@ bool NewRpgBaseAction::InteractWithNpcOrGameObjectForQuest(BotGuid guid)
         if (status == QUEST_STATUS_COMPLETE && CanRewardQuestAC(bot, quest))
         {
             if (TurnInQuest(quest, guid))
+            {
                 LogEventQuest(bot, quest, "complete");
+                // The same line as a turn-in by talking to the quest giver, so completions per bot-hour can be counted.
+                SF_LOG_INFO("playerbots", "[QUEST] %s turns in %u %s (level %u)", bot->GetName().c_str(),
+                            quest->GetQuestId(), quest->GetTitle().c_str(), bot->getLevel());
+            }
             BroadcastHelper::BroadcastQuestTurnedIn(botAI, bot, quest);  // #322, AC NewRpgBaseAction.cpp:381
             botAI->GetRpgStatistic().questRewarded++;
             SF_LOG_DEBUG("playerbots", "[New RPG] %s turned in quest %u", bot->GetName().c_str(), quest->GetQuestId());

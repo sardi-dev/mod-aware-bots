@@ -14,7 +14,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
     teleported; one log line at the start and one at the end.
   - Why: In 3.3 hours the seven trial bots, all out questing, never reached an auction house (visits 0).
 - **Quest turn-in log line** (2026-11-25)
-  - Summary: Each quest a bot turns in is logged once (`[QUEST] <bot> turns in <id> <title> (level <n>)`).
+  - Summary: Each quest a bot turns in is logged once (`[QUEST] <bot> turns in <id> <title> (level <n>)`), from the
+    questing trips as well as from talking to a quest giver.
   - Why: Only give-ups were logged, so completions per bot-hour, the measure of questing health, could not be counted.
 - **Temple of Kotmogu leader stances and call-outs** (2026-11-24)
   - Summary: Every 20 s the side's bot leader projects both scores from the public score and picks balanced, hold,
