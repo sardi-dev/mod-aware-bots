@@ -1667,7 +1667,14 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
         bool const handInWalkStalled = HandInTripOwns(trip.dest) && QuestRetryPolicy::IsTransportWalkStall(why);
         // A dock wait that timed out is a transport failure too: it gets the stuck retry delay, not the next tick.
         bool const handInWaitTimedOut = HandInTripOwns(trip.dest) && !std::strcmp(why, "dock-wait-timeout");
+        bool const auctionTrip = AuctionTripOwns(trip.dest);
         EndTrip(trip, bot, now, why);
+        if (auctionTrip)
+        {
+            std::string const reason = std::string("abandoned: ") + why;
+            EndAuctionTrip(reason.c_str());
+            botAI->GetRpgInfo().ChangeToIdle();
+        }
         if (handInWalkStalled)
             FailHandInTrip(QuestRetryPolicy::TRANSPORT_WALK_STALLED);
         else if (handInWaitTimedOut)
@@ -1697,7 +1704,7 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
         // and fails the trip if the bot stays stuck. The same for an item fetch (BT-211) and an interaction trip (BT-212).
         if (trip.stuckTpIdx == trip.idx || target.GetMapId() != bot->GetMapId() || bot->IsInFlight() ||
             bot->GetTransport() || bot->GetVehicle() || bot->IsBeingTeleported() ||
-            botAI->HasPlayerNearby(bot->GetMap()->GetVisibilityRange()) || HandInTripOwns(trip.dest) ||
+            botAI->HasPlayerNearby(bot->GetMap()->GetVisibilityRange()) || AuctionTripOwns(trip.dest) || HandInTripOwns(trip.dest) ||
             ItemFetchOwns(trip.dest) || InteractTripOwns(trip.dest) || ExploreTripOwns(trip.dest))
             return abandon(why);
         trip.stuckTpIdx = trip.idx;

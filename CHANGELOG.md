@@ -7,6 +7,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Auction trips on repair and sale detours** (2026-11-25)
+  - Summary: An auction-enabled bot whose visit is due takes its next repair or sale detour to the nearest auctioneer of
+    its own faction within 1500 yards (`AiPlayerbot.Auction.TripMaxYards`), at most every 90 minutes
+    (`AiPlayerbot.Auction.TripCooldownMinutes`); the trip travels like a quest trip and is abandoned when stuck, never
+    teleported; one log line at the start and one at the end.
+  - Why: In 3.3 hours the seven trial bots, all out questing, never reached an auction house (visits 0).
 - **Quest turn-in log line** (2026-11-25)
   - Summary: Each quest a bot turns in is logged once (`[QUEST] <bot> turns in <id> <title> (level <n>)`).
   - Why: Only give-ups were logged, so completions per bot-hour, the measure of questing health, could not be counted.

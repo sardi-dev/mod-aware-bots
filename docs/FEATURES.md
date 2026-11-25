@@ -121,6 +121,7 @@ The module builds on mod-playerbots for AzerothCore and the Legends of Azeroth 5
 
 | Feature | What it does | Source | State |
 |---------|--------------|--------|-------|
+| Auction trips | Eligible trial bots on repair or sale detours travel to a nearby faction auctioneer when a visit is due | `AiPlayerbot.Auction.TripCooldownMinutes`, `AiPlayerbot.Auction.TripMaxYards` | off, beta |
 | Auction house selling | Random bots list whole stacks of what they looted, gathered or crafted at their faction's auction house, with the vendor trip's protections; listings run 12 or 24 hours | `AiPlayerbot.Auction.Enable` (0), `AiPlayerbot.Auction.LongListingMinGold`, `docs/economy/auction-wiring.md` | off, beta |
 | Auction house buying | Bots buy what they need with buyouts (never bids), from a quarter of their gold above the reserve per visit | `AiPlayerbot.Auction.Buy.Enable`, `MaxPurchasesPerVisit` | off, beta |
 | Mail | Bots collect the gold of sales and their expired items from the mailbox | `docs/economy/auction-wiring.md` | off, beta |

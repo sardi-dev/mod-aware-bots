@@ -452,7 +452,10 @@ bool NewRpgBaseAction::MoveFarOnQuestTrip(WorldPosition const& dest)
     // walking routes are left to MoveFarTo). Its stall teleport is off for quest trips (HandInTripOwns, ItemFetchOwns).
     if (bot->GetExactDist2d(dest.GetPositionX(), dest.GetPositionY()) >= QuestHandInPolicy::ROUTE_DIST)
     {
+        bool const auctionTrip = AuctionTripOwns(dest);
         int32 const routed = RoamTransportMove(dest, true, true);
+        if (auctionTrip && !AuctionTripOwns(dest))
+            return true;
         if (routed >= 0)
             return routed != 0;
     }

@@ -2098,7 +2098,13 @@ void PlayerbotAI::Reset(bool full)
         //_aiObjectContext->GetValue<TravelTarget*>("travel target")->Get()->setTarget(sTravelMgr->nullTravelDestination, sTravelMgr->nullWorldPosition, true);
         //_aiObjectContext->GetValue<TravelTarget*>("travel target")->Get()->setStatus(TRAVEL_STATUS_EXPIRED);
         //_aiObjectContext->GetValue<TravelTarget*>("travel target")->Get()->setExpireIn(1000);
+        bool const auctionActive = _rpgInfo.auctionTripActive;
+        WorldPosition const auctionDest = _rpgInfo.auctionTripDest;
+        uint32 const auctionLast = _rpgInfo.lastAuctionTripMs;
+        bool const auctionFinished = _rpgInfo.auctionTripFinished;
         _rpgInfo = NewRpgInfo();
+        _rpgInfo.lastAuctionTripMs = auctionLast;
+        _rpgInfo.auctionTripFinished = auctionFinished;
         // A running .botscenario survives the full reset a far teleport does: BotScenario::OnReset
         // re-arms it (re-applies the RPG status it needs, restarts its clock) from its own side
         // table, which was untouched by the _rpgInfo recreation above.
@@ -2113,6 +2119,21 @@ void PlayerbotAI::Reset(bool full)
                 _rpgInfo.ChangeToGoGrind(tripDest);
             else
                 _rpgInfo.ChangeToGoCamp(tripDest);
+        }
+        if (auctionActive)
+        {
+            auto const* camp = std::get_if<NewRpgInfo::GoCamp>(&_rpgInfo.data);
+            if (camp && camp->pos == auctionDest)
+            {
+                _rpgInfo.auctionTripActive = true;
+                _rpgInfo.auctionTripDest = auctionDest;
+            }
+            else
+            {
+                _rpgInfo.auctionTripFinished = true;
+                _rpgInfo.lastAuctionTripMs = getMSTime();
+                SF_LOG_INFO("playerbots", "[AUCTION] trip %s ends: abandoned: AI reset", bot->GetName().c_str());
+            }
         }
     }
 

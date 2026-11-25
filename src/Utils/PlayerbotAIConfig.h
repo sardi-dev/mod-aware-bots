@@ -254,6 +254,8 @@ public:
     uint32 auctionMaxActiveListings = 20;
     uint32 auctionMaxPurchasesPerVisit = 3;
     uint32 auctionVisitCooldownMinutes = 60;
+    uint32 auctionTripCooldownMinutes = 90;
+    uint32 auctionTripMaxYards = 1500;
     uint32 auctionSlicesPerTick = 3;
     bool auctionBuyEnable = true;
     uint32 auctionSummaryMinutes = 30;

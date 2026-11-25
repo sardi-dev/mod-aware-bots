@@ -39,6 +39,9 @@
 #include "BotSale.h"  // BT-149
 #include "BotAuction.h"  // design decision 0033
 #include "AuctionVisitPolicy.h"
+#include "AuctionTripPolicy.h"
+#include "NewRpgSpawnIndex.h"
+#include <mutex>
 #include "BotBreak.h"
 #include "BotPvpTalents.h"  // BT-323
 #include "BotTraining.h"
@@ -56,6 +59,65 @@ namespace
 // A named soak bot (AiPlayerbot.Auction.OnlyBots) in a town with an auction house in reach whose visit is allowed now; defined
 // with the errand code below.
 bool SoakAuctionVisitReady(PlayerbotAI* botAI, Player* bot);
+
+struct AuctionSpawn
+{
+    AuctionTripPolicy::Spawn spot;
+    uint32 entry;
+    std::vector<int32> events;
+};
+std::vector<AuctionSpawn> auctionSpawns;
+std::once_flag auctionSpawnsOnce;
+void BuildAuctionSpawns()
+{
+    auto const events = RpgSpawnIndex::EventSpawns(sGameEventMgr->mGameEventCreatureGuids);
+    for (auto const& row : sObjectMgr->GetAllCreatureData())
+    {
+        CreatureData const& data = row.second;
+        CreatureTemplate const* creature = sObjectMgr->GetCreatureTemplate(data.id);
+        if (!data.dbData || data.phaseid || data.phaseGroup || !RpgSpawnIndex::OpenWorld(data.mapid) || !creature ||
+            !((creature->npcflag | data.npcflag) & UNIT_NPC_FLAG_AUCTIONEER))
+            continue;
+        FactionTemplateEntry const* faction = sFactionTemplateStore.LookupEntry(creature->faction_A);
+        if (!faction) continue;
+        AuctionTripPolicy::House const house = (faction->ourMask & FACTION_MASK_ALLIANCE) ? AuctionTripPolicy::House::Alliance :
+            (faction->ourMask & FACTION_MASK_HORDE) ? AuctionTripPolicy::House::Horde : AuctionTripPolicy::House::Neutral;
+        if (house == AuctionTripPolicy::House::Neutral) continue;
+        AuctionSpawn spawn{{data.mapid, data.posX, data.posY, data.posZ, house}, data.id, {}};
+        auto const it = events.find(row.first);
+        if (it != events.end()) spawn.events = it->second;
+        auctionSpawns.push_back(std::move(spawn));
+    }
+}
+
+bool StartAuctionTrip(PlayerbotAI* ai, Player* bot)
+{
+    NewRpgInfo& info = ai->GetRpgInfo();
+    if (!AuctionTripPolicy::Due(BotAuction::SoakVisitDue(ai, bot), info.auctionTripFinished,
+                                getMSTimeDiff(info.lastAuctionTripMs, getMSTime()),
+                                sPlayerbotAIConfig->auctionTripCooldownMinutes)) return false;
+    std::call_once(auctionSpawnsOnce, BuildAuctionSpawns);
+    auto const active = QuestHubSearch::ActiveEventsSnapshot();
+    std::vector<AuctionTripPolicy::Spawn> candidates;
+    std::vector<AuctionSpawn const*> source;
+    for (auto const& spawn : auctionSpawns)
+        if (QuestHubSearch::EventSpawnShown(spawn.events, active))
+        { candidates.push_back(spawn.spot); source.push_back(&spawn); }
+    auto const house = bot->GetTeam() == ALLIANCE ? AuctionTripPolicy::House::Alliance : AuctionTripPolicy::House::Horde;
+    int const pick = AuctionTripPolicy::Nearest(candidates, bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(),
+                                               bot->GetPositionZ(), house, float(sPlayerbotAIConfig->auctionTripMaxYards));
+    if (pick < 0) return false;
+    auto const& chosen = *source[pick];
+    CreatureTemplate const* creature = sObjectMgr->GetCreatureTemplate(chosen.entry);
+    WorldPosition const dest(chosen.spot.map, chosen.spot.x, chosen.spot.y, chosen.spot.z, 0.0f);
+    info.ChangeToGoCamp(dest);
+    info.auctionTripDest = dest;
+    info.auctionTripActive = true;
+    SF_LOG_INFO("playerbots", "[AUCTION] trip %s -> %s (%.0f yd)", bot->GetName().c_str(),
+                creature ? creature->Name.c_str() : "?", bot->GetExactDist(&dest));
+    return true;
+}
+
 }  // namespace
 
 // #134 (flying bots): grind cells keep their z rounded to 50 yd (TravelMgr grind cells). A flying bot flies
@@ -325,6 +387,9 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
     if (BotScenario::IsStatusLocked(bot))
         return false;
     NewRpgStatus status = info.GetStatus();
+    auto const* auctionCamp = std::get_if<NewRpgInfo::GoCamp>(&info.data);
+    if (info.auctionTripActive && (!auctionCamp || auctionCamp->pos != info.auctionTripDest))
+        EndAuctionTrip("abandoned: status changed");
 
     // BT-254 (ported from mod-playerbots' "move stuck" trigger, with a player's recovery instead of its reset): a bot
     // whose status wants it moving and that stood within 5 yd for 3 minutes out of combat steps aside and picks a new task.
@@ -355,6 +420,7 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
                         bot->GetName().c_str(), RoamPolicy::STILL_MS / IN_MILLISECONDS, statusName.c_str(),
                         questNote.c_str(),
                         bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), bot->GetMapId());
+            if (info.auctionTripActive) EndAuctionTrip("abandoned: stood still");
             bot->StopMoving();
             bot->GetMotionMaster()->Clear();
             AI_VALUE(LastMovement&, "last movement").clear();
@@ -376,6 +442,11 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
                 (!info.lastRepairTripMs || GetMSTimeDiffToNow(info.lastRepairTripMs) > repairTripCooldown) &&
                 !BotRepair::FindNearbyRepairer(botAI, bot) && !BotSale::FindNearbyVendor(botAI, bot))
             {
+                if (StartAuctionTrip(botAI, bot))
+                {
+                    info.lastRepairTripMs = getMSTime();
+                    return true;
+                }
                 WorldPosition const camp = SelectRandomCampPos(bot);
                 if (camp != WorldPosition())
                 {
@@ -422,8 +493,13 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
             if (!data)
                 return false;
             // GO_CAMP -> WANDER_NPC
-            if (bot->GetExactDist(&data->pos) < 10.0f)
+            if (bot->GetMapId() == data->pos.GetMapId() && bot->GetExactDist(&data->pos) < 10.0f)
             {
+                if (info.auctionTripActive)
+                {
+                    EndAuctionTrip("arrived");
+                    info.lastForcedAuctionMs = 0;
+                }
                 info.ChangeToWanderNpc();
                 return true;
             }
@@ -589,11 +665,16 @@ bool NewRpgGoCampAction::Execute(Event /*event*/)
 {
     // #890 (BEYOND AC): no quest-giver detour while the bot's roam trip holds it for a transport leg - the detour to an NPC on
     // the Orgrimmar tower walked the waiting bot up and down the ramp and reset its dock wait (wait-again x12).
-    if (!RoamTransport::HoldsForTransportLeg(bot) && SearchQuestGiverAndAcceptOrReward())
+    if (!botAI->GetRpgInfo().auctionTripActive && !RoamTransport::HoldsForTransportLeg(bot) && SearchQuestGiverAndAcceptOrReward())
         return true;
 
     if (auto* data = std::get_if<NewRpgInfo::GoCamp>(&botAI->GetRpgInfo().data))
     {
+        if (botAI->GetRpgInfo().auctionTripActive)
+        {
+            WorldPosition const dest = data->pos;
+            return MoveFarOnQuestTrip(dest);
+        }
         if (MoveFarTo(data->pos))
             return true;
         return MoveRandomNear(10.0f);
@@ -898,6 +979,7 @@ void Keep(ErrandTargets& targets, Errand errand, WorldObject* object, Player* bo
 ErrandTargets FindErrandTargets(PlayerbotAI* botAI, Player* bot, ErrandPolicy::Town& town)
 {
     ErrandTargets targets{};
+    bool const auctionDue = BotAuction::SoakVisitDue(botAI, bot);
     // BT-323: Dual Talent Specialization for its PvP set is bought at a class trainer, like a player.
     bool const wantsDualSpec = BotPvpTalents::WantsDualSpec(bot);
     std::list<Unit*> units;
@@ -917,7 +999,13 @@ ErrandTargets FindErrandTargets(PlayerbotAI* botAI, Player* bot, ErrandPolicy::T
         if (creature->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_BANKER))
             Keep(targets, Errand::Bank, creature, bot);
         if (creature->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_AUCTIONEER))
-            Keep(targets, Errand::Auction, creature, bot);
+        {
+            FactionTemplateEntry const* faction = sFactionTemplateStore.LookupEntry(creature->getFaction());
+            bool const allianceHouse = faction && (faction->ourMask & FACTION_MASK_ALLIANCE);
+            bool const hordeHouse = faction && !allianceHouse && (faction->ourMask & FACTION_MASK_HORDE);
+            if (!auctionDue || (bot->GetTeam() == ALLIANCE ? allianceHouse : hordeHouse))
+                Keep(targets, Errand::Auction, creature, bot);
+        }
         if (creature->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_INNKEEPER))
             Keep(targets, Errand::Inn, creature, bot);
         if (creature->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_TRAINER_CLASS))
@@ -948,7 +1036,7 @@ ErrandTargets FindErrandTargets(PlayerbotAI* botAI, Player* bot, ErrandPolicy::T
     town.banker = targets[size_t(Errand::Bank)] != nullptr;
     town.auctioneer = targets[size_t(Errand::Auction)] != nullptr;
     town.innkeeper = targets[size_t(Errand::Inn)] != nullptr;
-    town.auctionDue = town.auctioneer && BotAuction::SoakVisitDue(botAI, bot);
+    town.auctionDue = town.auctioneer && auctionDue;
     return targets;
 }
 

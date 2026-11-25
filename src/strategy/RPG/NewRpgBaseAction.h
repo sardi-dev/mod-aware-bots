@@ -82,6 +82,8 @@ protected:
     void FailHandInTrip(char const* why);
     /// BT-210: dest is the running hand-in trip's ender, so a stuck move fails the trip instead of teleporting.
     bool HandInTripOwns(WorldPosition const& dest);
+    bool AuctionTripOwns(WorldPosition const& dest);
+    void EndAuctionTrip(char const* reason);
     /// BT-381: the bot stood still for minutes on RPG_DO_QUEST. The quest work it was on (a trip of any kind, or the
     /// plain walk to the objective) fails into the retry book the way a stuck move fails it, so the next pick leaves
     /// that quest alone for a while. Returns the quest id (0 when the status is not a quest).

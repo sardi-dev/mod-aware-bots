@@ -4305,6 +4305,9 @@ AiPlayerbot.Auction.MaxListingsPerVisit = 4
 AiPlayerbot.Auction.MaxPurchasesPerVisit = 3
 AiPlayerbot.Auction.MaxActiveListings = 20
 AiPlayerbot.Auction.VisitCooldownMinutes = 60
+# Minimum minutes between completed or abandoned auction trips, and maximum distance to a faction auctioneer.
+AiPlayerbot.Auction.TripCooldownMinutes = 90
+AiPlayerbot.Auction.TripMaxYards = 1500
 
 # 0 stops the purchases and leaves the selling and the mail (the soak's kill switch for buying).
 # Default: 1

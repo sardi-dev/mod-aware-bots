@@ -307,13 +307,17 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
     if (RoamTransport::Enabled())
     {
         bool const crossMap = dest.GetMapId() != bot->GetMapId();
+        bool const auctionTrip = AuctionTripOwns(dest);
         int32 const trip = RoamTransportMove(dest, crossMap, false);
+        if (auctionTrip && !AuctionTripOwns(dest))
+            return true;
         if (trip >= 0)
             return trip != 0;
         if (crossMap)
         {
             // No route (or the trip was abandoned): walking cannot reach another map, so drop the objective the way
             // AC drops a status it cannot serve (back to IDLE, a fresh roll on the next status update).
+            if (auctionTrip) EndAuctionTrip("abandoned: no route to destination map");
             info.ChangeToIdle();
             return true;
         }
@@ -322,9 +326,12 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
     // Long quest trips can benefit from a transport route before a ground walk stalls.
     if (newMove && RoamTransport::Enabled() && dest.GetMapId() == bot->GetMapId() &&
         bot->GetExactDist(&dest) > 2000.0f &&
-        (HandInTripOwns(dest) || ItemFetchOwns(dest) || InteractTripOwns(dest) || ExploreTripOwns(dest)))
+        (AuctionTripOwns(dest) || HandInTripOwns(dest) || ItemFetchOwns(dest) || InteractTripOwns(dest) || ExploreTripOwns(dest)))
     {
+        bool const auctionTrip = AuctionTripOwns(dest);
         int32 const trip = RoamTransportMove(dest, true, true);
+        if (auctionTrip && !AuctionTripOwns(dest))
+            return true;
         if (trip >= 0)
             return trip != 0;
     }
@@ -411,6 +418,12 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
         info.stuckTs = activeNow;
         info.stuckAttempts = 0;
         // BT-210 (owner rule: no teleport on a quest trip): a stuck hand-in trip fails and is retried later.
+        if (AuctionTripOwns(dest))
+        {
+            EndAuctionTrip("abandoned: stuck on the way");
+            info.ChangeToIdle();
+            return true;
+        }
         if (HandInTripOwns(dest))
         {
             FailHandInTrip("stuck on the way");
@@ -2195,6 +2208,22 @@ std::string ZoneName(uint32 zoneId)
     return area && area->m_AreaName ? std::string(area->m_AreaName) : std::to_string(zoneId);
 }
 }  // namespace QuestEnderIndex
+
+bool NewRpgBaseAction::AuctionTripOwns(WorldPosition const& dest)
+{
+    NewRpgInfo const& info = botAI->GetRpgInfo();
+    return info.auctionTripActive && info.auctionTripDest == dest;
+}
+
+void NewRpgBaseAction::EndAuctionTrip(char const* reason)
+{
+    NewRpgInfo& info = botAI->GetRpgInfo();
+    if (!info.auctionTripActive) return;
+    info.auctionTripActive = false;
+    info.auctionTripFinished = true;
+    info.lastAuctionTripMs = getMSTime();
+    SF_LOG_INFO("playerbots", "[AUCTION] trip %s ends: %s", bot->GetName().c_str(), reason);
+}
 
 bool NewRpgBaseAction::HandInTripOwns(WorldPosition const& dest)
 {
