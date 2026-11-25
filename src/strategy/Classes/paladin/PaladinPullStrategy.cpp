@@ -50,14 +50,13 @@ std::string PaladinPullStrategy::GetPullActionName() const
         bounceCheckedAt = now;
         bounceRisk = PullBouncePolicy::ShieldWouldBounce(NeighboursNearMark(botAI, botAI->GetBot(), target));
     }
-    if (!bounceRisk && botAI->CanCastSpell("avenger's shield", target))
+    auto const pull = PullBouncePolicy::ChoosePaladinPull(
+        !bounceRisk && botAI->CanCastSpell("avenger's shield", target),
+        botAI->CanCastSpell("judgement", target), botAI->CanCastSpell("reckoning", target));
+    if (pull == PullBouncePolicy::PaladinPull::Shield)
         return "avenger's shield";
-
-    // BT-050: 5.4.8 names the taunt Reckoning (62124); "hand of reckoning" never resolved, so the pull fell to Judgment
-    if (botAI->CanCastSpell("reckoning", target))
+    if (pull == PullBouncePolicy::PaladinPull::Taunt)
         return "hand of reckoning";
-
-    // Judgment is the single target fallback (the pull strategy's own action), as before this change.
     return PullStrategy::GetPullActionName();
 }
 

@@ -53,15 +53,27 @@ bool TrySpell(PlayerbotAI* ai, char const* spell, Unit* target)
     return spell && ai->CanCastSpell(spell, target) && ai->CastSpell(spell, target);
 }
 
-bool TryRanged(PlayerbotAI* ai, Player* tank, Unit* target)
+bool TryTaunt(PlayerbotAI* ai, Player* tank, Unit* target)
 {
     switch (tank->getClass())
     {
-        case CLASS_WARRIOR: return TrySpell(ai, "taunt", target) || TrySpell(ai, "heroic throw", target);
-        case CLASS_PALADIN: return TrySpell(ai, "reckoning", target) || TrySpell(ai, "avenger's shield", target);
-        case CLASS_DEATH_KNIGHT: return TrySpell(ai, "dark command", target) || TrySpell(ai, "death grip", target);
-        case CLASS_DRUID: return TrySpell(ai, "growl", target) || TrySpell(ai, "faerie fire", target);
+        case CLASS_WARRIOR: return TrySpell(ai, "taunt", target);
+        case CLASS_PALADIN: return TrySpell(ai, "reckoning", target);
+        case CLASS_DEATH_KNIGHT: return TrySpell(ai, "dark command", target);
+        case CLASS_DRUID: return TrySpell(ai, "growl", target);
         case CLASS_MONK: return TrySpell(ai, "provoke", target);
+        default: return false;
+    }
+}
+
+bool TryRangedDamage(PlayerbotAI* ai, Player* tank, Unit* target)
+{
+    switch (tank->getClass())
+    {
+        case CLASS_WARRIOR: return TrySpell(ai, "heroic throw", target);
+        case CLASS_PALADIN: return TrySpell(ai, "avenger's shield", target);
+        case CLASS_DEATH_KNIGHT: return TrySpell(ai, "death grip", target);
+        case CLASS_DRUID: return TrySpell(ai, "faerie fire", target);
         default: return false;
     }
 }
@@ -471,6 +483,11 @@ bool ReachAttackedMemberAction::Execute(Event /*event*/)
     if (bot->IsWithinLOSInMap(attacker))
     {
         rescueGuid = 0;
+        if (TryTaunt(botAI, bot, attacker))
+        {
+            LogRescue(attacker, victim, "taunt");
+            return true;
+        }
         // BT-162: only count known group attackers, never scan the map.
         std::set<Unit*> loose;
         for (GroupReference* ref = bot->GetGroup()->GetFirstMember(); ref; ref = ref->next())
@@ -491,7 +508,7 @@ bool ReachAttackedMemberAction::Execute(Event /*event*/)
             LogRescue(attacker, victim, "area");
             return true;
         }
-        if (TryRanged(botAI, bot, attacker))
+        if (TryRangedDamage(botAI, bot, attacker))
         {
             LogRescue(attacker, victim, "ranged");
             return true;

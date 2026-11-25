@@ -14,6 +14,13 @@ constexpr float BOUNCE_RADIUS = 12.0f;
 constexpr bool ShieldWouldBounce(unsigned neighboursNearMark) { return neighboursNearMark > 0; }
 
 constexpr bool InBounceRadius(float distanceToMark) { return distanceToMark <= BOUNCE_RADIUS; }
+
+enum class PaladinPull { Shield, Judgment, Taunt };
+// Keep the taunt ready for an enemy attacking another group member when damage can start the pull.
+constexpr PaladinPull ChoosePaladinPull(bool shieldSafeAndReady, bool judgmentReady, bool tauntReady)
+{
+    return shieldSafeAndReady ? PaladinPull::Shield : judgmentReady || !tauntReady ? PaladinPull::Judgment : PaladinPull::Taunt;
+}
 }
 
 #endif

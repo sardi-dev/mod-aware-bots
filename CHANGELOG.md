@@ -100,6 +100,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Tanks keep their taunt for a real rescue** (2026-11-25)
+  - Summary: The lost-aggro trigger fires only when the enemy is hitting someone other than the tank (not while the
+    opening throw is still in flight); a Protection paladin opens with Judgment when Avenger's Shield is not safe or
+    ready and keeps Reckoning for rescues; a rescue tries the direct taunt before ranged pickups.
+  - Why: In Scarlet Halls a level 29 paladin spent Reckoning half a second after its shield throw, then could not pick
+    up the hounds that killed the group.
 - **A bot on a break does not stay behind when its group moves on** (2026-11-25)
   - Summary: A solo break ends when the bot joins a group or the Dungeon Finder, and a group break ends once the
     leader is more than 20 yards away (it was 40), leaves the map or logs out.

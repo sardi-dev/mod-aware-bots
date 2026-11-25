@@ -19,6 +19,7 @@
 #include "AreaControlPolicy.h"
 #include "BotSkill.h"
 #include "CcDutyTargetValue.h"
+#include "TauntTargetPolicy.h"
 
 #include <string>
 
@@ -180,9 +181,9 @@ bool EnergyAvailable::IsActive() { return AI_VALUE2(uint8, "energy", "self targe
 bool LoseAggroTrigger::IsActive()
 {
     Unit* target = AI_VALUE(Unit*, "current target");
-    if (target && (target->GetTypeId() == TypeID::TYPEID_PLAYER))
-        return false;  // players have no threat: taunts only waste the cooldown
-    return !AI_VALUE2(bool, "has aggro", "current target");
+    Unit* victim = target ? target->GetVictim() : nullptr;
+    return TauntTargetPolicy::LostAggro(target != nullptr, target && target->GetTypeId() == TypeID::TYPEID_PLAYER,
+        victim != nullptr, victim == bot, AI_VALUE2(bool, "has aggro", "current target"));
 }
 
 bool HasAggroTrigger::IsActive() { return AI_VALUE2(bool, "has aggro", "current target"); }
