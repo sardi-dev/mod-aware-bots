@@ -159,6 +159,7 @@ namespace
         uint32 startMs = 0;
         uint32 phaseMs = 0;
         uint32 progressMs = 0;
+        TransportWalkPolicy::ActiveStallWatch walkStallWatch;
         float bestDist = 0.0f;
         uint32 transportEntry = 0;
         BotGuid transportGuid;
@@ -1653,6 +1654,14 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
     RoamTrip& trip = TripFor(bot);
     uint32 const now = getMSTime();
 
+    auto walkStalled = [&]() -> bool
+    {
+        bool const quest = HandInTripOwns(trip.dest) || ItemFetchOwns(trip.dest) ||
+                           InteractTripOwns(trip.dest) || ExploreTripOwns(trip.dest);
+        return TransportWalkPolicy::Stalled(trip.walkStallWatch, trip.progressMs, now, botAI->GetQuestClockMs(),
+                                            quest, kWalkStallMs);
+    };
+
     auto abandon = [&](char const* why) -> int32
     {
         bool const handInWalkStalled = HandInTripOwns(trip.dest) && QuestRetryPolicy::IsTransportWalkStall(why);
@@ -1826,6 +1835,7 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
         trip.dockTargetIdx = size_t(-1);
         trip.phase = TripPhase::Walk;
         trip.startMs = trip.phaseMs = trip.progressMs = now;
+        trip.walkStallWatch = {};
         trip.bestDist = -1.0f;
         trip.legs = 0;
         trip.transportEntry = 0;
@@ -2002,7 +2012,7 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
                     trip.bestDist = d;
                     trip.progressMs = now;
                 }
-                if (getMSTimeDiff(trip.progressMs, now) > kWalkStallMs)
+                if (walkStalled())
                     return stall("portal-walk-stall", from.point);
                 return MoveTo(from.point.GetMapId(), from.point.GetPositionX(), from.point.GetPositionY(),
                               from.point.GetPositionZ(), false, false, false, true) ? 1 : 0;
@@ -2106,7 +2116,7 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
                     trip.bestDist = d;
                     trip.progressMs = now;
                 }
-                if (getMSTimeDiff(trip.progressMs, now) > kWalkStallMs)
+                if (walkStalled())
                     return stall("taxi-walk-stall", from.point);
                 if (IsWaitingForLastMove(MovementPriority::MOVEMENT_NORMAL))
                     return 0;
@@ -2205,7 +2215,7 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
                         trip.bestDist = d;
                         trip.progressMs = now;
                     }
-                    if (getMSTimeDiff(trip.progressMs, now) > kWalkStallMs)
+                    if (walkStalled())
                     {
                         if (target != from.point)
                             return stall("dock-walk-stall", target);
@@ -2676,7 +2686,7 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
         trip.bestDist = d;
         trip.progressMs = now;
     }
-    if (getMSTimeDiff(trip.progressMs, now) > kWalkStallMs)
+    if (walkStalled())
         return stall("walk-stall", tp);
 
     if (IsWaitingForLastMove(MovementPriority::MOVEMENT_NORMAL))

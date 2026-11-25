@@ -91,6 +91,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Quest walks to a transport count only active time as a stall** (2026-11-25)
+  - Summary: The stall watch of a walk to a boat, zeppelin, flight master or portal on a quest trip runs on the bot's
+    active quest clock, like the other quest timers; other trips keep the wall clock.
+  - Why: After last night's fixes quest give-ups fell 23 percent per 100 bot-hours, but "the walk to the transport
+    stalled" became the largest reason (5.4 per 100 bot-hours): a bot resting between its activity windows looked stalled.
 - **Low-level Mistweaver monks heal sooner** (2026-11-25)
   - Summary: A Mistweaver starts Soothing Mist when a member falls to the medium health threshold (before Surging Mist
     and Renewing Mist are learned it had nothing in that step), and does not start Jab or its melee fallback while a
