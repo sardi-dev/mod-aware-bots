@@ -100,6 +100,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Trade chatter bots join the Trade channel** (2026-11-25)
+  - Summary: A bot with a trade line joins its city's Trade channel first (the bots' channel joins at login were
+    turned off), in the cities where the core lets a player join it; skipped lines log their reason at most every five
+    minutes per bot in the social soak log.
+  - Why: The trial sent no trade line in two days; besides needing a human in the city, the lines could never reach the
+    channel.
 - **Quest walks to a transport count only active time as a stall** (2026-11-25)
   - Summary: The stall watch of a walk to a boat, zeppelin, flight master or portal on a quest trip runs on the bot's
     active quest clock, like the other quest timers; other trips keep the wall clock.

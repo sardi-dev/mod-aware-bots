@@ -32,10 +32,22 @@ namespace
 {
     using Clock = std::chrono::steady_clock;
     uint64 NowSeconds() { return std::chrono::duration_cast<std::chrono::seconds>(Clock::now().time_since_epoch()).count(); }
-    struct ChatterState { uint64 login = 0; uint64 nextCheck = 0; uint64 lastSent = 0; };
+    struct ChatterState { uint64 login = 0; uint64 nextCheck = 0; uint64 lastSent = 0; uint64 nextDiagnostic = 0; };
     std::mutex lock;
     std::unordered_map<uint32, ChatterState> bots;
     std::deque<uint64> channels[2];
+
+    void Diagnostic(Player* bot, uint64 now, char const* reason)
+    {
+        if (!sPlayerbotAIConfig->socialSoakLog) return;
+        std::lock_guard<std::mutex> guard(lock);
+        auto it = bots.find(bot->GetGUIDLow());
+        if (it == bots.end()) it = bots.emplace(bot->GetGUIDLow(), ChatterState{now, 0, 0, 0}).first;
+        ChatterState& state = it->second;
+        if (now < state.nextDiagnostic) return;
+        state.nextDiagnostic = now + 300;
+        SocialLog::Action("[SOCIAL] trade chatter " + bot->GetName() + ": " + reason);
+    }
 
     std::vector<std::string> Recipes(Player* bot)
     {
@@ -89,18 +101,18 @@ void TradeChatter::Update(PlayerbotAI* ai, Player* bot)
     if (!sPlayerbotAIConfig->socialTradeChatterEnable || !ai || !bot || !bot->GetSession() ||
         !bot->GetSession()->IsBot() || ai->IsRealPlayer() ||
         !sPlayerbotAIConfig->IsInRandomAccountList(bot->GetSession()->GetAccountId()) || !SocialLog::InScope(bot)) return;
+    uint64 const now = NowSeconds();
     AreaTableEntry const* zone = GetAreaEntryByAreaID(bot->GetZoneId());
-    if (!zone || !(zone->m_flags & AREA_FLAG_CAPITAL)) return;
+    if (!zone || !(zone->m_flags & AREA_FLAG_SLAVE_CAPITAL)) { Diagnostic(bot, now, "outside trade city"); return; }
     auto style = PlaystylePolicy::StyleFor(bot->GetGUIDLow(), sPlayerbotAIConfig->socialPlaystyleShares);
     TradeChatterPolicy::Style kind = style == PlaystylePolicy::Style::Trader ? TradeChatterPolicy::Style::Trader :
         style == PlaystylePolicy::Style::GathererCrafter ? TradeChatterPolicy::Style::GathererCrafter : TradeChatterPolicy::Style::Other;
-    if (kind == TradeChatterPolicy::Style::Other) return;
-    uint64 const now = NowSeconds();
+    if (kind == TradeChatterPolicy::Style::Other) { Diagnostic(bot, now, "ineligible style"); return; }
     uint32 const guid = bot->GetGUIDLow();
     {
         std::lock_guard<std::mutex> guard(lock);
         auto it = bots.find(guid);
-        if (it == bots.end()) it = bots.emplace(guid, ChatterState{now, 0, 0}).first;
+        if (it == bots.end()) it = bots.emplace(guid, ChatterState{now, 0, 0, 0}).first;
         ChatterState& state = it->second;
         if (now - state.login < 300 || now < state.nextCheck) return;
         state.nextCheck = now + 30;
@@ -113,7 +125,7 @@ void TradeChatter::Update(PlayerbotAI* ai, Player* bot)
         if (human && human->IsInWorld() && human->GetZoneId() == bot->GetZoneId() && human->GetSession() &&
             !human->GetSession()->IsBot() && !GET_PLAYERBOT_AI(human)) { present = true; break; }
     }
-    if (!present) return;
+    if (!present) { Diagnostic(bot, now, "no human in zone"); return; }
     {
         std::lock_guard<std::mutex> guard(lock);
         auto it = bots.find(guid);
@@ -130,7 +142,8 @@ void TradeChatter::Update(PlayerbotAI* ai, Player* bot)
             if (ItemTemplate const* proto = sObjectMgr->GetItemTemplate(entry.itemEntry))
                 listings.push_back({proto->Name1 + (entry.count > 1 ? " x" + std::to_string(entry.count) : ""), entry.buyout, true, true});
     auto ad = TradeChatterPolicy::Choose(kind, listings, kind == TradeChatterPolicy::Style::GathererCrafter ? Recipes(bot) : std::vector<std::string>{}, 3);
-    if (ad.kind == TradeChatterPolicy::Kind::None) return;
+    if (ad.kind == TradeChatterPolicy::Kind::None) { Diagnostic(bot, now, "no eligible goods"); return; }
+    if (!BroadcastHelper::JoinTradeChannel(bot)) { Diagnostic(bot, now, "trade channel unavailable"); return; }
     std::lock_guard<std::mutex> guard(lock);
     auto it = bots.find(guid);
     if (it == bots.end()) return;

@@ -5,6 +5,11 @@
 
 namespace TradeChannelPolicy
 {
+inline bool CityEligible(bool cityChannel, bool coreAllowsZone)
+{
+    return cityChannel && coreAllowsZone;
+}
+
 inline bool Accept(bool trade, bool zoneIndependent, bool joined, std::string const& name, std::string const& zone)
 {
     if (name.empty())

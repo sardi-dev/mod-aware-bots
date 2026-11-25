@@ -348,7 +348,7 @@ namespace
                 continue;
 
             // City-only Trade uses the localized city suffix, rather than the current zone name.
-            // Channel membership is private in this core; Channel::Say itself refuses a speaker who has not joined.
+            // Channel membership is private in this core; Channel::Say refuses a speaker who has not joined.
             if (!TradeChannelPolicy::Accept(chanId == CH_TRADE, chanId == CH_LOOKING_FOR_GROUP || chanId == CH_WORLD_DEFENSE,
                                             true, channel->GetName(), current_str_zone))
                 continue;
@@ -359,6 +359,29 @@ namespace
 
         return false;
     }
+}
+
+bool BroadcastHelper::JoinTradeChannel(Player* bot)
+{
+    if (!bot || !bot->GetSession()) return false;
+    AreaTableEntry const* zone = CurrentZone(bot);
+    ChannelMgr* manager = ChannelMgr::forTeam(bot->GetTeam());
+    if (!zone || !manager) return false;
+    for (uint32 i = 0; i < sChatChannelsStore.GetNumRows(); ++i)
+    {
+        ChatChannelsEntry const* entry = sChatChannelsStore.LookupEntry(i);
+        if (!entry || entry->ChannelID != CH_TRADE ||
+            !TradeChannelPolicy::CityEligible((entry->flags & CHANNEL_DBC_FLAG_CITY_ONLY) != 0,
+                                               bot->CanJoinConstantChannelInZone(entry, zone))) continue;
+        char name[200];
+        snprintf(name, sizeof(name), entry->pattern, sObjectMgr->GetSkyFireStringForDBCLocale(LANG_CHANNEL_CITY));
+        if (Channel* channel = manager->GetJoinChannel(name, entry->ChannelID))
+        {
+            channel->JoinChannel(bot, "");
+            return true;
+        }
+    }
+    return false;
 }
 
 BroadcastHelper::BroadcastHelper() {}

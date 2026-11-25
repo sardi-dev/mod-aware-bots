@@ -142,6 +142,8 @@ weights (trader: auction and mailbox up, socializer: inn up, gatherer-crafter: b
 
 Trade chatter is off by default. Set `AiPlayerbot.Social.TradeChatter.Enable` to 1 to let random bots speak in their capital's Trade channel, subject to `AiPlayerbot.Social.OnlyBots`. A human must be in the same zone, and the bot waits at least five minutes after login. `AiPlayerbot.Social.TradeChatter.BotMinutes` (60) sets the minimum time between a bot's lines; `AiPlayerbot.Social.TradeChatter.ChannelPerMinute` (2) caps lines in a rolling minute for each faction. Zero channel capacity prevents sending.
 
+The bot joins the built-in Trade channel when it has an eligible line, using the core's city channel rules. With `SoakLog` enabled, a named bot reports at most one trade chatter skip reason every five minutes. Channel joins and sends can still be rejected by the core, for example if the bot is banned or muted.
+
 Traders advertise active auction listings they own, with the stack count and buyout. Gatherer crafters name up to three items they can make with known profession spells and that have a price table entry. The price table loads when either auction visits or trade chatter is enabled. Other playstyles and bots without qualifying goods say nothing. The auction cache starts from the core auction houses and follows add and remove hooks, including sales, expiry and cancellation. Lines use local templates, not the AI sidecar. The social interval summary counts sends and holds by bot and channel caps.
 
 ## 6. Cities (point 17)
