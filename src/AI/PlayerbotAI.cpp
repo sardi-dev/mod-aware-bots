@@ -55,6 +55,7 @@
 #include "BotLfm.h"
 #include "LFGMgr.h"
 #include "LootObjectStack.h"
+#include "DungeonRegroupPolicy.h"
 #include "MapManager.h"
 #include "NewRpgRoamTransport.h"  // #218 (beyond AC)
 #include "MotionMaster.h"
@@ -1202,6 +1203,9 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
 
         nextAICheckDelay = 0;
     }
+
+    if (DungeonRegroupDue() && nextAICheckDelay > 1000)
+        nextAICheckDelay = 1000;
 
     if (!CanUpdateAI())
         return;
@@ -2469,6 +2473,26 @@ void PlayerbotAI::AdoptMaster(Player* newMaster, Group* group)
         TellMaster(!urand(0, 2) ? "Hello!" : "Hi!");
 }
 
+bool PlayerbotAI::DungeonRegroupDue()
+{
+    if (!bot || !bot->IsInWorld() || !bot->IsAlive() || bot->IsInCombat() || !bot->GetGroup() ||
+        !bot->GetMap() || !bot->GetMap()->IsDungeon() || bot->GetMap()->IsRaid() ||
+        !HasStrategy("follow", BOT_STATE_NON_COMBAT) || HasStrategy("stay", BOT_STATE_NON_COMBAT) ||
+        HasStrategy("move from group", BOT_STATE_NON_COMBAT) || HasStrategy("move from group", BOT_STATE_COMBAT))
+        return false;
+
+    Player* leader = GetGroupMaster();
+    if (!leader || leader == bot || leader != GetMaster() || !leader->IsInWorld() || leader->FindMap() != bot->FindMap())
+        return false;
+
+    static uint32 const manaThreshold = uint32(sConfigMgr->GetIntDefault("AiPlayerbot.DungeonDrinkMana", 50));
+    uint32 const maxMana = bot->GetMaxPower(POWER_MANA);
+    bool const lowMana = maxMana && bot->GetPower(POWER_MANA) * 100.0f / maxMana < manaThreshold;
+    return DungeonRegroupPolicy::Due(true, bot->GetDistance(leader),
+        bot->IsNonMeleeSpellCasted(false, false, true), bot->IsSitState(), bot->GetHealthPct() < 50.0f,
+        lowMana, bot->IsWithinLOSInMap(leader));
+}
+
 void PlayerbotAI::DoNextAction(bool min)
 {
     if (!bot->IsInWorld() || bot->IsBeingTeleported() || (GetMaster() && GetMaster()->IsBeingTeleported()))
@@ -2536,8 +2560,13 @@ void PlayerbotAI::DoNextAction(bool min)
         }
     }
 
-    bool minimal = !AllowActivity();
-    _currentEngine->DoNextAction(nullptr, 0, (minimal || min));
+    bool const regroup = DungeonRegroupDue();
+    if (regroup && BotBreak::IsOnBreak(bot->GetGUIDLow()))
+        BotBreak::Tick(this);
+    if (regroup && bot->IsSitState())
+        bot->SetStandState(UNIT_STAND_STATE_STAND);
+    bool minimal = !AllowActivity() && !regroup;
+    _currentEngine->DoNextAction(nullptr, 0, (minimal || (min && !regroup)));
 
     if (minimal)
     {

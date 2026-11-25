@@ -233,6 +233,7 @@ public:
     bool AllowActivity(ActivityType activityType = ALL_ACTIVITY, bool checkNow = false);
     bool AllowActive(ActivityType activityType);
     void DoNextAction(bool min);
+    bool DungeonRegroupDue();
     // BT-250: ms left on a walk this bot launched itself (point or path move, out of combat, acting fully), else 0.
     int32 OwnWalkRemainingMs();
 

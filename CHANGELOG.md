@@ -101,6 +101,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Dungeon followers close the gap after a fight** (2026-11-25)
+  - Summary: Out of combat in a 5-player dungeon, a follower more than 20 yards from its leader checks again within a
+    second and follows with a higher priority, aiming at the leader when its formation point sits at its own feet;
+    seated recovery below half health or mana stays while the leader is in sight, casts and loot within reach go first.
+  - Why: In three runs a full-health, full-mana follower (twice the tank) stood 30 to 45 yards from the leader for 40
+    seconds after a pull.
 - **Tanks keep their taunt for a real rescue** (2026-11-25)
   - Summary: The lost-aggro trigger fires only when the enemy is hitting someone other than the tank (not while the
     opening throw is still in flight); a Protection paladin opens with Judgment when Avenger's Shield is not safe or

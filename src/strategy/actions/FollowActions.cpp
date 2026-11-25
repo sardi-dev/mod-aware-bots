@@ -926,6 +926,12 @@ bool FollowAction::Execute(Event event)
         if (Formation::IsNullLocation(loc) || loc.GetMapId() == -1)
             return false;
 
+        // A stale formation point at the bot's feet cannot close a gap to the leader.
+        if (botAI->DungeonRegroupDue() && master && !bot->GetTransport() && !master->GetTransport() &&
+            bot->GetDistance(loc.GetPositionX(), loc.GetPositionY(), loc.GetPositionZ()) < 2.0f)
+            loc = WorldLocation(master->GetMapId(), master->GetPositionX(), master->GetPositionY(),
+                                master->GetPositionZ(), master->GetOrientation());
+
         // #316: the SAME water guard as the targeted branch above, for the no-target path. This branch is
         // the one that actually ran on the measured leg (`target` empty -> formation location, which is the
         // master's XY out over the water while the master rides) and it MoveTo's with no walkability test,
@@ -1064,7 +1070,7 @@ bool FollowAction::isUseful()
                 bot->GetExactDist2d(m) <= kStaticBoardingAssistDistance)
                 return true;
 
-    return sServerFacade->IsDistanceGreaterThan(distance, formation->GetMaxDistance());
+    return botAI->DungeonRegroupDue() || sServerFacade->IsDistanceGreaterThan(distance, formation->GetMaxDistance());
 }
 
 bool FollowAction::CanDeadFollow(Unit* target)

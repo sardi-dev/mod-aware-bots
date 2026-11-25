@@ -252,6 +252,8 @@ bool Engine::DoNextAction(Unit* unit, uint32 depth, bool minimal)
     defendTriggersFired = 0;
     ProcessTriggers(minimal);
     PushDefaultActions();
+    if (!minimal && botAI->DungeonRegroupDue())
+        MultiplyAndPush(NextAction::array(0, new NextAction("follow", 7.9f), nullptr), 0.0f, false, Event(), "regroup");
 
     uint32 iterations = 0;
     uint32 iterationsPerTick = queue.Size() * (minimal ? 2 : sPlayerbotAIConfig->iterationsPerTick);
