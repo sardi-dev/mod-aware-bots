@@ -357,8 +357,7 @@ inline std::vector<Listing> SelectListings(std::vector<StackFacts> const& stacks
 // Pricing one stack at the counter, once the visit has read the house (docs/economy/auction-wiring.md section 4.3).
 // ---------------------------------------------------------------------------------------------------------------
 
-// Owner answer 2026-11-22: a listing starts at 95 percent of its buyout, so a human may bid under the buyout and a
-// bot only ever pays the buyout (phase 1 does not bid).
+// Owner answer 2026-11-22: a listing starts at 95 percent of its buyout.
 constexpr uint32_t START_BID_PERCENT = 95;
 
 // The core refuses a buyout above MAX_MONEY_AMOUNT (Player.h).
@@ -383,6 +382,9 @@ struct SnapshotListing
     uint64_t buyout = 0;     // 0 means a bid-only auction
     uint64_t bid = 0;
     bool own = false;        // listed by the bot itself
+    uint64_t startBid = 0;
+    uint32_t bidder = 0;
+    uint64_t expiry = 0;
 };
 
 // The market of one item: the cheapest unit price among the other sellers' buyouts, and how many listings of the item the
@@ -487,6 +489,12 @@ struct PurchaseCandidate
     PricePolicy::BuyNeed need = PricePolicy::BuyNeed::None;
     bool hasRange = false;
     PricePolicy::PriceRange range;
+    uint64_t startBid = 0;
+    uint64_t bid = 0;
+    uint32_t bidder = 0;
+    uint64_t expiry = 0;
+    bool selfBidder = false;
+    bool botBidder = false;
 };
 
 struct Purchase
@@ -498,22 +506,52 @@ struct Purchase
     uint64_t buyout = 0;
     uint32_t capUnit = 0;
     PricePolicy::BuyNeed need = PricePolicy::BuyNeed::None;
+    bool isBid = false;
+    uint64_t observedBid = 0;
+    uint32_t observedBidder = 0;
+    uint64_t expiry = 0;
 };
+
+// The core rounds its five percent increment down and requires at least one copper.
+inline bool MinimumBid(uint64_t start, uint64_t bid, uint64_t& minimum)
+{
+    if (!bid)
+    {
+        minimum = start;
+        return minimum != 0;
+    }
+    uint64_t const increment = std::max<uint64_t>(bid / 20, 1);
+    if (bid > UINT64_MAX - increment)
+        return false;
+    minimum = std::max(start, bid + increment);
+    return true;
+}
 
 namespace detail
 {
 // How far a buyout sits under the cap of its need, in thousandths of the cap (0 at the cap).
 inline uint64_t SavingPermille(uint64_t buyout, uint64_t capTotal)
 {
-    return capTotal > buyout ? (capTotal - buyout) * 1000 / capTotal : 0;
+    if (capTotal <= buyout) return 0;
+    uint64_t const saving = capTotal - buyout;
+    uint64_t low = 0, high = 1000;
+    while (low < high)
+    {
+        uint64_t const mid = (low + high + 1) / 2;
+        uint64_t const threshold = (capTotal / 1000) * mid + ((capTotal % 1000) * mid + 999) / 1000;
+        if (saving >= threshold) low = mid;
+        else high = mid - 1;
+    }
+    return low;
 }
 }  // namespace detail
 
 // The purchases of this visit, the cheapest against their cap first, as many as maxPurchases and the visit's wallet allow
 // (each one is counted against the budget and against the money still held, so the reserve holds for the whole list).
-// A bot never buys its own listing, a bid-only auction, an item without a range or one it does not need.
+// With bidding enabled, bid-only listings may also be selected; missing ranges and needs are always excluded.
 inline std::vector<Purchase> SelectPurchases(std::vector<PurchaseCandidate> const& candidates, ReservePolicy::VisitMoney visit,
-                                             uint64_t moneyNow, uint32_t maxPurchases)
+                                             uint64_t moneyNow, uint32_t maxPurchases, bool bidEnabled = false,
+                                             uint32_t maxBids = 0, uint64_t now = 0)
 {
     struct Ranked
     {
@@ -524,10 +562,25 @@ inline std::vector<Purchase> SelectPurchases(std::vector<PurchaseCandidate> cons
     for (uint32_t i = 0; i < candidates.size(); ++i)
     {
         PurchaseCandidate const& c = candidates[i];
-        if (c.own || !c.hasRange || !c.buyout || !c.count || c.need == PricePolicy::BuyNeed::None)
+        if (c.own || !c.hasRange || !c.count || c.need == PricePolicy::BuyNeed::None ||
+            (bidEnabled && (c.expiry <= now || c.selfBidder || c.botBidder)))
             continue;
 
-        if (!PricePolicy::WillBuy(c.buyout, c.count, c.range, c.need, visit.wallet, moneyNow, visit.reserve))
+        uint64_t price = c.buyout;
+        bool isBid = false;
+        if (!price || !PricePolicy::WillBuy(price, c.count, c.range, c.need, visit.wallet, moneyNow, visit.reserve))
+        {
+            if (!bidEnabled || !maxBids || c.selfBidder || c.botBidder || !MinimumBid(c.startBid, c.bid, price))
+                continue;
+            if (c.buyout && price >= c.buyout)
+                price = c.buyout;
+            else
+                isBid = true;
+            if (!PricePolicy::WillBuy(price, c.count, c.range, c.need, visit.wallet, moneyNow, visit.reserve))
+                continue;
+        }
+
+        if (bidEnabled && (price <= c.bid || price < c.startBid))
             continue;
 
         uint32_t const cap = PricePolicy::BuyCap(c.range, c.need);
@@ -540,23 +593,36 @@ inline std::vector<Purchase> SelectPurchases(std::vector<PurchaseCandidate> cons
         purchase.id = c.id;
         purchase.entry = c.entry;
         purchase.count = c.count;
-        purchase.buyout = c.buyout;
+        purchase.buyout = price;
+        purchase.isBid = isBid;
+        purchase.observedBid = c.bid;
+        purchase.observedBidder = c.bidder;
+        purchase.expiry = c.expiry;
         purchase.capUnit = cap;
         purchase.need = c.need;
-        ranked.push_back({ purchase, detail::SavingPermille(c.buyout, capTotal) });
+        ranked.push_back({ purchase, detail::SavingPermille(price, capTotal) });
     }
 
-    std::stable_sort(ranked.begin(), ranked.end(), [](Ranked const& a, Ranked const& b) { return a.saving > b.saving; });
+    std::stable_sort(ranked.begin(), ranked.end(), [](Ranked const& a, Ranked const& b)
+    {
+        if (a.saving != b.saving) return a.saving > b.saving;
+        return a.purchase.id < b.purchase.id;
+    });
 
     std::vector<Purchase> chosen;
+    uint32_t bids = 0;
     for (Ranked const& item : ranked)
     {
         if (chosen.size() >= maxPurchases)
             break;
 
+        if (item.purchase.isBid && bids >= maxBids)
+            continue;
+
         if (!ReservePolicy::SpendPurchase(visit, moneyNow, item.purchase.buyout))
             continue;
 
+        if (item.purchase.isBid) ++bids;
         moneyNow -= item.purchase.buyout;
         chosen.push_back(item.purchase);
     }

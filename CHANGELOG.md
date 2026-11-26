@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Random bot auction bids** (2026-11-26)
+  - Summary: Optional bidding uses purchase budgets and need caps, with per-visit and active bid limits and auction mail collection. It is disabled by default; active records start empty after restart.
+  - Why: Needed goods without an affordable buyout can be acquired through normal auction bidding.
 - **Tank crowd-control marks before a large dungeon pull** (2026-11-26)
   - Summary: A bot tank assigns up to two control marks to eligible members of a large pack and briefly waits for control before pulling, then clears its own marks.
   - Why: A Scarlet Halls pack overwhelmed a group because its skull-only route did not mark any mobs for the existing crowd-control duty.

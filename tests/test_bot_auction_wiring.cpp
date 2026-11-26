@@ -327,3 +327,50 @@ TEST(auction_purchases_with_a_zero_maximum_buy_nothing)
     std::vector<PurchaseCandidate> offers = { Offer(1, 10, 1, 1000, BuyNeed::GearUpgrade, Range(1000, 2000)) };
     CHECK(SelectPurchases(offers, VisitOf(1000000, 8000, 0), 1000000, 0).empty());
 }
+
+TEST(auction_minimum_bid_rounding_and_overflow)
+{
+    uint64_t price = 0;
+    CHECK(MinimumBid(100, 0, price) && price == 100);
+    CHECK(MinimumBid(1, 19, price) && price == 20);
+    CHECK(MinimumBid(1, 99, price) && price == 103);
+    CHECK(!MinimumBid(1, UINT64_MAX, price));
+    CHECK(!MinimumBid(0, 0, price));
+}
+
+TEST(auction_bid_selection_prefers_buyout_and_respects_bidder_and_cap)
+{
+    PurchaseCandidate offer = Offer(1, 10, 2, 3000, BuyNeed::GearUpgrade, Range(1000, 2000));
+    offer.startBid = 1000;
+    offer.expiry = 100;
+    auto visit = VisitOf(1000000, 8000, 0);
+    auto selected = SelectPurchases({offer}, visit, 1000000, 1, true, 1, 1);
+    CHECK(selected.size() == 1 && !selected[0].isBid && selected[0].buyout == 3000);
+    offer.buyout = 9000;
+    selected = SelectPurchases({offer}, visit, 1000000, 1, true, 1, 1);
+    CHECK(selected.size() == 1 && selected[0].isBid && selected[0].buyout == 1000);
+    offer.botBidder = true;
+    CHECK(SelectPurchases({offer}, visit, 1000000, 1, true, 1, 1).empty());
+    offer.botBidder = false;
+    offer.selfBidder = true;
+    CHECK(SelectPurchases({offer}, visit, 1000000, 1, true, 1, 1).empty());
+    offer.selfBidder = false;
+    offer.startBid = 4001;
+    CHECK(SelectPurchases({offer}, visit, 1000000, 1, true, 1, 1).empty());
+}
+
+TEST(auction_bids_share_wallet_and_purchase_limit)
+{
+    auto first = Offer(1, 1, 1, 0, BuyNeed::GearUpgrade, Range(1000, 2000));
+    first.startBid = 1000;
+    first.expiry = 100;
+    auto second = first;
+    second.id = 2;
+    auto visit = VisitOf(20000, 8000, 0);
+    CHECK(SelectPurchases({first, second}, visit, 20000, 1, true, 2, 1).size() == 1);
+    CHECK(SelectPurchases({first, second}, visit, 20000, 3, true, 1, 1).size() == 1);
+    first.expiry = 1;
+    CHECK(SelectPurchases({first}, visit, 20000, 3, true, 1, 1).empty());
+    second.startBid = 3001;
+    CHECK(SelectPurchases({second}, visit, 20000, 3, true, 1, 1).empty());
+}

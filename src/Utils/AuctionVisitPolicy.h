@@ -259,6 +259,7 @@ constexpr bool TooManyFailures(uint32_t failures) { return failures >= MAX_FAILU
 // ---------------------------------------------------------------------------------------------------------------
 struct Totals
 {
+    uint64_t bidsPlaced = 0, bidsSkippedLeading = 0, bidsSkippedBotWar = 0, bidsSkippedLimit = 0, bidsWon = 0, bidsOutbid = 0;
     uint64_t visits = 0;
     uint64_t mailboxVisits = 0;
     uint64_t timeouts = 0;
@@ -388,7 +389,9 @@ inline std::string FormatCopper(uint64_t copper)
 inline std::string FormatTotals(Totals const& t)
 {
     auto const gold = [](uint64_t copper) { return FormatCopper(copper); };
-    return "visits=" + std::to_string(t.visits) + " mailbox=" + std::to_string(t.mailboxVisits) + " cutShort=" +
+    return "bidsPlaced=" + std::to_string(t.bidsPlaced) + " bidsSkippedLeading=" + std::to_string(t.bidsSkippedLeading) +
+           " bidsSkippedBotWar=" + std::to_string(t.bidsSkippedBotWar) + " bidsSkippedLimit=" + std::to_string(t.bidsSkippedLimit) +
+           " bidsWon=" + std::to_string(t.bidsWon) + " bidsOutbid=" + std::to_string(t.bidsOutbid) + " visits=" + std::to_string(t.visits) + " mailbox=" + std::to_string(t.mailboxVisits) + " cutShort=" +
            std::to_string(t.cutShort) + " timeouts=" + std::to_string(t.timeouts) + " listed=" + std::to_string(t.listings) + " listedValue=" + gold(t.listedCopper) +
            " deposits=" + gold(t.depositsCopper) + " depositsReturned=" + gold(t.depositsReturnedCopper) + " bought=" + std::to_string(t.purchases) + " paid=" + gold(t.purchasedCopper) +
            " saleGoldMailed=" + gold(t.saleGoldMailedCopper) + " saleGoldCollected=" + gold(t.saleGoldCollectedCopper) + " mailGold=" + gold(t.mailMoneyCopper) + " mailSales=" + std::to_string(t.mailMoneyMails) + " mailItems=" +

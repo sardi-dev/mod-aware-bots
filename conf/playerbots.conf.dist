@@ -4303,7 +4303,7 @@ AiPlayerbot.Auction.OnlyBots = ""
 AiPlayerbot.Auction.ParticipantPercent = 0
 AiPlayerbot.Auction.MinLevel = 10
 
-# What one visit to the auctioneer may do: new listings, purchases (buyouts only, a bid is never placed), listings a bot may
+# What one visit to the auctioneer may do: new listings, purchases (buyouts and bids combined), listings a bot may
 # have on the house in all, and minutes between two visits of the same bot. The visit takes 2 to 5 seconds per operation.
 # Default: 4, 3, 20, 60
 AiPlayerbot.Auction.MaxListingsPerVisit = 4
@@ -4322,6 +4322,14 @@ AiPlayerbot.Auction.FlightTrip.MaxConcurrent = 3
 # 0 stops the purchases and leaves the selling and the mail (the soak's kill switch for buying).
 # Default: 1
 AiPlayerbot.Auction.Buy.Enable = 1
+
+# Bidding also requires Auction.Enable and Auction.Buy.Enable. Zero limits prevent new bids.
+# Active bids are tracked until expiry or observed outbid/won; the record starts empty after restart.
+# Defaults: 0, 1, 2, 100
+AiPlayerbot.Auction.Bid.Enable = 0
+AiPlayerbot.Auction.Bid.MaxPerVisit = 1
+AiPlayerbot.Auction.Bid.MaxActivePerBot = 2
+AiPlayerbot.Auction.Bid.MaxActiveTotal = 100
 
 # Operations the auction visits may run in one world tick, over all bots.
 # Default: 3

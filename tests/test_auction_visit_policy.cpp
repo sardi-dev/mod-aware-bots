@@ -270,3 +270,21 @@ TEST(auction_visit_mail_backlog_is_the_interval_maximum)
     stats = IntervalStats();
     CHECK(stats.mailBacklogMax == 0);
 }
+
+TEST(auction_summary_reports_bid_counters)
+{
+    Totals totals;
+    totals.bidsPlaced = 2;
+    totals.bidsSkippedLeading = 3;
+    totals.bidsSkippedBotWar = 4;
+    totals.bidsSkippedLimit = 5;
+    totals.bidsWon = 6;
+    totals.bidsOutbid = 7;
+    std::string const text = FormatTotals(totals);
+    CHECK(text.find("bidsPlaced=2") != std::string::npos);
+    CHECK(text.find("bidsSkippedLeading=3") != std::string::npos);
+    CHECK(text.find("bidsSkippedBotWar=4") != std::string::npos);
+    CHECK(text.find("bidsSkippedLimit=5") != std::string::npos);
+    CHECK(text.find("bidsWon=6") != std::string::npos);
+    CHECK(text.find("bidsOutbid=7") != std::string::npos);
+}

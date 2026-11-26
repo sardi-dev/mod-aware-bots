@@ -464,6 +464,10 @@ bool PlayerbotAIConfig::Initialize()
     auctionTripMaxYards = uint32(std::min(100000, std::max(0, sConfigMgr->GetIntDefault("AiPlayerbot.Auction.TripMaxYards", 1500))));
     auctionSlicesPerTick = uint32(std::min(50, std::max(1, sConfigMgr->GetIntDefault("AiPlayerbot.Auction.SlicesPerTick", int32(AuctionVisitPolicy::DEFAULT_SLICES_PER_TICK)))));
     auctionBuyEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.Auction.Buy.Enable", true);
+    auctionBidEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.Auction.Bid.Enable", false);
+    auctionBidMaxPerVisit = uint32(std::min(20, std::max(0, sConfigMgr->GetIntDefault("AiPlayerbot.Auction.Bid.MaxPerVisit", 1))));
+    auctionBidMaxActivePerBot = uint32(std::min(200, std::max(0, sConfigMgr->GetIntDefault("AiPlayerbot.Auction.Bid.MaxActivePerBot", 2))));
+    auctionBidMaxActiveTotal = uint32(std::min(10000, std::max(0, sConfigMgr->GetIntDefault("AiPlayerbot.Auction.Bid.MaxActiveTotal", 100))));
     auctionSummaryMinutes = uint32(std::min(1440, std::max(0, sConfigMgr->GetIntDefault("AiPlayerbot.Auction.SummaryMinutes", 30))));
     auctionParticipantPercent = uint32(std::min(100, std::max(0, sConfigMgr->GetIntDefault("AiPlayerbot.Auction.ParticipantPercent", 0))));
     auctionMinLevel = uint32(std::max(0, sConfigMgr->GetIntDefault("AiPlayerbot.Auction.MinLevel", 10)));

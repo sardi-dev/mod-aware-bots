@@ -43,6 +43,7 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
+#include <ctime>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -175,6 +176,25 @@ namespace
         size_t nextPurchase = 0;
         VisitResult result;
     };
+
+    struct ActiveBid
+    {
+        uint32 bot, entry, count;
+        uint64 amount, expiry;
+        PricePolicy::BuyNeed need;
+    };
+    // World thread only. Gold in these bids has already left the bot's wallet.
+    std::unordered_map<uint32, ActiveBid> sActiveBids;
+    // Retain the identity of placed bids until their mail is collected, including after expiry.
+    std::unordered_multimap<uint32, ActiveBid> sBidMail;
+
+    void PruneBids()
+    {
+        uint64 const now = uint64(std::time(nullptr));
+        for (auto it = sActiveBids.begin(); it != sActiveBids.end();)
+            if (it->second.expiry <= now) it = sActiveBids.erase(it);
+            else ++it;
+    }
 
     std::vector<Visit> sVisits;
     Totals sTotals;
@@ -327,6 +347,20 @@ namespace
                         visit.result.mailMoneyCopper += money;
                         if (subject.answer == AuctionMail::ANSWER_SUCCESSFUL)
                             visit.result.saleGoldCollectedCopper += money;
+                        if (subject.answer == AuctionMail::ANSWER_OUTBID || subject.answer == AuctionMail::ANSWER_CANCELLED_TO_BIDDER)
+                        {
+                            auto it = sActiveBids.find(subject.auctionId);
+                            if (it != sActiveBids.end() && it->second.bot == bot->GetGUIDLow() && it->second.amount == money) sActiveBids.erase(it);
+                            auto range = sBidMail.equal_range(subject.auctionId);
+                            for (auto bid = range.first; bid != range.second; ++bid)
+                                if (bid->second.bot == bot->GetGUIDLow() && bid->second.amount == money)
+                                {
+                                    if (subject.answer == AuctionMail::ANSWER_OUTBID) ++sTotals.bidsOutbid;
+                                    sBidMail.erase(bid);
+                                    sTotalsDirty = true;
+                                    break;
+                                }
+                        }
                         ++visit.result.mailMoneyMails;
                         SF_LOG_INFO("playerbots", "[AUCTION] %s mail %s entry %u [%s] x%u money %s ok", visit.name.c_str(),
                                     AuctionMail::AnswerName(subject.answer), subject.itemEntry, ItemName(subject.itemEntry).c_str(),
@@ -355,6 +389,20 @@ namespace
                     MailResponseResult const result = bot->TakeMailItem(id, mail->items.front().item_guid, equipError, itemCount);
                     if (result == MAIL_OK)
                     {
+                        if (subject.answer == AuctionMail::ANSWER_WON)
+                        {
+                            auto it = sActiveBids.find(subject.auctionId);
+                            if (it != sActiveBids.end() && it->second.bot == bot->GetGUIDLow()) sActiveBids.erase(it);
+                            auto range = sBidMail.equal_range(subject.auctionId);
+                            for (auto bid = range.first; bid != range.second; ++bid)
+                                if (bid->second.bot == bot->GetGUIDLow())
+                                {
+                                    ++sTotals.bidsWon;
+                                    sBidMail.erase(bid);
+                                    sTotalsDirty = true;
+                                    break;
+                                }
+                        }
                         ++visit.result.mailItems;
                         SF_LOG_INFO("playerbots", "[AUCTION] %s mail %s entry %u [%s] x%u item ok", visit.name.c_str(),
                                     AuctionMail::AnswerName(subject.answer), subject.itemEntry, ItemName(subject.itemEntry).c_str(),
@@ -417,6 +465,14 @@ namespace
             item.buyout = listing.buyout;
             item.bid = listing.bid;
             item.own = listing.owner == bot->GetGUIDLow();
+            if (AuctionEntry* live = sAuctionMgr->GetAuctionsMap(auctioneer->getFaction())->GetAuction(listing.id))
+            {
+                item.startBid = live->startbid;
+                item.bidder = live->bidder;
+                item.expiry = live->expire_time;
+                auto it = sActiveBids.find(item.id);
+                if (it != sActiveBids.end() && it->second.bot != item.bidder) sActiveBids.erase(it);
+            }
             own += item.own ? 1 : 0;
             visit.snapshot.push_back(item);
         }
@@ -597,8 +653,20 @@ namespace
             gear = upgrade && !bag;
         }
 
-        bool const material = BotAuctionPolicy::MaterialWanted(BotSale::MaterialUseOf(bot, proto), bot->GetItemCount(entry, true), count);
-        bool const consumable = BotAuctionPolicy::ConsumableWanted(BotSale::IsUsableSupply(bot, proto), BotSale::SupplyHeld(bot, proto), count);
+        PruneBids();
+        uint64 outstanding = 0;
+        for (auto const& pair : sActiveBids)
+        {
+            ActiveBid const& bid = pair.second;
+            if (bid.bot != bot->GetGUIDLow()) continue;
+            if (bid.entry == entry) outstanding += bid.count;
+            if (bid.need == PricePolicy::BuyNeed::GearUpgrade) gear = false;
+            if (bid.need == PricePolicy::BuyNeed::Bag) bag = false;
+        }
+        uint32 const held = uint32(std::min<uint64>(UINT32_MAX, uint64(bot->GetItemCount(entry, true)) + outstanding));
+        uint32 const supply = uint32(std::min<uint64>(UINT32_MAX, uint64(BotSale::SupplyHeld(bot, proto)) + outstanding));
+        bool const material = BotAuctionPolicy::MaterialWanted(BotSale::MaterialUseOf(bot, proto), held, count);
+        bool const consumable = BotAuctionPolicy::ConsumableWanted(BotSale::IsUsableSupply(bot, proto), supply, count);
         return BotAuctionPolicy::NeedOf(gear, bag, material, consumable);
     }
 
@@ -623,13 +691,14 @@ namespace
             return;
         }
 
+        bool const bidEnabled = sPlayerbotAIConfig->auctionEnable && sPlayerbotAIConfig->auctionBuyEnable && sPlayerbotAIConfig->auctionBidEnable;
         uint64 const moneyNow = bot->GetMoney();
         uint32 evaluatedThisSlice = 0;
         while (visit.nextCandidate < visit.snapshot.size() && visit.evaluated < MAX_NEED_EVALUATIONS &&
                evaluatedThisSlice < NEED_EVALUATIONS_PER_SLICE)
         {
             BotAuctionPolicy::SnapshotListing const& listing = visit.snapshot[visit.nextCandidate++];
-            if (listing.own || !listing.buyout || !listing.count)
+            if (listing.own || (!listing.buyout && !bidEnabled) || !listing.count)
                 continue;
 
             BotAuctionPolicy::PurchaseCandidate candidate;
@@ -637,31 +706,53 @@ namespace
             candidate.entry = listing.entry;
             candidate.count = listing.count;
             candidate.buyout = listing.buyout;
+            candidate.startBid = listing.startBid;
+            candidate.bid = listing.bid;
+            candidate.bidder = listing.bidder;
+            candidate.expiry = listing.expiry;
+            candidate.selfBidder = listing.bidder && listing.bidder == bot->GetGUIDLow();
+            candidate.botBidder = listing.bidder && !candidate.selfBidder && sRandomPlayerbotMgr->IsRandomBot(listing.bidder);
+            if (bidEnabled && candidate.selfBidder) { ++sTotals.bidsSkippedLeading; sTotalsDirty = true; continue; }
+            if (bidEnabled && candidate.botBidder) { ++sTotals.bidsSkippedBotWar; sTotalsDirty = true; continue; }
             candidate.hasRange = PriceTable::Find(listing.entry, candidate.range);
             // The highest cap of any need is the gear one: a listing above even that is not worth reading a usage value for.
-            if (!candidate.hasRange || !PricePolicy::WillBuy(listing.buyout, listing.count, candidate.range,
-                                                             PricePolicy::BuyNeed::GearUpgrade, visit.money.wallet, moneyNow,
-                                                             visit.money.reserve))
-                continue;
+            uint64 minimum = 0;
+            bool const buyFits = listing.buyout && PricePolicy::WillBuy(listing.buyout, listing.count, candidate.range,
+                PricePolicy::BuyNeed::GearUpgrade, visit.money.wallet, moneyNow, visit.money.reserve);
+            bool const bidFits = bidEnabled && BotAuctionPolicy::MinimumBid(listing.startBid, listing.bid, minimum) &&
+                PricePolicy::WillBuy(minimum, listing.count, candidate.range, PricePolicy::BuyNeed::GearUpgrade,
+                                     visit.money.wallet, moneyNow, visit.money.reserve);
+            if (!candidate.hasRange || (!buyFits && !bidFits)) continue;
 
             ++visit.evaluated;
             ++evaluatedThisSlice;
             candidate.need = NeedFor(botAI, bot, listing.entry, listing.count);
             if (candidate.need != PricePolicy::BuyNeed::None)
+            {
+                uint32 const cap = PricePolicy::BuyCap(candidate.range, candidate.need);
+                // A buyout under the cap that exceeds the wallet is not a bid candidate.
+                if (candidate.buyout && PricePolicy::UnitPriceCeil(candidate.buyout, candidate.count) <= cap &&
+                    !PricePolicy::WillBuy(candidate.buyout, candidate.count, candidate.range, candidate.need,
+                                          visit.money.wallet, moneyNow, visit.money.reserve))
+                    continue;
+                if (bidEnabled && !sPlayerbotAIConfig->auctionBidMaxPerVisit && !buyFits)
+                { ++sTotals.bidsSkippedLimit; sTotalsDirty = true; }
                 visit.candidates.push_back(candidate);
+            }
         }
 
         if (visit.nextCandidate < visit.snapshot.size() && visit.evaluated < MAX_NEED_EVALUATIONS)
             return;
         visit.buyPlanned = true;
-        visit.purchases = BotAuctionPolicy::SelectPurchases(visit.candidates, visit.money, moneyNow, sPlayerbotAIConfig->auctionMaxPurchasesPerVisit);
+        visit.purchases = BotAuctionPolicy::SelectPurchases(visit.candidates, visit.money, moneyNow, sPlayerbotAIConfig->auctionMaxPurchasesPerVisit, bidEnabled,
+            sPlayerbotAIConfig->auctionBidMaxPerVisit, uint64(std::time(nullptr)));
         SF_LOG_INFO("playerbots", "[AUCTION] %s buy plan: %u listings read, %u needed, %u chosen", visit.name.c_str(), visit.evaluated,
                     uint32(visit.candidates.size()), uint32(visit.purchases.size()));
     }
 
     // One purchase: the listing is read again by id (never a stored pointer), checked against the plan and the wallet,
     // then bought out.
-    void BuyNext(Player* bot, Creature* auctioneer, Visit& visit)
+    void BuyNext(Player* bot, PlayerbotAI* botAI, Creature* auctioneer, Visit& visit)
     {
         BotAuctionPolicy::Purchase const planned = visit.purchases[visit.nextPurchase++];
         std::string const label = "entry " + std::to_string(planned.entry) + " [" + ItemName(planned.entry) + "] x" + std::to_string(planned.count);
@@ -675,6 +766,45 @@ namespace
             return;
         }
 
+        auto recorded = sActiveBids.find(planned.id);
+        if (recorded != sActiveBids.end() && recorded->second.bot != auction->bidder) sActiveBids.erase(recorded);
+        if (planned.isBid)
+        {
+            PruneBids();
+            if (auction->bidder == bot->GetGUIDLow()) { ++sTotals.bidsSkippedLeading; sTotalsDirty = true; return; }
+            if (auction->bidder && sRandomPlayerbotMgr->IsRandomBot(auction->bidder)) { ++sTotals.bidsSkippedBotWar; sTotalsDirty = true; return; }
+            uint32 active = 0;
+            for (auto const& pair : sActiveBids) if (pair.second.bot == bot->GetGUIDLow()) ++active;
+            if (active >= sPlayerbotAIConfig->auctionBidMaxActivePerBot || sActiveBids.size() >= sPlayerbotAIConfig->auctionBidMaxActiveTotal)
+            { ++sTotals.bidsSkippedLimit; sTotalsDirty = true; return; }
+            uint64 minimum = 0;
+            PricePolicy::PriceRange range;
+            if (!sPlayerbotAIConfig->auctionEnable || !sPlayerbotAIConfig->auctionBuyEnable || !sPlayerbotAIConfig->auctionBidEnable ||
+                !bot->GetSession() || auction->owner == bot->GetGUIDLow() || auction->itemEntry != planned.entry ||
+                auction->itemCount != planned.count || auction->expire_time <= std::time(nullptr) ||
+                uint64(auction->expire_time) != planned.expiry || auction->bid != planned.observedBid ||
+                auction->buyout != visit.candidates[planned.candidate].buyout ||
+                auction->startbid != visit.candidates[planned.candidate].startBid || auction->bidder != planned.observedBidder || !BotAuctionPolicy::MinimumBid(auction->startbid, auction->bid, minimum) ||
+                minimum != planned.buyout || (auction->buyout && minimum >= auction->buyout) ||
+                NeedFor(botAI, bot, planned.entry, planned.count) != planned.need || !PriceTable::Find(planned.entry, range) ||
+                !PricePolicy::WillBuy(minimum, planned.count, range, planned.need, visit.money.wallet, bot->GetMoney(), visit.money.reserve))
+            { ++visit.result.refusals; return; }
+            uint64 const oldBid = auction->bid, buyout = auction->buyout, expiry = auction->expire_time;
+            AuctionBidOutcome outcome;
+            AuctionBidResult const result = sAuctionMgr->PlaceBid(bot, house, planned.id, minimum, outcome);
+            if (result == AuctionBidResult::Ok && !outcome.boughtOut)
+            {
+                visit.money.wallet.committed += outcome.paid;
+                sActiveBids[planned.id] = { bot->GetGUIDLow(), planned.entry, planned.count, outcome.paid, expiry, planned.need };
+                sBidMail.emplace(planned.id, sActiveBids[planned.id]);
+                ++sTotals.bidsPlaced; sTotalsDirty = true;
+                SF_LOG_INFO("playerbots", "[AUCTION] %s bid %s %s (current %s, buyout %s)", visit.name.c_str(),
+                            label.c_str(), Money(minimum).c_str(), Money(oldBid).c_str(), Money(buyout).c_str());
+            }
+            else { ++visit.result.refusals; ++visit.failures; }
+            return;
+        }
+
         if (auction->itemEntry != planned.entry || auction->itemCount != planned.count || !auction->buyout ||
             auction->buyout > planned.buyout || auction->owner == bot->GetGUIDLow())
         {
@@ -683,6 +813,18 @@ namespace
             return;
         }
 
+        if (sPlayerbotAIConfig->auctionBidEnable)
+        {
+            PricePolicy::PriceRange range;
+            if (auction->bidder == bot->GetGUIDLow()) { ++sTotals.bidsSkippedLeading; sTotalsDirty = true; return; }
+            if (auction->bidder && sRandomPlayerbotMgr->IsRandomBot(auction->bidder)) { ++sTotals.bidsSkippedBotWar; sTotalsDirty = true; return; }
+            if (auction->expire_time <= std::time(nullptr) || auction->bid != planned.observedBid ||
+                auction->bidder != planned.observedBidder || NeedFor(botAI, bot, planned.entry, planned.count) != planned.need ||
+                !PriceTable::Find(planned.entry, range) ||
+                !PricePolicy::WillBuy(auction->buyout, planned.count, range, planned.need, visit.money.wallet,
+                                      bot->GetMoney(), visit.money.reserve))
+            { ++visit.result.refusals; return; }
+        }
         uint64 const price = auction->buyout;
         bool const ownerIsBot = sRandomPlayerbotMgr->IsRandomBot(auction->owner);
         if (!ReservePolicy::CanBuy(visit.money, bot->GetMoney(), price))
@@ -840,7 +982,7 @@ namespace
                     Advance(visit);
                     break;
                 }
-                BuyNext(bot, auctioneer, visit);
+                BuyNext(bot, botAI, auctioneer, visit);
                 visit.waitMs = StepDelayMs(urand(0, STEP_MAX_MS));
                 if (TooManyFailures(visit.failures) && !visit.done)
                     End(visit, EndReason::Failures);

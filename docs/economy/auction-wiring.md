@@ -131,7 +131,7 @@ Logged once per visit: `[AUCTION] <bot> L<level> visit: money <g> reserve <g> (r
      DepositLeft(vm, money), terms)` settles duration and deposit and falls back from 24 to 12 hours; false skips the stack
      (logged at debug: `skip entry <e>: no terms`);
    - buyout = `total`, start bid = 95 percent of it rounded up, at least 1 copper (an assumption to confirm in the soak:
-     it lets a human bid, and a bot only ever pays the buyout);
+     it lets a human bid);
    - `SpendDeposit(vm, money, terms.deposit)` as the check, then
      `sAuctionMgr->ListItem(bot, auctioneer, item->GetGUID(), count, bid, buyout, terms.durationSeconds / 3600, outcome)`;
      afterwards the real deposit (`outcome.deposit`, which also carries `Rate.Auction.Deposit`) replaces the planned one in
@@ -149,15 +149,16 @@ a new roll. A bot never cancels a listing and never lists the same stack twice.
    low (`BotSalePolicy::SupplyLow` and the bot's own item usage), `ProfessionMaterial` for a crafting profession of
    its own (up to 60 held) or a secondary skill (up to 20), never for a profession it lacks or a material it only
    gathers (`MaterialWanted`, the levels of section 4.5).
-2. For each snapshot listing that is not the bot's own and has a buyout: range from the table, `need`, then
-   `PricePolicy::WillBuy(buyout, itemCount, range, need, vm.wallet, money, vm.reserve)`. The same rule for a bot's and a
-   human's listing: the owner is read only to skip the bot's own. Candidates sorted by how far under their cap they are;
-   at most `MaxPurchasesPerVisit` (default 3).
-3. One purchase per slice: `CanBuy(vm, money, buyout)` again, the listing re-fetched by id from the house
-   (`GetAuctionsMap(faction)->GetAuction(id)`; never a stored pointer), then
-   `sAuctionMgr->PlaceBid(bot, house, id, buyout, outcome)`. On success `SpendPurchase` records `outcome.paid`.
-4. Phase 1 buys out only. Bidding (the first bid at the minimum, outbid mail, bids that lock gold) is phase 2 after the
-   soak, as it adds an outbid-refund path to test.
+2. For each needed listing with a price range, an affordable buyout is preferred. When bidding is enabled, a bid-only
+   listing or one with a buyout above the need's cap may be selected at the minimum legal bid. The same wallet and
+   `MaxPurchasesPerVisit` limit cover both operations. Bots do not outbid themselves or another random bot.
+3. One operation per slice rereads the listing by id, checks the current price and wallet, and uses
+   `sAuctionMgr->PlaceBid(bot, house, id, price, outcome)`. Bids also recheck need, bidder, expiry and active limits.
+   The core removes bid gold immediately; it is not reserved a second time.
+4. `AiPlayerbot.Auction.Bid.Enable` defaults to 0 and requires auction and buy switches. `Bid.MaxPerVisit`,
+   `Bid.MaxActivePerBot` and `Bid.MaxActiveTotal` default to 1, 2 and 100; zero prevents new bids. A world-thread
+   record tracks bids placed since startup and outstanding needs. It is cleared on expiry, collected refund or won item,
+   or when a reread sees a different leader. It starts empty after restart; older bid gold is already out of the wallet.
 
 What the bot buys arrives by mail (`SendAuctionWonMail`), so the item is in the bags after the next mailbox visit.
 
@@ -171,7 +172,7 @@ What the bot buys arrives by mail (`SendAuctionWonMail`), so the item is in the 
 | 2 successful | money (bid + deposit - cut) | `TakeMailMoney(id, m->money, err)`; counted as a sale (`gold in`) |
 | 3 expired | the item | `TakeMailItem`; a stack that no longer fits waits |
 | 1 won | the item | `TakeMailItem` |
-| 0 outbid | the bid back | `TakeMailMoney` (phase 2) |
+| 0 outbid | the bid back | `TakeMailMoney` |
 | 4, 5 cancelled | money or item | as above |
 
 Rules: a failed take (`MAIL_ERR_EQUIP_ERROR` with bags full, `EQUIP_ERR_TOO_MUCH_GOLD`) leaves the mail untouched and sets
@@ -296,7 +297,7 @@ Gate: the owner's rule is that the switch stays 0 on the live server until the u
 3. `BotAuction` executor, mail collector and the errand hooks (2 days), syncheck on every changed file.
 4. `AuctionStats` and the metrics queries (1 day).
 5. Dry day, probe, overnight soak (a day of attended time and a night).
-6. Phase 2: bids and the outbid refund path, only after the soak.
+6. Exercise bids, outbid refunds and won mail during a controlled soak before enabling bidding broadly.
 
 Not in this plan, by decision: any gold or items created for bots; alt bots; the neutral houses; two-sided auctions; a
 price baseline other than the table; blanket auction or mail cleanup; a second reserve mechanism beside
@@ -313,9 +314,9 @@ What was wired, and where it differs from the plan above. Everything stays behin
 | `BotSale::FactsOf` extraction | Done: `FactsOf`, `UsageKeeps`, `MaterialUseOf`, `IsUsableSupply`, `SupplyHeld` and `ProfessionsOf` are public, and `SelectItemsToSell` uses them, so the vendor trip and the auction cannot drift apart. `BotShopping::KnowsMount` is public for the reserve. |
 | `BotAuction.{h,cpp}` | Done in `src/strategy/actions/`: request vector under a mutex, one record per bot, `OnUpdate` on the world thread (next to the arena ladder), at most `SlicesPerTick` operations per tick over all bots, 2 to 5 seconds between the operations of one bot, a 75 second ceiling per visit. The errand (`NewRpgWanderNpcAction`) posts the request on arrival at an auctioneer or a mailbox and keeps the bot at the counter while the visit works (never longer than the dwell plus the ceiling). |
 | Mailbox errand collects mail | Done: arrival at a mailbox posts a mailbox-only visit; an auction visit collects first when a mailbox is within 25 yards. Handled auction mail is marked read so the errand stops sending the bot back for it. |
-| Buying | Buyout only. Needs come from the item usage value (gear and bag upgrades), the bot's own profession materials up to the keep cap of their level (60 crafting, 20 secondary skill; section 4.5), and food or drink while the bot holds fewer than the low water. `AiPlayerbot.Auction.Buy.Enable = 0` turns buying off and keeps selling and mail. |
+| Buying | Buyouts and optional bids. Needs come from the item usage value (gear and bag upgrades), the bot's own profession materials up to the keep cap of their level (60 crafting, 20 secondary skill; section 4.5), and food or drink while the bot holds fewer than the low water. `AiPlayerbot.Auction.Buy.Enable = 0` turns buying off and keeps selling and mail. |
 | `AuctionStats` table and the metrics collector | Not built. The counters are in the log: one `[AUCTION] ... done` line per visit and an `[AUCTION] summary` line every `SummaryMinutes` (and at shutdown). An `AuctionHouseScript` logs every sale and expiry of a random bot's listing (`[AUCTION] sale`, `[AUCTION] expire`), which is also how a human buying a bot listing shows up. |
-| Config keys | `OnlyBots`, `MaxListingsPerVisit`, `MaxActiveListings`, `MaxPurchasesPerVisit`, `VisitCooldownMinutes`, `SlicesPerTick`, `Buy.Enable`, `SummaryMinutes` (and the five that existed). |
+| Config keys | `OnlyBots`, `MaxListingsPerVisit`, `MaxActiveListings`, `MaxPurchasesPerVisit`, `VisitCooldownMinutes`, `SlicesPerTick`, `Buy.Enable`, `Bid.Enable`, `Bid.MaxPerVisit`, `Bid.MaxActivePerBot`, `Bid.MaxActiveTotal`, `SummaryMinutes` (and the five that existed). |
 
 Known limits of phase 1:
 

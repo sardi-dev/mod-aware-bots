@@ -258,6 +258,8 @@ public:
     uint32 auctionFlightTripMaxConcurrent = 3;
     uint32 auctionSlicesPerTick = 3;
     bool auctionBuyEnable = true;
+    bool auctionBidEnable = false;
+    uint32 auctionBidMaxPerVisit = 1, auctionBidMaxActivePerBot = 2, auctionBidMaxActiveTotal = 100;
     uint32 auctionSummaryMinutes = 30;
     // Named participants take precedence; otherwise the stable share and minimum level select participants.
     std::vector<std::string> auctionOnlyBots;
