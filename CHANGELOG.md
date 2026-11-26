@@ -116,6 +116,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Interaction quests wait for shared targets to respawn** (2026-11-26)
+  - Summary: When every target of an item, gossip or object objective at a spot is used or despawned for the moment and
+    its spawns respawn within two minutes, the bot waits at the spot (up to two respawn intervals, at most three minutes,
+    within the trip budget) instead of moving on; a target it acted on can be tried again after one respawn interval.
+  - Why: Aid for the Wounded (Coldridge Valley): 22 trips gave up in a 13 hour soak while bots took turns on few
+    mountaineers that despawn after each heal.
 - **Zeppelin docks at deck level, matched by name** (2026-11-26)
   - Summary: `sql/playerbots/updates/db_playerbots/2026_11_26_00.sql` moves the ten zeppelin dock travel nodes (Orgrimmar,
     Tirisfal, Grom'gol, Northrend) from the zeppelin origin to the deck, matching nodes by name and map instead of id.

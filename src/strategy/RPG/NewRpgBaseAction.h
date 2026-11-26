@@ -119,7 +119,7 @@ protected:
     /* BT-212 INTERACTION STEPS (NewRpgQuestInteract.cpp) */
     bool StartQuestInteraction(Quest const* quest, std::vector<uint32> const& deferred);
     bool NextInteractSpot();
-    bool WorkInteraction(Quest const* quest);
+    bool WorkInteraction(Quest const* quest, bool spotExhausted = false);
 
     /// BT-372: walk into the area trigger of one of the quest's open exploration objectives and send the packet a game
     /// client sends there (the core credits the quest). handled stays false when no open objective has a trigger in

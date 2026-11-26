@@ -72,6 +72,8 @@ constexpr uint32_t ACT_GAP_MS = 4 * 1000;
 constexpr uint32_t MAX_ACTS_WITHOUT_CREDIT = 3;
 // At a spot this long without a new credit: the next spot.
 constexpr uint32_t SPOT_WAIT_MS = 60 * 1000;
+constexpr uint32_t MAX_RESPAWN_SECONDS = 120;
+constexpr uint32_t MAX_RESPAWN_WAIT_MS = 3 * 60 * 1000;
 // Spots in a row without a new credit before the trip gives up.
 constexpr uint32_t MAX_SPOTS_WITHOUT_CREDIT = 4;
 constexpr float PLANNED_YARDS_PER_SECOND = 2.5f;
@@ -266,6 +268,7 @@ struct Spot
     float y = 0.0f;
     float z = 0.0f;
     bool phased = false;
+    uint32_t respawnSeconds = 0;
 };
 
 inline float Dist2d(Spot const& spot, float x, float y)
@@ -312,6 +315,12 @@ inline bool ReusesTarget(Way way)
     return way == Way::Gossip;
 }
 
+struct UsedTarget
+{
+    uint64_t guid;
+    uint32_t usedMs;
+};
+
 struct Trip
 {
     bool active = false;
@@ -321,11 +330,13 @@ struct Trip
     uint32_t needed = 0;  // counter that ends the trip
     Spot spot;
     std::vector<uint32_t> visited;      // spots tried without a credit
-    std::vector<uint64_t> usedTargets;  // creatures or objects already acted on
+    std::vector<UsedTarget> usedTargets;  // creatures or objects already acted on
     std::vector<uint32_t> deferred;     // credits whose target offered nothing yet (an earlier step comes first)
     uint32_t startMs = 0;
     uint32_t budgetMs = 0;
     uint32_t spotMs = 0;  // arrival at the current spot (0 = not yet)
+    uint32_t emptySinceMs = 0;
+    bool waitingForRespawn = false;
     uint32_t lastActMs = 0;
     uint32_t lastCount = 0;
     uint32_t actsWithoutCredit = 0;
@@ -393,6 +404,7 @@ inline Step Judge(Trip& trip, uint32_t now, float dist, uint32_t count)
         trip.spotsWithoutCredit = 0;
         if (trip.spotMs)
             trip.spotMs = now ? now : 1;
+        trip.waitingForRespawn = false;
     }
     trip.lastCount = count;
     if (Expired(trip, now))
@@ -407,6 +419,8 @@ inline Step Judge(Trip& trip, uint32_t now, float dist, uint32_t count)
     }
     if (trip.lastActMs && uint32_t(now - trip.lastActMs) < ACT_GAP_MS)
         return Step::Wait;
+    if (trip.waitingForRespawn)
+        return Step::Act;
     if (trip.actsWithoutCredit >= MAX_ACTS_WITHOUT_CREDIT || uint32_t(now - trip.spotMs) >= SPOT_WAIT_MS)
         return Step::NextSpot;
     return Step::Act;
@@ -418,12 +432,52 @@ inline void NoteAct(Trip& trip, uint32_t now, uint64_t target, Way way)
     trip.lastActMs = now ? now : 1;
     ++trip.actsWithoutCredit;
     if (!ReusesTarget(way))
-        trip.usedTargets.push_back(target);
+        trip.usedTargets.push_back({target, now});
 }
 
 inline bool Used(Trip const& trip, uint64_t target)
 {
-    return std::find(trip.usedTargets.begin(), trip.usedTargets.end(), target) != trip.usedTargets.end();
+    for (UsedTarget const& used : trip.usedTargets)
+        if (used.guid == target)
+            return true;
+    return false;
+}
+
+// A used GUID may be recycled by a respawn. Retain it for at least one respawn interval.
+inline void ExpireUsed(Trip& trip, uint32_t now, uint32_t respawnSeconds)
+{
+    uint32_t const delay = respawnSeconds && respawnSeconds <= MAX_RESPAWN_SECONDS
+                               ? respawnSeconds * 1000 : SPOT_WAIT_MS;
+    trip.usedTargets.erase(std::remove_if(trip.usedTargets.begin(), trip.usedTargets.end(),
+        [now, delay](UsedTarget const& used) { return uint32_t(now - used.usedMs) >= delay; }),
+        trip.usedTargets.end());
+}
+
+inline bool WaitForRespawn(Trip& trip, uint32_t now, bool unavailable, uint32_t respawnSeconds)
+{
+    bool const shortRespawn = respawnSeconds && respawnSeconds <= MAX_RESPAWN_SECONDS;
+    if (!unavailable && !shortRespawn)
+        return false;
+    if (!trip.waitingForRespawn)
+    {
+        trip.waitingForRespawn = true;
+        trip.emptySinceMs = now;
+    }
+    uint32_t const wait = shortRespawn ? std::min(respawnSeconds * 2000, MAX_RESPAWN_WAIT_MS)
+                                       : SPOT_WAIT_MS;
+    return !Expired(trip, now) && uint32_t(now - trip.emptySinceMs) < wait;
+}
+
+// A target returned after a wait: allow a fresh spot timer, but keep the failed-act limit.
+inline bool LeaveWithTarget(Trip& trip, uint32_t now, bool spotExhausted)
+{
+    if (trip.waitingForRespawn)
+    {
+        trip.spotMs = now ? now : 1;
+        trip.waitingForRespawn = false;
+        return trip.actsWithoutCredit >= MAX_ACTS_WITHOUT_CREDIT;
+    }
+    return spotExhausted;
 }
 
 // The current spot gave nothing. True when the trip gives up.
@@ -431,6 +485,7 @@ inline bool LeaveSpot(Trip& trip)
 {
     trip.visited.push_back(trip.spot.spawnId);
     trip.spotMs = 0;
+    trip.waitingForRespawn = false;
     trip.lastActMs = 0;
     trip.actsWithoutCredit = 0;
     return ++trip.spotsWithoutCredit >= MAX_SPOTS_WITHOUT_CREDIT;
@@ -455,6 +510,7 @@ inline void GoToSpot(Trip& trip, Spot const& spot)
 {
     trip.spot = spot;
     trip.spotMs = 0;
+    trip.waitingForRespawn = false;
     trip.lastActMs = 0;
 }
 

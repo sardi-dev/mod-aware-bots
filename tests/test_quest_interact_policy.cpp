@@ -240,3 +240,33 @@ TEST(interact_log_verbs)
     CHECK(std::string(Verb(Way::UseItem)) == "uses item on");
     CHECK(std::string(Verb(Way::OpenObject)) == "opens");
 }
+
+TEST(interact_empty_spot_waits_for_respawn_with_a_bound)
+{
+    Trip trip = Start(1, 1, 1, 2, 0, At(1, 0, 0, 0), 0.0f, 100);
+    CHECK(Judge(trip, 100, 0.0f, 0) == Step::Act);
+    CHECK(!WaitForRespawn(trip, 100, false, 0));
+    CHECK(WaitForRespawn(trip, 100, false, 120));
+    CHECK(Judge(trip, 100 + SPOT_WAIT_MS, 0.0f, 0) == Step::Act);
+    CHECK(WaitForRespawn(trip, 100 + MAX_RESPAWN_WAIT_MS - 1, false, 120));
+    CHECK(!WaitForRespawn(trip, 100 + MAX_RESPAWN_WAIT_MS, false, 120));
+    CHECK(Judge(trip, 100 + trip.budgetMs, 0.0f, 0) == Step::Expired);
+}
+
+TEST(interact_used_guid_expires_for_a_respawn)
+{
+    Trip trip = Start(1, 1, 1, 2, 0, At(1, 0, 0, 0), 0.0f, 100);
+    NoteAct(trip, 100, 42, Way::UseItem);
+    ExpireUsed(trip, 2099, 2);
+    CHECK(Used(trip, 42));
+    ExpireUsed(trip, 2100, 2);
+    CHECK(!Used(trip, 42));
+    CHECK(WaitForRespawn(trip, 2100, true, 0));
+    CHECK(!LeaveWithTarget(trip, 2200, true));
+    CHECK(trip.spotMs == 2200);
+    trip.actsWithoutCredit = MAX_ACTS_WITHOUT_CREDIT;
+    CHECK(WaitForRespawn(trip, 2300, true, 0));
+    CHECK(LeaveWithTarget(trip, 2400, true));
+    CHECK(WaitForRespawn(trip, 2500, true, 0));
+    CHECK(!WaitForRespawn(trip, 2500 + SPOT_WAIT_MS, true, 0));
+}

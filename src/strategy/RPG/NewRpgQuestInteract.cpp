@@ -74,6 +74,7 @@ struct TargetSpawn
     float y = 0.0f;
     float z = 0.0f;
     bool phased = false;
+    uint32 respawnSeconds = 0;
     std::vector<int32> events;
 };
 
@@ -516,6 +517,8 @@ void AddSpawns(Data const& store, std::unordered_set<uint32> const& entries,
         spawn.z = data.posZ;
         // Kept, unlike the hand-in and item indexes: a quest's own target often stands in the phase the quest gives.
         spawn.phased = data.phaseid || data.phaseGroup;
+        if (data.spawntimesecs > 0 && data.spawntimesecs <= QuestInteractPolicy::MAX_RESPAWN_SECONDS)
+            spawn.respawnSeconds = uint32(data.spawntimesecs);
         auto const listed = events.find(itr.first);
         if (listed != events.end())
             spawn.events = listed->second;
@@ -696,6 +699,7 @@ std::vector<QuestInteractPolicy::Spot> Resolve(Player* bot, std::vector<uint32> 
             spot.y = spawn.y;
             spot.z = spawn.z;
             spot.phased = spawn.phased;
+            spot.respawnSeconds = spawn.respawnSeconds;
             spots.push_back(spot);
         }
     }
@@ -932,7 +936,7 @@ bool NewRpgBaseAction::DoQuestInteraction(Quest const* quest, bool mayStart, boo
             FailInteractTrip(QuestInteractPolicy::StepName(step));
             return true;
         case QuestInteractPolicy::Step::NextSpot:
-            return NextInteractSpot();
+            return WorkInteraction(quest, true);
         case QuestInteractPolicy::Step::Travel:
             return MoveFarOnQuestTrip(dest);
         case QuestInteractPolicy::Step::Wait:
@@ -969,7 +973,7 @@ bool NewRpgBaseAction::NextInteractSpot()
     return true;
 }
 
-bool NewRpgBaseAction::WorkInteraction(Quest const* quest)
+bool NewRpgBaseAction::WorkInteraction(Quest const* quest, bool spotExhausted)
 {
     QuestInteractPolicy::Trip& trip = botAI->GetInteractTrip();
     QuestInteractIndex::Interaction const& in = QuestInteractIndex::interactions[trip.spot.interaction];
@@ -983,6 +987,9 @@ bool NewRpgBaseAction::WorkInteraction(Quest const* quest)
     }
 
     // The nearest target in sight the bot has not acted on yet (the spawn the trip went to, or another of the entry).
+    uint32 const now = botAI->GetQuestClockMs();
+    QuestInteractPolicy::ExpireUsed(trip, now, trip.spot.respawnSeconds);
+    bool unavailable = false;
     WorldObject* target = nullptr;
     float targetDist = 0.0f;
     if (in.object)
@@ -991,9 +998,12 @@ bool NewRpgBaseAction::WorkInteraction(Quest const* quest)
         bot->GetGameObjectListWithEntryInGrid(objects, in.target, QuestInteractPolicy::TARGET_SIGHT);
         for (GameObject* go : objects)
         {
+            if (in.spawnOnly && go->GetDBTableGUIDLow() != in.spawnOnly)
+                continue;
+            if (!go->isSpawned() || QuestInteractPolicy::Used(trip, go->GetGUID()))
+                unavailable = true;
             if (!go->isSpawned() || go->GetGoState() != GO_STATE_READY ||
-                QuestInteractPolicy::Used(trip, go->GetGUID()) ||
-                (in.spawnOnly && go->GetDBTableGUIDLow() != in.spawnOnly))
+                QuestInteractPolicy::Used(trip, go->GetGUID()))
                 continue;
             float const d = bot->GetDistance(go);
             if (!target || d < targetDist)
@@ -1009,9 +1019,12 @@ bool NewRpgBaseAction::WorkInteraction(Quest const* quest)
         bot->GetCreatureListWithEntryInGrid(creatures, in.target, QuestInteractPolicy::TARGET_SIGHT);
         for (Creature* creature : creatures)
         {
+            if (in.spawnOnly && creature->GetDBTableGUIDLow() != in.spawnOnly)
+                continue;
+            if (!creature->IsAlive() || creature->IsInCombat() || QuestInteractPolicy::Used(trip, creature->GetGUID()))
+                unavailable = true;
             if (!creature->IsAlive() || creature->IsInCombat() ||
-                QuestInteractPolicy::Used(trip, creature->GetGUID()) ||
-                (in.spawnOnly && creature->GetDBTableGUIDLow() != in.spawnOnly))
+                QuestInteractPolicy::Used(trip, creature->GetGUID()))
                 continue;
             float const d = bot->GetDistance(creature);
             if (!target || d < targetDist)
@@ -1022,6 +1035,12 @@ bool NewRpgBaseAction::WorkInteraction(Quest const* quest)
         }
     }
     if (!target)
+    {
+        if (QuestInteractPolicy::WaitForRespawn(trip, now, unavailable, trip.spot.respawnSeconds))
+            return false;
+        return NextInteractSpot();
+    }
+    if (QuestInteractPolicy::LeaveWithTarget(trip, now, spotExhausted))
         return NextInteractSpot();
 
     if (!IsWithinInteractionDist(target))
