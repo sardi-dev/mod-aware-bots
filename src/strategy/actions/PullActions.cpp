@@ -16,6 +16,7 @@
 
 #include "AttackersValue.h"
 #include "BotVoice.h"
+#include "GroupEngagement.h"
 #include "MarkPullPolicy.h"
 #include "MarkTriggers.h"
 #include "Player.h"
@@ -198,7 +199,7 @@ bool PullAction::Execute(Event event)
     if (!target || !target->IsInWorld())
         return false;
 
-    if (target->IsInCombat())
+    if (IsEngagedWithGroup(target, bot))
         return false;
 
     if (!IsWithinPullRange(bot, target, strategy))
@@ -411,7 +412,7 @@ bool ReturnToPullPositionAction::isUseful()
 {
     PullStrategy* strategy = PullStrategy::Get(botAI);
     Unit* target = strategy ? strategy->GetTarget() : nullptr;
-    if (!strategy || !target || !target->IsInCombat())
+    if (!strategy || !target || !IsEngagedWithGroup(target, bot))
         return false;
 
     PositionInfo pullPosition = context->GetValue<PositionMap&>("position")->Get()["pull"];

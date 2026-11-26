@@ -116,6 +116,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Tanks pull marks that fight friendly NPCs** (2026-11-26)
+  - Summary: Mark pulls, the hold for the tank and the related checks count a creature as engaged only when it is in
+    combat with a member of the bot's group, not when it fights a friendly NPC.
+  - Why: In Stratholme the street undead fight the Argent Crusaders the whole time, so the tank never pulled a marked
+    pack and the damage dealers opened on it at once (B-0395).
 - **Interaction quests wait for shared targets to respawn** (2026-11-26)
   - Summary: When every target of an item, gossip or object objective at a spot is used or despawned for the moment and
     its spawns respawn within two minutes, the bot waits at the spot (up to two respawn intervals, at most three minutes,

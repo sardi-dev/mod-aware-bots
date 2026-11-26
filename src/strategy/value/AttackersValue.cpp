@@ -8,6 +8,7 @@
 #include "CellImpl.h"
 #include "Config.h"
 #include "Group.h"
+#include "GroupEngagement.h"
 #include "Log.h"
 #include "GridObject.h"
 #include "GridNotifiers.h"
@@ -52,8 +53,8 @@ bool AttackersValue::HoldMarkForTank(Unit* marked)
     // The same switch as the tank's marked pull (MarkTriggers.cpp, DpsTargetValue.cpp IsTanksPull).
     static bool const tankPullsMarks = sConfigMgr->GetBoolDefault("AiPlayerbot.TankPullsMarks", true);
     Group* group = bot->GetGroup();
-    if (!tankPullsMarks || marked->IsInCombat() || !group || group->isRaidGroup() || bot->InBattleground() ||
-        !GroupHasMarkPullTank(bot, group))
+    if (!tankPullsMarks || !group || group->isRaidGroup() || bot->InBattleground() ||
+        IsEngagedWithGroup(marked, bot) || !GroupHasMarkPullTank(bot, group))
         return false;
 
     time_t const now = time(nullptr);

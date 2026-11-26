@@ -8,6 +8,7 @@
 #include "BotGuid.h"
 #include "BotVoice.h"
 #include "Creature.h"
+#include "GroupEngagement.h"
 #include "Log.h"
 #include "Map.h"
 #include "MarkPullPolicy.h"
@@ -103,7 +104,7 @@ bool MarkedTargetReadyTrigger::IsActive()
     }
 
     Unit* target = CurrentMark(botAI);
-    if (!target || !target->IsAlive() || target->IsInCombat() || IsBodyPullMark(bot, target) != bodyPull)
+    if (!target || !target->IsAlive() || IsEngagedWithGroup(target, bot) || IsBodyPullMark(bot, target) != bodyPull)
     {
         waitingSince = 0;
         readySince = 0;
@@ -209,8 +210,8 @@ bool MarkedTargetOutOfReachTrigger::IsActive()
     // mark (a boss that wakes when approached) has its own walk.
     Unit* target = Enabled() && bot->IsAlive() && !bot->IsInCombat() && bot->GetGroup()
         ? MarkedTargetReadyTrigger::CurrentMark(botAI) : nullptr;
-    if (!target || !target->IsAlive() || target->IsInCombat() || MarkedTargetReadyTrigger::IsBodyPullMark(bot, target) ||
-        !AttackersValue::IsPossibleTarget(target, bot))
+    if (!target || !target->IsAlive() || IsEngagedWithGroup(target, bot) ||
+        MarkedTargetReadyTrigger::IsBodyPullMark(bot, target) || !AttackersValue::IsPossibleTarget(target, bot))
     {
         outOfReachSince = 0;
         return false;
@@ -288,7 +289,7 @@ bool MarkedTargetReadyTrigger::IsBodyPullMark(Player* bot, Unit* target)
 {
     Creature* creature = target ? target->ToCreature() : nullptr;
     Map* map = bot->FindMap();
-    if (!creature || !map || !creature->IsInWorld() || !creature->IsAlive() || creature->IsInCombat() ||
+    if (!creature || !map || !creature->IsInWorld() || !creature->IsAlive() || IsEngagedWithGroup(creature, bot) ||
         creature->GetMapId() != bot->GetMapId() ||
         !MarkPullPolicy::BodyPull(map->IsDungeon() && !map->IsRaid(), IsBossMark(creature), creature->IsFriendlyTo(bot),
                                   creature->GetUInt32Value(UNIT_FIELD_FLAGS)))
@@ -359,7 +360,7 @@ Player* MarkHealerOutOfSightTrigger::BlockingTank(PlayerbotAI* ai, Unit** mark)
         if (!tankAI || !tankAI->HasStrategy("mark pull", BOT_STATE_NON_COMBAT))
             continue;
         Unit* target = MarkedTargetReadyTrigger::CurrentMark(tankAI);
-        if (!target || !target->IsAlive() || target->IsInCombat())
+        if (!target || !target->IsAlive() || IsEngagedWithGroup(target, tank))
             continue;
         bool const bodyPull = MarkedTargetReadyTrigger::IsBodyPullMark(tank, target);
         if ((!bodyPull && !AttackersValue::IsPossibleTarget(target, tank)) ||
@@ -422,7 +423,7 @@ Player* MarkHealerOutOfTankSightTrigger::HiddenHealer(PlayerbotAI* botAI)
         return nullptr;
     // The clock belongs to the mark the tank still holds; a pull, a fight or a new mark ends it.
     Unit* mark = MarkedTargetReadyTrigger::CurrentMark(botAI);
-    if (!mark || mark->GetGUID() != sight.markGuid || !mark->IsAlive() || mark->IsInCombat() ||
+    if (!mark || mark->GetGUID() != sight.markGuid || !mark->IsAlive() || IsEngagedWithGroup(mark, tank) ||
         botAI->markWaitGuid != sight.markGuid || !botAI->markWaitSince)
         return nullptr;
     Unit* unit = botAI->GetUnit(BotGuid(sight.healerGuid));
