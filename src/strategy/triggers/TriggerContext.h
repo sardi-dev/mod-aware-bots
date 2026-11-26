@@ -258,6 +258,7 @@ public:
         creators["party member to heal out of spell range"] = &TriggerContext::party_member_to_heal_out_of_spell_range;
         // BT-118: a member hit by a mob the tank cannot see.
         creators["party member attacked out of sight"] = &TriggerContext::party_member_attacked_out_of_sight;
+        creators["pull stage"] = &TriggerContext::pull_stage;
         creators["member attacker out of sight"] = &TriggerContext::member_attacker_out_of_sight;  // BT-190
         creators["floor attacker step away"] = &TriggerContext::floor_attacker_step_away;  // BT-377
         // BT-119: a bot left behind in an instance.
@@ -513,6 +514,7 @@ private:
 
     static Trigger* party_member_to_heal_out_of_spell_range(PlayerbotAI* botAI) { return new PartyMemberToHealOutOfSpellRangeTrigger(botAI); }
     static Trigger* party_member_attacked_out_of_sight(PlayerbotAI* botAI) { return new PartyMemberAttackedOutOfSightTrigger(botAI); }
+    static Trigger* pull_stage(PlayerbotAI* botAI) { return new PullStageTrigger(botAI); }
     static Trigger* member_attacker_out_of_sight(PlayerbotAI* botAI) { return new MemberAttackerOutOfSightTrigger(botAI); }
     static Trigger* floor_attacker_step_away(PlayerbotAI* botAI) { return new FloorAttackerStepAwayTrigger(botAI); }
     static Trigger* far_from_master_in_instance(PlayerbotAI* botAI) { return new FarFromMasterInInstanceTrigger(botAI); }

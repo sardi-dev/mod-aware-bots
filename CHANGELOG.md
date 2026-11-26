@@ -116,6 +116,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: The purchase was silent, so nobody could tell how often bots really buy and wear vendor gear.
 
 ### Changed
+- **Dungeon pull staging spreads the group in sight** (2026-11-26)
+  - Summary: Damage dealers and healers choose a spread sight spot while their tank pulls, with role range and safe paths.
+  - Why: In Scarlet Halls, a stacked group waited behind a corner without sight of the tank's target and could not help.
 - **README and feature list name tonight's dungeon fixes** (2026-11-24)
   - Summary: The README feature table and `docs/FEATURES.md` list the finder's tank level rule, stalled bot runs that
     end and rest their dungeon, leftover bot groups breaking up, ledge recovery and diving to underwater targets.

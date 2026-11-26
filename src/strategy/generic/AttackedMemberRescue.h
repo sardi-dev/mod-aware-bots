@@ -31,6 +31,21 @@ namespace AttackedMemberRescue
     Unit* FindFloorAttackerOnMe(PlayerbotAI* botAI);
 }
 
+class PullStageTrigger : public Trigger
+{
+public:
+    PullStageTrigger(PlayerbotAI* ai) : Trigger(ai, "pull stage", 1000) {}
+    bool IsActive() override;
+};
+
+class PullStageAction : public MovementAction
+{
+public:
+    PullStageAction(PlayerbotAI* ai) : MovementAction(ai, "pull stage") {}
+    bool Execute(Event event) override;
+    bool isUseful() override;
+};
+
 class PartyMemberAttackedOutOfSightTrigger : public Trigger
 {
 public:

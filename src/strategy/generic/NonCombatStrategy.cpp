@@ -7,6 +7,7 @@
 // (arena, AC AiFactory.cpp:711) - CheckMountStateAction::isUseful checks the "mount" marker itself.
 void NonCombatStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
+    triggers.push_back(new TriggerNode("pull stage", NextAction::array(0, new NextAction("pull stage", 49.0f), nullptr)));
     triggers.push_back(new TriggerNode("random", NextAction::array(0, new NextAction("clean quest log", 1.0f), nullptr)));
     triggers.push_back(new TriggerNode("timer", NextAction::array(0, new NextAction("check mount state", 1.0f), nullptr)));
     // A bot in a closed pocket of the navmesh for two minutes gets itself out, then casts its Hearthstone (StrandedPolicy.h).

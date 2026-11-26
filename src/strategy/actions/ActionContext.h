@@ -200,6 +200,7 @@ public:
         creators["tank face"] = &ActionContext::tank_face;
         creators["tank assist"] = &ActionContext::tank_assist;
         creators["reach attacked member"] = &ActionContext::reach_attacked_member;  // BT-118
+        creators["pull stage"] = &ActionContext::pull_stage;
         creators["move to tank for hidden attacker"] = &ActionContext::move_to_tank_for_hidden_attacker;  // BT-190
         creators["step away from floor attacker"] = &ActionContext::step_away_from_floor_attacker;  // BT-377
         creators["dungeon unstuck"] = &ActionContext::dungeon_unstuck;  // BT-119
@@ -533,6 +534,7 @@ private:
     static Action* tank_face(PlayerbotAI* botAI) { return new TankFaceAction(botAI); }
     static Action* tank_assist(PlayerbotAI* botAI) { return new TankAssistAction(botAI); }
     static Action* reach_attacked_member(PlayerbotAI* botAI) { return new ReachAttackedMemberAction(botAI); }
+    static Action* pull_stage(PlayerbotAI* botAI) { return new PullStageAction(botAI); }
     static Action* move_to_tank_for_hidden_attacker(PlayerbotAI* botAI) { return new MoveToTankForHiddenAttackerAction(botAI); }
     static Action* step_away_from_floor_attacker(PlayerbotAI* botAI) { return new StepAwayFromFloorAttackerAction(botAI); }
     static Action* dungeon_unstuck(PlayerbotAI* botAI) { return new DungeonUnstuckAction(botAI); }

@@ -16,6 +16,7 @@
 #include "ForceRebuff.h"
 #include "GroupRejoinPolicy.h"
 #include "MarkPullPolicy.h"
+#include "PullStagePolicy.h"
 #include "QuestClockPolicy.h"
 #include "QuestHandInPolicy.h"
 #include "QuestInteractPolicy.h"
@@ -203,12 +204,15 @@ public:
     // BT-699: unique per UpdateAIInternal call (never 0 once the bot has ticked), so the PvP healer rules can share what they
     // read of the group within one tick (PvpAllyFacts).
     uint32 aiTickSerial = 0;
+    PullStagePolicy::State pullStage;
     MarkPullPolicy::HealerSightState markHealerSight;
     // BT-290: the tank's clock for a healer out of its sight before a marked pull (step to her, then pull anyway).
     MarkPullPolicy::TankSightState markTankSight;
     // BT-292: the tank's last danger reading (TankDangerPolicy::Level) and when it was taken, read by its healers.
     uint8 tankDanger = 0;
     uint32 tankDangerAtMs = 0;
+    uint64 markBodyPullGuid = 0;
+    time_t markBodyPullAt = 0;
     uint64 markWaitGuid = 0;
     time_t markWaitSince = 0;
     // BT-202: when this bot last took damage, written by the core's damage hook (BotDamageWatch.cpp) on the map thread

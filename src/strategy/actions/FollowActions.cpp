@@ -1003,6 +1003,9 @@ bool FollowAction::Execute(Event event)
 
 bool FollowAction::isUseful()
 {
+    // Keep the chosen pull position until a target is available or the pull ends.
+    if (botAI->pullStage.holding)
+        return false;
     // A bot travelling to its group follows the route, not the straight line to the leader.
     if (GroupTravel::WantsTravel(botAI, bot))
         return false;

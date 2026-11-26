@@ -320,6 +320,11 @@ bool BodyPullMarkAction::Execute(Event /*event*/)
     }
 
     bool const moved = ReachCombatTo(target, MarkPullPolicy::BODY_PULL_YARDS);
+    if (moved)
+    {
+        botAI->markBodyPullGuid = target->GetGUID();
+        botAI->markBodyPullAt = time(nullptr);
+    }
     // One line per target and window, like [PULL]: the walk, the arrival or why the walk failed.
     constexpr time_t BODY_PULL_LOG_SECONDS = 20;
     time_t const now = time(nullptr);

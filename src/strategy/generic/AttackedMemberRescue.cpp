@@ -11,11 +11,13 @@
 #include "Log.h"
 #include "Map.h"
 #include "MemberRegroupPolicy.h"
+#include "MarkTriggers.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
 #include "PathGenerator.h"
 #include "PlayerbotSpec.h"
 #include "Playerbots.h"
+#include "PullStrategy.h"
 #include "TankRescuePolicy.h"
 
 #include <algorithm>
@@ -482,6 +484,193 @@ bool MoveToTankForHiddenAttackerAction::Execute(Event /*event*/)
         }
         return MoveTo(attacker->GetMapId(), spot.x, spot.y, spot.z, false, false, false, false,
                       MovementPriority::MOVEMENT_COMBAT, true);
+    }
+    return false;
+}
+
+namespace
+{
+Unit* StagingTarget(PlayerbotAI* ai, Player*& tank)
+{
+    Player* bot = ai->GetBot();
+    Group* group = bot->GetGroup();
+    Map* map = bot->FindMap();
+    tank = nullptr;
+    if (!bot->IsAlive() || ai->IsRealPlayer() || !group || group->isRaidGroup() ||
+        group->GetMembersCount() > 5 || !map || !map->IsDungeon() || bot->InBattleground() || bot->GetVehicle() ||
+        PlayerBotSpec::IsTank(bot) || (!PlayerBotSpec::IsDps(bot) && !PlayerBotSpec::IsHeal(bot, true)))
+        return nullptr;
+    tank = AttackedMemberRescue::FindTank(bot);
+    if (!tank)
+        return nullptr;
+    PlayerbotAI* tankAI = GET_PLAYERBOT_AI(tank);
+    PullStrategy* pull = tankAI ? PullStrategy::Get(tankAI) : nullptr;
+    Unit* target = pull && (pull->HasPullStarted() || pull->IsPullPendingToStart()) ? pull->GetTarget() : nullptr;
+    if (!target && tankAI && tank->isMoving() && tankAI->markBodyPullGuid &&
+        time(nullptr) - tankAI->markBodyPullAt <= 15)
+    {
+        Unit* mark = MarkedTargetReadyTrigger::CurrentMark(tankAI);
+        if (mark && mark->GetGUID() == tankAI->markBodyPullGuid)
+            target = mark;
+    }
+    if (!target && tank->IsInCombat())
+        target = tank->GetVictim();
+    if (!target || !target->IsAlive() || target->FindMap() != map || !tank->IsHostileTo(target))
+        return nullptr;
+    return target;
+}
+
+bool HasVisibleStageTarget(PlayerbotAI* ai)
+{
+    char const* const values[] = { "current target", "dps target" };
+    for (char const* value : values)
+    {
+        Unit* target = ai->GetAiObjectContext()->GetValue<Unit*>(value)->Get();
+        if (target && target->IsAlive() && ai->GetBot()->IsValidAttackTarget(target) &&
+            ai->GetBot()->IsWithinLOSInMap(target))
+            return true;
+    }
+    return false;
+}
+}
+
+bool PullStageTrigger::IsActive()
+{
+    Player* tank = nullptr;
+    Unit* target = StagingTarget(botAI, tank);
+    auto& state = botAI->pullStage;
+    bool const visibleTarget = HasVisibleStageTarget(botAI);
+    bool const need = PullStagePolicy::ShouldStage(true, target != nullptr, visibleTarget, visibleTarget);
+    if (state.walking && !bot->isMoving())
+        state.walking = false;
+    if (!target || (state.target && state.target != target->GetGUID()) || !need)
+    {
+        if (state.walking && bot->isMoving())
+            bot->StopMoving();
+        state.walking = false;
+        state.holding = false;
+        if (!target || state.target != target->GetGUID())
+            state = PullStagePolicy::State();
+    }
+    return need && (!state.attempted || state.target != target->GetGUID());
+}
+
+bool PullStageAction::isUseful()
+{
+    return !botAI->HasStrategy("stay", botAI->GetState()) && !bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+}
+
+bool PullStageAction::Execute(Event /*event*/)
+{
+    Player* tank = nullptr;
+    Unit* target = StagingTarget(botAI, tank);
+    if (!target || HasVisibleStageTarget(botAI))
+        return false;
+    auto& state = botAI->pullStage;
+    if (state.target == target->GetGUID() && state.attempted)
+        return false;
+    state = PullStagePolicy::State();
+    state.target = target->GetGUID();
+    state.attempted = true;
+    bool const healer = PlayerBotSpec::IsHeal(bot, true);
+    bool const ranged = healer || PlayerBotSpec::IsRanged(bot);
+    bool const threat = target->GetVictim() == tank;
+    float const tankDistance = tank->GetExactDist(target);
+    float const tankX = tank->GetPositionX(), tankY = tank->GetPositionY();
+    float const targetX = target->GetPositionX(), targetY = target->GetPositionY();
+    float const radius = ranged ? PullStagePolicy::RangedDistance(botAI->GetRange("spell")) :
+        PullStagePolicy::MELEE_BEHIND_YARDS;
+    struct Spot { float distance, x, y, z; unsigned spread; };
+    std::vector<Spot> spots;
+    Group* group = bot->GetGroup();
+    for (unsigned i = 0; i < PullSightPolicy::SPOTS_PER_RING; ++i)
+    {
+        float dx, dy;
+        PullSightPolicy::RingOffset(radius, i, dx, dy);
+        if (!ranged && !PullStagePolicy::BehindTank(dx, dy, tankX - targetX, tankY - targetY))
+            continue;
+        float const x = (ranged ? targetX : tankX) + dx, y = (ranged ? targetY : tankY) + dy;
+        float const z = bot->GetMap()->GetHeight(x, y, target->GetPositionZ() + PullSightPolicy::MAX_SPOT_DZ);
+        if (z <= INVALID_HEIGHT || !PullSightPolicy::SameFloor(z, target->GetPositionZ()) ||
+            !PullSightPolicy::SameFloor(z, bot->GetPositionZ()) ||
+            !PullStagePolicy::SafeDistance(threat, target->GetExactDist(x, y, z), tankDistance) ||
+            (ranged && tank->GetExactDist(x, y, z) > botAI->GetRange("heal")) ||
+            !target->IsWithinLOS(x, y, z + STEP_SPOT_EYE_HEIGHT))
+            continue;
+        unsigned spread = 0;
+        bool clear = true;
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        {
+            Player* member = ref->GetSource();
+            PlayerbotAI* memberAI = member && member != bot ? GET_PLAYERBOT_AI(member) : nullptr;
+            if (!memberAI || member->FindMap() != bot->FindMap())
+                continue;
+            auto const& other = memberAI->pullStage;
+            if (other.reserved && other.target == state.target)
+            {
+                ++spread;
+                if (!PullStagePolicy::Spread(std::hypot(x - other.x, y - other.y)))
+                    clear = false;
+            }
+        }
+        if (clear)
+            spots.push_back({ bot->GetExactDist(x, y, z), x, y, z, spread });
+    }
+    std::sort(spots.begin(), spots.end(), [](Spot const& a, Spot const& b) { return a.distance < b.distance; });
+    GuidVector const targets = context->GetValue<GuidVector>("possible targets no los")->Get();
+    std::vector<Unit*> hostiles;
+    for (BotGuid const& guid : targets)
+    {
+        Unit* unit = botAI->GetUnit(guid);
+        if (!unit || unit == target || !unit->IsAlive() || !bot->IsHostileTo(unit))
+            continue;
+        bool engaged = false;
+        BotCombatManager const combat(unit);
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+            if (Player* member = ref->GetSource())
+                if (member->FindMap() == bot->FindMap() && combat.IsInCombatWith(member))
+                    engaged = true;
+        if (!engaged)
+            hostiles.push_back(unit);
+    }
+    unsigned searches = 0;
+    for (Spot const& spot : spots)
+    {
+        if (searches++ >= PullSightPolicy::PATH_SEARCHES)
+            break;
+        PathGenerator path(bot);
+        path.CalculatePath(spot.x, spot.y, spot.z, false);
+        uint32 const type = uint32(path.GetPathType());
+        if (!(type & PATHFIND_NORMAL) || (type & (PATHFIND_NOPATH | PATHFIND_INCOMPLETE | PATHFIND_SHORT)) ||
+            !PullSightPolicy::PathIsShort(PathLengthOf(path), spot.distance))
+            continue;
+        bool safe = true;
+        Movement::PointsArray const& points = path.GetPath();
+        for (size_t p = 0; p < points.size() && safe; ++p)
+        {
+            auto const& point = points[p];
+            if (!PullStagePolicy::SafeDistance(threat, target->GetExactDist(point.x, point.y, point.z), tankDistance))
+                safe = false;
+            if (p && !PullStagePolicy::SafeDistance(threat,
+                    PullStagePolicy::SegmentDistance(points[p - 1].x, points[p - 1].y, points[p - 1].z,
+                        point.x, point.y, point.z, targetX, targetY, target->GetPositionZ()), tankDistance))
+                safe = false;
+            if (p)
+                for (Unit* hostile : hostiles)
+                    if (TankRescuePolicy::HostileNearPath(points[p - 1].x, points[p - 1].y, point.x, point.y,
+                            hostile->GetPositionX(), hostile->GetPositionY()))
+                        safe = false;
+        }
+        if (!safe || !MoveTo(target->GetMapId(), spot.x, spot.y, spot.z, false, false, false, false,
+                             MovementPriority::MOVEMENT_COMBAT, true))
+            continue;
+        state.x = spot.x; state.y = spot.y; state.z = spot.z;
+        state.reserved = state.walking = state.holding = true;
+        SF_LOG_INFO("playerbots", "[STAGE] %s stands at %.1f,%.1f,%.1f for %s (%s, %.1f yd, spread %u)",
+                    bot->GetName().c_str(), spot.x, spot.y, spot.z, target->GetName().c_str(),
+                    healer ? "healer" : (ranged ? "ranged" : "melee"),
+                    target->GetExactDist(spot.x, spot.y, spot.z), spot.spread);
+        return true;
     }
     return false;
 }
