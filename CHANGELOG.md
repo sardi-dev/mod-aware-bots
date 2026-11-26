@@ -116,8 +116,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - **Lowered bots lose riding, mounts and class spells above their level** (2026-11-26)
   - Summary: When a random bot's level goes down (any path through Player::GiveLevel) and when it logs in, it loses the
     riding skills, flying licences and factory mounts (including the configured extra flyers) above its level, its riding
-    skill is capped, and the class and specialization spells above its level are removed with the auras it cast with
-    them. `AiPlayerbot.RandomBotSpellIds` now defaults to empty, so no random bot gets Cold Weather Flying for free.
+    skill is capped, and the class and specialization spells above its level (of every specialization, not only the
+    active one) are removed with the auras it cast with them. `AiPlayerbot.RandomBotSpellIds` now defaults to empty, so no random bot gets Cold Weather Flying for free.
   - Why: Level 8 to 43 bots flew on drakes and low-level priests showed the level 56 Chakra stances: bots lowered from
     level 80+ kept what they had learned (owner screenshots 2026-11-25), and every bot got a free flying licence.
 - **Dungeon followers close the gap after a fight** (2026-11-25)

@@ -3037,11 +3037,19 @@ void RandomBotLevelMgrUpdate(uint32 diff)
 // PlayerbotsPlayerScript::OnLevelChanged (core ScriptMgr::OnPlayerLevelChanged, every player).
 // A random bot whose level goes down keeps the class and specialization spells of its old level in memory until it
 // logs out, keeps casting them, and their auras are saved with it (priests showed Chakra below level 56). Remove those
-// spells and the auras the bot cast with them; buffs other players cast stay.
+// spells and the auras the bot cast with them, for every specialization of the class since the bot may have changed
+// spec since; buffs other players cast stay.
 static void RemoveSpellsAboveLevel(Player* player)
 {
-    for (uint32 spellId : GetSpellsForLevels(player->getClass(), player->getRaceMask(),
-                                             player->GetTalentSpecialization(player->GetActiveSpec()), player->getLevel(), 255))
+    std::list<uint32> above = GetSpellsForLevels(player->getClass(), player->getRaceMask(), 0, player->getLevel(),
+                                                 STRONG_MAX_LEVEL);
+    if (uint32 const* specs = GetClassSpecializations(player->getClass()))
+        for (uint8 i = 0; i < MAX_TALENT_TABS; ++i)
+            if (specs[i])
+                above.splice(above.end(), GetSpellsForLevels(0, player->getRaceMask(), specs[i], player->getLevel(),
+                                                             STRONG_MAX_LEVEL));
+
+    for (uint32 spellId : above)
     {
         if (player->HasSpell(spellId))
             player->removeSpell(spellId, false, false);
