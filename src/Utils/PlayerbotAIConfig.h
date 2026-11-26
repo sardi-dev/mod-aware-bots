@@ -257,8 +257,9 @@ public:
     uint32 auctionSlicesPerTick = 3;
     bool auctionBuyEnable = true;
     uint32 auctionSummaryMinutes = 30;
-    // Key AiPlayerbot.Auction.OnlyBots: character names, lower case; empty lets every random bot visit (the soak names its bots).
+    // Named participants take precedence; otherwise the stable share and minimum level select participants.
     std::vector<std::string> auctionOnlyBots;
+    uint32 auctionParticipantPercent = 0, auctionMinLevel = 10;
 
     // #201 (#612 #614 #615): duel spots. Keys AiPlayerbot.DuelSpot*; per-spot keys AiPlayerbot.DuelSpot.<Name>.*.
     bool duelSpotEnable = false;

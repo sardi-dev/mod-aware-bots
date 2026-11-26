@@ -7,6 +7,14 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Auction participants by share and level, with trip and listing counters** (2026-11-26)
+  - Summary: `AiPlayerbot.Auction.ParticipantPercent` and `AiPlayerbot.Auction.MinLevel` pick a stable share of random bots
+    when `OnlyBots` is empty (a named list still wins); visit eligibility and auction trips use the same decision, and
+    trips no longer need a name list. The `[AUCTION]` summary now counts trip attempts and rejections by reason,
+    auctioneer arrivals, visits, stacks considered and rejected by reason, listings and purchases. Defaults change
+    nothing (share 0).
+  - Why: A 13 hour soak with seven named bots had no auctioneer visit and no listing, and the log could not say why;
+    emptying the name list would have switched trips off instead of opening them to all bots.
 - **Auction trips on repair and sale detours** (2026-11-25)
   - Summary: An auction-enabled bot whose visit is due takes its next repair or sale detour to the nearest auctioneer of
     its own faction within 1500 yards (`AiPlayerbot.Auction.TripMaxYards`), at most every 90 minutes

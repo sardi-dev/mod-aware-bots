@@ -4293,10 +4293,15 @@ AiPlayerbot.RecipeBuying.Enable = 0
 AiPlayerbot.RecipeBuying.PerVisit = 1
 AiPlayerbot.RecipeBuying.PerDay = 3
 
-# Names of the characters that may use the auction house, separated by commas (names are not case sensitive). Empty lets every
-# random bot of the module go. The soak names a handful of bots here first. A bot that is not a random bot never uses it.
+# Names of the characters that may use the auction house, separated by commas (names are not case sensitive).
+# When set, only these random bots participate and the share and level below do not apply.
 # Default: empty
 AiPlayerbot.Auction.OnlyBots = ""
+
+# With OnlyBots empty, select a stable share of random bots at or above MinLevel. Percent is clamped to 0 through 100;
+# 0 selects no bots. Default: 0, 10
+AiPlayerbot.Auction.ParticipantPercent = 0
+AiPlayerbot.Auction.MinLevel = 10
 
 # What one visit to the auctioneer may do: new listings, purchases (buyouts only, a bid is never placed), listings a bot may
 # have on the house in all, and minutes between two visits of the same bot. The visit takes 2 to 5 seconds per operation.

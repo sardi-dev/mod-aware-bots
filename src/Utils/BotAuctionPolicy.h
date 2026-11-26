@@ -257,11 +257,16 @@ struct Candidate
 // would not beat the vendor after deposit and cut is left to the vendor trip. Listings stop at the visit's caps and at
 // the deposit budget (each deposit counts as spending). Items are matched to stacks by index, so the caller lists
 // exactly these stacks, whole.
-inline std::vector<Listing> SelectListings(std::vector<StackFacts> const& stacks, SellPlan const& plan)
+struct SellCounts { uint64_t protectedWanted = 0, trade = 0, belowVendor = 0, caps = 0, deposit = 0; };
+
+inline std::vector<Listing> SelectListings(std::vector<StackFacts> const& stacks, SellPlan const& plan, SellCounts* counts = nullptr)
 {
     std::vector<Listing> chosen;
     if (!plan.maxListings || plan.activeListings >= plan.maxActiveListings)
+    {
+        if (counts) counts->caps += stacks.size();
         return chosen;
+    }
 
     std::unordered_map<uint32_t, uint32_t> keptByEntry;
     using detail::Candidate;
@@ -275,7 +280,14 @@ inline std::vector<Listing> SelectListings(std::vector<StackFacts> const& stacks
         bool const listable = IsListable(stack, kept, keptAfter);
         kept = keptAfter;
         if (!listable)
+        {
+            if (counts)
+            {
+                if (!stack.tradable || !PricePolicy::IsTradable(stack.range)) ++counts->trade;
+                else ++counts->protectedWanted;
+            }
             continue;
+        }
 
         Listing listing;
         listing.stack = i;
@@ -283,7 +295,10 @@ inline std::vector<Listing> SelectListings(std::vector<StackFacts> const& stacks
         listing.count = stack.count;
         if (!PricePolicy::TotalPrice(stack.range.minCopper, stack.count, listing.minTotal) ||
             !PricePolicy::TotalPrice(stack.vendorSellPrice, stack.count, listing.vendorTotal))
+        {
+            if (counts) ++counts->belowVendor;
             continue;
+        }
 
         // The long listing when the stack is worth it, then the base duration: a doubled deposit can make the long one lose
         // to the vendor or miss the deposit budget, where the base one still works.
@@ -302,6 +317,8 @@ inline std::vector<Listing> SelectListings(std::vector<StackFacts> const& stacks
         }
         if (!candidate.options.empty())
             candidates.push_back(candidate);
+        else if (counts)
+            ++counts->belowVendor;
     }
 
     std::stable_sort(candidates.begin(), candidates.end(), [](Candidate const& a, Candidate const& b)
@@ -315,7 +332,11 @@ inline std::vector<Listing> SelectListings(std::vector<StackFacts> const& stacks
     for (Candidate const& candidate : candidates)
     {
         if (chosen.size() >= plan.maxListings || chosen.size() >= room)
-            break;
+        {
+            if (counts) ++counts->caps;
+            continue;
+        }
+        size_t const before = chosen.size();
 
         // A deposit too big for the budget does not stop a cheaper one behind it; a long listing too dear falls back to the short.
         for (Listing const& option : candidate.options)
@@ -327,6 +348,7 @@ inline std::vector<Listing> SelectListings(std::vector<StackFacts> const& stacks
             chosen.push_back(option);
             break;
         }
+        if (counts && chosen.size() == before) ++counts->deposit;
     }
     return chosen;
 }

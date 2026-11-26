@@ -56,7 +56,7 @@ bool IsEventQuest(Quest const* quest);
 
 namespace
 {
-// A named soak bot (AiPlayerbot.Auction.OnlyBots) in a town with an auction house in reach whose visit is allowed now; defined
+// A participant in a town with an auction house in reach whose visit is allowed now; defined
 // with the errand code below.
 bool SoakAuctionVisitReady(PlayerbotAI* botAI, Player* bot);
 
@@ -93,9 +93,12 @@ void BuildAuctionSpawns()
 bool StartAuctionTrip(PlayerbotAI* ai, Player* bot)
 {
     NewRpgInfo& info = ai->GetRpgInfo();
-    if (!AuctionTripPolicy::Due(BotAuction::SoakVisitDue(ai, bot), info.auctionTripFinished,
-                                getMSTimeDiff(info.lastAuctionTripMs, getMSTime()),
-                                sPlayerbotAIConfig->auctionTripCooldownMinutes)) return false;
+    BotAuction::TripResult rejection = BotAuction::TripResult::Other;
+    if (!BotAuction::SoakVisitDue(ai, bot, &rejection))
+    { BotAuction::RecordTrip(rejection); return false; }
+    if (!AuctionTripPolicy::Due(true, info.auctionTripFinished, getMSTimeDiff(info.lastAuctionTripMs, getMSTime()),
+                                sPlayerbotAIConfig->auctionTripCooldownMinutes))
+    { BotAuction::RecordTrip(BotAuction::TripResult::Cooldown); return false; }
     std::call_once(auctionSpawnsOnce, BuildAuctionSpawns);
     auto const active = QuestHubSearch::ActiveEventsSnapshot();
     std::vector<AuctionTripPolicy::Spawn> candidates;
@@ -106,7 +109,8 @@ bool StartAuctionTrip(PlayerbotAI* ai, Player* bot)
     auto const house = bot->GetTeam() == ALLIANCE ? AuctionTripPolicy::House::Alliance : AuctionTripPolicy::House::Horde;
     int const pick = AuctionTripPolicy::Nearest(candidates, bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(),
                                                bot->GetPositionZ(), house, float(sPlayerbotAIConfig->auctionTripMaxYards));
-    if (pick < 0) return false;
+    if (pick < 0)
+    { BotAuction::RecordTrip(BotAuction::TripResult::NoAuctioneer); return false; }
     auto const& chosen = *source[pick];
     CreatureTemplate const* creature = sObjectMgr->GetCreatureTemplate(chosen.entry);
     WorldPosition const dest(chosen.spot.map, chosen.spot.x, chosen.spot.y, chosen.spot.z, 0.0f);
@@ -438,16 +442,21 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
             // the "repair" strategy's trigger takes the bot to one when it sees it
             // BT-149: the same trip when the bags are full or the food or drink is low (BT-178) and no vendor is in
             // sight; vendors stand at camps too ("sell trip" strategy takes the bot to one it sees)
-            if ((BotRepair::NeedsRepair(bot) || BotSale::TripWanted(botAI, bot)) &&
-                (!info.lastRepairTripMs || GetMSTimeDiffToNow(info.lastRepairTripMs) > repairTripCooldown) &&
-                !BotRepair::FindNearbyRepairer(botAI, bot) && !BotSale::FindNearbyVendor(botAI, bot))
+            bool const needService = BotRepair::NeedsRepair(bot) || BotSale::TripWanted(botAI, bot);
+            bool const repairCooldown = info.lastRepairTripMs && GetMSTimeDiffToNow(info.lastRepairTripMs) <= repairTripCooldown;
+            bool const participant = needService && sPlayerbotAIConfig->auctionEnable && BotAuction::Participates(bot);
+            if (participant) BotAuction::RecordTrip(BotAuction::TripResult::Attempt);
+            if (participant && repairCooldown) BotAuction::RecordTrip(BotAuction::TripResult::Cooldown);
+            if (needService && !repairCooldown)
             {
-                if (StartAuctionTrip(botAI, bot))
+                bool const nearby = BotRepair::FindNearbyRepairer(botAI, bot) || BotSale::FindNearbyVendor(botAI, bot);
+                if (nearby && participant) BotAuction::RecordTrip(BotAuction::TripResult::NearbyService);
+                if (!nearby && participant && StartAuctionTrip(botAI, bot))
                 {
                     info.lastRepairTripMs = getMSTime();
                     return true;
                 }
-                WorldPosition const camp = SelectRandomCampPos(bot);
+                WorldPosition const camp = nearby ? WorldPosition() : SelectRandomCampPos(bot);
                 if (camp != WorldPosition())
                 {
                     info.lastRepairTripMs = getMSTime();
@@ -461,7 +470,7 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
                 return true;
 
             // The soak bots are few and the odds of an errand at the auction house are small (an idle draw, a town, a
-            // third of the idle errands): a named bot that stands in a town with an auctioneer goes there when its visit is due.
+            // third of the idle errands): a participant in a town with an auctioneer goes there when its visit is due.
             if (SoakAuctionVisitReady(botAI, bot))
             {
                 SF_LOG_INFO("playerbots", "[AUCTION] %s stands in a town with an auction house and its visit is due, goes there",

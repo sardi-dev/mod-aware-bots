@@ -9,6 +9,7 @@
 
 #include "AuctionHouseMgr.h"
 #include "AuctionMailPolicy.h"
+#include "AuctionParticipationPolicy.h"
 #include "AuctionVisitPolicy.h"
 #include "BotAuctionPolicy.h"
 #include "BotSale.h"
@@ -39,6 +40,7 @@
 #include "World.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <mutex>
 #include <string>
@@ -50,6 +52,15 @@ namespace
 {
     struct RecipeCounters { uint64 bought = 0, learned = 0, budget = 0, limit = 0; };
     struct BankCounters { uint64 visits = 0, deposited = 0, withdrawn = 0, full = 0; };
+    // Map threads count trips and the world thread counts visits, so every counter is atomic; the summary takes and
+    // resets each one with exchange.
+    struct FlowCounters
+    {
+        std::atomic<uint64> trips{0}, noAuctioneer{0}, cooldown{0}, busy{0}, nearbyService{0}, other{0}, arrivals{0};
+        std::atomic<uint64> visits{0}, stacks{0}, noRange{0}, trade{0}, protectedWanted{0}, belowVendor{0}, caps{0}, deposit{0};
+        std::atomic<uint64> listings{0}, purchases{0};
+    };
+    FlowCounters sFlow;
     BankCounters sBankCounters;
     std::mutex sRecipeLock;
     RecipeCounters sRecipeCounters;
@@ -414,6 +425,7 @@ namespace
         std::vector<uint64> guids;
         ForEachBagItem(bot, [&](Item* item)
         {
+            ++sFlow.stacks;
             ItemTemplate const* proto = item->GetTemplate();
             BotAuctionPolicy::StackFacts stack;
             stack.entry = proto->ItemId;
@@ -423,11 +435,11 @@ namespace
             stack.hasRange = PriceTable::Find(proto->ItemId, stack.range);
             // The cheap checks first: an item with no price range or one the core would refuse is never listable.
             if (!stack.hasRange)
-                return;
+            { ++sFlow.noRange; return; }
 
             stack.tradable = sAuctionMgr->CanAuctionItem(item, stack.count);
             if (!stack.tradable)
-                return;
+            { ++sFlow.trade; return; }
 
             stack.facts = BotSale::FactsOf(bot, item, professions);
             stack.material = BotSale::MaterialUseOf(bot, proto);
@@ -454,8 +466,14 @@ namespace
         plan.maxActiveListings = sPlayerbotAIConfig->auctionMaxActiveListings;
         plan.depositBudget = ReservePolicy::DepositLeft(visit.money, bot->GetMoney());
 
-        for (BotAuctionPolicy::Listing const& listing : BotAuctionPolicy::SelectListings(visit.stacks, plan))
+        BotAuctionPolicy::SellCounts counts;
+        for (BotAuctionPolicy::Listing const& listing : BotAuctionPolicy::SelectListings(visit.stacks, plan, &counts))
             visit.sales.push_back({ listing.stack, guids[listing.stack] });
+        sFlow.protectedWanted += counts.protectedWanted;
+        sFlow.trade += counts.trade;
+        sFlow.belowVendor += counts.belowVendor;
+        sFlow.caps += counts.caps;
+        sFlow.deposit += counts.deposit;
     }
 
     // One step of the sell phase: re-check the stack, price it, list it. Returns false when nothing was attempted (the
@@ -489,6 +507,7 @@ namespace
         // The planned deposit must fit the visit's money before the core takes the real one.
         if (!ReservePolicy::SpendDeposit(visit.money, bot->GetMoney(), quote.terms.deposit))
         {
+            ++sFlow.deposit;
             SF_LOG_INFO("playerbots", "[AUCTION] %s skip %s: deposit %s over the budget", visit.name.c_str(), label.c_str(),
                         Money(quote.terms.deposit).c_str());
             return false;
@@ -511,6 +530,7 @@ namespace
 
             CacheListing(sAuctionMgr->GetAuctionsMap(auctioneer->getFaction())->GetAuction(outcome.auctionId));
             ++visit.result.listings;
+            ++sFlow.listings;
             visit.result.listedCopper += quote.buyout;
             visit.result.depositsCopper += outcome.deposit;
             BotAuctionPolicy::SnapshotListing own;
@@ -675,6 +695,7 @@ namespace
         {
             visit.money.wallet.committed += outcome.paid;
             ++visit.result.purchases;
+            ++sFlow.purchases;
             visit.result.purchasedCopper += outcome.paid;
             SF_LOG_INFO("playerbots", "[AUCTION] %s buy %s paid %s cap %s need %s from %s (listing %u)%s", visit.name.c_str(),
                         label.c_str(), Money(outcome.paid).c_str(), Money(uint64(planned.capUnit) * planned.count).c_str(),
@@ -882,6 +903,7 @@ namespace
             visit.level = bot ? bot->getLevel() : 0;
             visit.kind = request.kind;
             visit.waitMs = FirstStepDelayMs(urand(0, FIRST_STEP_MAX_MS));
+            if (request.kind == Kind::Auction) ++sFlow.visits;
             sVisits.push_back(std::move(visit));
         }
     }
@@ -961,10 +983,11 @@ void BotAuction::OnErrandArrival(PlayerbotAI* botAI, Player* bot, WorldObject* t
     if (!sPlayerbotAIConfig->auctionEnable || !target)
         return;
 
+    if (auctionHouse) RecordTrip(TripResult::Arrival);
     Gate gate;
     gate.enabled = true;
     gate.randomBot = sRandomPlayerbotMgr->IsRandomBot(bot);
-    gate.listed = NameAllowed(sPlayerbotAIConfig->auctionOnlyBots, bot->GetName());
+    gate.listed = Participates(bot);
     gate.humanLed = !BotSale::IsEligible(botAI, bot);
     gate.tableLoaded = PriceTable::Size() > 0;
     gate.cooldownMinutes = sPlayerbotAIConfig->auctionVisitCooldownMinutes;
@@ -996,15 +1019,21 @@ void BotAuction::OnErrandArrival(PlayerbotAI* botAI, Player* bot, WorldObject* t
     sRequests.push_back(request);
 }
 
-bool BotAuction::SoakVisitDue(PlayerbotAI* botAI, Player* bot)
+bool BotAuction::Participates(Player* bot)
 {
-    if (!sPlayerbotAIConfig->auctionEnable || sPlayerbotAIConfig->auctionOnlyBots.empty())
+    return bot && AuctionParticipationPolicy::Participates(sPlayerbotAIConfig->auctionOnlyBots, bot->GetName(), bot->GetGUID(),
+        bot->getLevel(), sPlayerbotAIConfig->auctionParticipantPercent, sPlayerbotAIConfig->auctionMinLevel);
+}
+
+bool BotAuction::SoakVisitDue(PlayerbotAI* botAI, Player* bot, TripResult* rejection)
+{
+    if (!sPlayerbotAIConfig->auctionEnable)
         return false;
 
     Gate gate;
     gate.enabled = true;
     gate.randomBot = sRandomPlayerbotMgr->IsRandomBot(bot);
-    gate.listed = NameAllowed(sPlayerbotAIConfig->auctionOnlyBots, bot->GetName());
+    gate.listed = Participates(bot);
     gate.humanLed = !BotSale::IsEligible(botAI, bot);
     gate.tableLoaded = PriceTable::Size() > 0;
     gate.cooldownMinutes = sPlayerbotAIConfig->auctionVisitCooldownMinutes;
@@ -1015,7 +1044,10 @@ bool BotAuction::SoakVisitDue(PlayerbotAI* botAI, Player* bot)
     gate.busy = itr != sBots.end() && itr->second.busy;
     gate.visitedBefore = itr != sBots.end() && itr->second.visited;
     gate.msSinceLastVisit = gate.visitedBefore ? getMSTimeDiff(itr->second.lastEndMs, now) : 0;
-    return SoakWantsVisit(true, Check(gate));
+    Gating const result = Check(gate);
+    if (rejection)
+        *rejection = result == Gating::Cooldown ? TripResult::Cooldown : result == Gating::Busy ? TripResult::Busy : TripResult::Other;
+    return result == Gating::Ok;
 }
 
 bool BotAuction::VisitWorking(Player* bot)
@@ -1154,8 +1186,23 @@ void BotAuction::OnUpdate(uint32 diff)
         sSummaryStarted = true;
         sLastSummaryMs = now;
     }
-    else if ((sTotalsDirty || [&]() { std::unique_lock<std::mutex> guard(sRecipeLock, std::try_to_lock); return guard.owns_lock() && (sRecipeCounters.bought || sRecipeCounters.budget || sRecipeCounters.limit || sBankCounters.visits); }()) && SummaryDue(getMSTimeDiff(sLastSummaryMs, now), sPlayerbotAIConfig->auctionSummaryMinutes))
+    else if ((sTotalsDirty || [&]() { std::unique_lock<std::mutex> guard(sRecipeLock, std::try_to_lock); return guard.owns_lock() && (sRecipeCounters.bought || sRecipeCounters.budget || sRecipeCounters.limit || sBankCounters.visits || sFlow.trips || sFlow.arrivals); }()) && SummaryDue(getMSTimeDiff(sLastSummaryMs, now), sPlayerbotAIConfig->auctionSummaryMinutes))
         LogSummary("interval");
+}
+
+void BotAuction::RecordTrip(TripResult result)
+{
+    std::lock_guard<std::mutex> guard(sRecipeLock);
+    switch (result)
+    {
+        case TripResult::Attempt: ++sFlow.trips; break;
+        case TripResult::NoAuctioneer: ++sFlow.noAuctioneer; break;
+        case TripResult::Cooldown: ++sFlow.cooldown; break;
+        case TripResult::Busy: ++sFlow.busy; break;
+        case TripResult::NearbyService: ++sFlow.nearbyService; break;
+        case TripResult::Other: ++sFlow.other; break;
+        case TripResult::Arrival: ++sFlow.arrivals; break;
+    }
 }
 
 void BotAuction::RecordBank(uint32 deposited, uint32 withdrawn, bool full)
@@ -1183,6 +1230,16 @@ void BotAuction::LogSummary(char const* why)
 
     RecipeCounters recipes;
     BankCounters bank;
+    struct
+    {
+        uint64 trips, noAuctioneer, cooldown, busy, nearbyService, other, arrivals, visits, stacks, noRange, trade,
+            protectedWanted, belowVendor, caps, deposit, listings, purchases;
+    } const flow = {sFlow.trips.exchange(0), sFlow.noAuctioneer.exchange(0), sFlow.cooldown.exchange(0),
+                    sFlow.busy.exchange(0), sFlow.nearbyService.exchange(0), sFlow.other.exchange(0),
+                    sFlow.arrivals.exchange(0), sFlow.visits.exchange(0), sFlow.stacks.exchange(0),
+                    sFlow.noRange.exchange(0), sFlow.trade.exchange(0), sFlow.protectedWanted.exchange(0),
+                    sFlow.belowVendor.exchange(0), sFlow.caps.exchange(0), sFlow.deposit.exchange(0),
+                    sFlow.listings.exchange(0), sFlow.purchases.exchange(0)};
     {
         std::lock_guard<std::mutex> guard(sRecipeLock);
         bank = sBankCounters;
@@ -1192,7 +1249,7 @@ void BotAuction::LogSummary(char const* why)
     }
     sLastSummaryMs = getMSTime();
     sTotalsDirty = false;
-    SF_LOG_INFO("playerbots", "[AUCTION] summary (%s): %s tickAvgMs=%.3f tickMaxMs=%.3f tickSamples=%llu queueAvg=%.2f queueMax=%llu snapshotsAtCap=%llu snapshotsTruncated=%llu listingsOmittedAtLeast=%llu mailBacklogMax=%llu recipeBought=%llu recipeLearned=%llu recipeSkippedBudget=%llu recipeSkippedLimit=%llu bankVisits=%llu bankDeposited=%llu bankWithdrawn=%llu bankFull=%llu",
+    SF_LOG_INFO("playerbots", "[AUCTION] summary (%s): %s tickAvgMs=%.3f tickMaxMs=%.3f tickSamples=%llu queueAvg=%.2f queueMax=%llu snapshotsAtCap=%llu snapshotsTruncated=%llu listingsOmittedAtLeast=%llu mailBacklogMax=%llu recipeBought=%llu recipeLearned=%llu recipeSkippedBudget=%llu recipeSkippedLimit=%llu bankVisits=%llu bankDeposited=%llu bankWithdrawn=%llu bankFull=%llu tripAttempts=%llu tripNoAuctioneer=%llu tripCooldown=%llu tripBusy=%llu tripNearbyService=%llu tripOther=%llu auctioneerArrivals=%llu visitsStarted=%llu stacksConsidered=%llu stackNoRange=%llu stackProtectedWanted=%llu stackTradeCheck=%llu stackBelowVendor=%llu stackCaps=%llu stackDepositBudget=%llu intervalListings=%llu intervalPurchases=%llu",
                 why, FormatTotals(sTotals).c_str(), sInterval.tickUs.Average() / 1000.0, double(sInterval.tickUs.max) / 1000.0,
                 static_cast<unsigned long long>(sInterval.tickUs.count), sInterval.queueDepth.Average(),
                 static_cast<unsigned long long>(sInterval.queueDepth.max), static_cast<unsigned long long>(sInterval.snapshotsAtCap),
@@ -1201,7 +1258,13 @@ void BotAuction::LogSummary(char const* why)
                 static_cast<unsigned long long>(recipes.learned), static_cast<unsigned long long>(recipes.budget),
                 static_cast<unsigned long long>(recipes.limit), static_cast<unsigned long long>(bank.visits),
                 static_cast<unsigned long long>(bank.deposited), static_cast<unsigned long long>(bank.withdrawn),
-                static_cast<unsigned long long>(bank.full));
+                static_cast<unsigned long long>(bank.full),
+                (unsigned long long)flow.trips, (unsigned long long)flow.noAuctioneer, (unsigned long long)flow.cooldown,
+                (unsigned long long)flow.busy, (unsigned long long)flow.nearbyService, (unsigned long long)flow.other,
+                (unsigned long long)flow.arrivals, (unsigned long long)flow.visits, (unsigned long long)flow.stacks,
+                (unsigned long long)flow.noRange, (unsigned long long)flow.protectedWanted, (unsigned long long)flow.trade,
+                (unsigned long long)flow.belowVendor, (unsigned long long)flow.caps, (unsigned long long)flow.deposit,
+                (unsigned long long)flow.listings, (unsigned long long)flow.purchases);
     if (sInterval.snapshotsTruncated)
         SF_LOG_WARN("playerbots", "[AUCTION] snapshot truncation: %llu snapshots, %llu listings omitted at least in this interval",
                     static_cast<unsigned long long>(sInterval.snapshotsTruncated), static_cast<unsigned long long>(sInterval.listingsOmitted));

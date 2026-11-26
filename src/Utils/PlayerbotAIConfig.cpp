@@ -463,14 +463,16 @@ bool PlayerbotAIConfig::Initialize()
     auctionSlicesPerTick = uint32(std::min(50, std::max(1, sConfigMgr->GetIntDefault("AiPlayerbot.Auction.SlicesPerTick", int32(AuctionVisitPolicy::DEFAULT_SLICES_PER_TICK)))));
     auctionBuyEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.Auction.Buy.Enable", true);
     auctionSummaryMinutes = uint32(std::min(1440, std::max(0, sConfigMgr->GetIntDefault("AiPlayerbot.Auction.SummaryMinutes", 30))));
+    auctionParticipantPercent = uint32(std::min(100, std::max(0, sConfigMgr->GetIntDefault("AiPlayerbot.Auction.ParticipantPercent", 0))));
+    auctionMinLevel = uint32(std::max(0, sConfigMgr->GetIntDefault("AiPlayerbot.Auction.MinLevel", 10)));
     auctionOnlyBots = AuctionVisitPolicy::ParseNameList(sConfigMgr->GetStringDefault("AiPlayerbot.Auction.OnlyBots", ""));
     SF_LOG_INFO("playerbots", "[AUCTION] config: enable=%u longListingMinGold=%u reserveLookahead=%u reserveGoalShare=%u reserveRecipeShare=%u",
                 uint32(auctionEnable), auctionLongListingMinGold, auctionReserveLookaheadLevels, auctionReserveGoalSharePercent,
                 auctionReserveRecipeSharePercent);
-    SF_LOG_INFO("playerbots", "[AUCTION] config: maxListings=%u maxActive=%u maxPurchases=%u cooldownMin=%u slices=%u buy=%u summaryMin=%u onlyBots=%u (%s)",
+    SF_LOG_INFO("playerbots", "[AUCTION] config: maxListings=%u maxActive=%u maxPurchases=%u cooldownMin=%u slices=%u buy=%u summaryMin=%u onlyBots=%u participantPercent=%u minLevel=%u",
                 auctionMaxListingsPerVisit, auctionMaxActiveListings, auctionMaxPurchasesPerVisit, auctionVisitCooldownMinutes,
                 auctionSlicesPerTick, uint32(auctionBuyEnable), auctionSummaryMinutes, uint32(auctionOnlyBots.size()),
-                auctionOnlyBots.empty() ? "every random bot" : "listed bots only");
+                auctionParticipantPercent, auctionMinLevel);
 
     ValidateDuelSpotMaps();
     SF_LOG_INFO("playerbots", "[DUELSPOT] config: enable=%u spots=%u", uint32(duelSpotEnable), uint32(duelSpots.size()));
