@@ -70,6 +70,14 @@
 - **Never pull through another pack** (good, **inference**: not read, no path check is in the pull code): refuse a pull whose
   straight line to the mark passes within the aggro radius of another living hostile that is not part of the mark's pack.
   Not done; needs a `possible targets` scan at pull time only (once per attempt, not per tick).
+- **A mark that fights friendly NPCs is still the tank's pull** (2026-11-26, B-0395): the mark checks count a creature as
+  engaged only when it is in combat with a member of the group (`GroupEngagement.h`), so Stratholme's street undead, which
+  fight the Argent Crusaders all the time, are pulled by the tank and held for it. Not run live yet.
+- **Rescues stay with the group** (2026-11-26, B-0395): the rescue walk skips an attacker more than 25 yd from the leader
+  or a healer and a walk that passes unpulled mobs; the tank taunts or uses ranged damage instead (`TankRescuePolicy.h`,
+  log `[RESCUE] ... skipped`). Evidence: the Stratholme Main Gate wipe, the tank walked 25 yd after a charging warrior and
+  died 29 yd from the leader. Damage warriors now charge only within 10 yd of the tank with no unpulled mob near the
+  target (`WarriorGapCloserPolicy.h`). Not run live yet.
 
 ### Holding threat on many mobs
 - **Target order** (core): `value/TankTargetValue.cpp` `FindTankTargetSmartStrategy::IsBetter`: a mob that does not have the
