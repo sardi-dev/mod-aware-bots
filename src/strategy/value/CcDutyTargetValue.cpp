@@ -6,6 +6,12 @@
 
 #include "AttackersValue.h"
 #include "Creature.h"
+#include "CrowdControlMarkPolicy.h"
+#include "CellImpl.h"
+#include "GridNotifiers.h"
+#include "GridNotifiersImpl.h"
+#include "Map.h"
+#include "Log.h"
 #include "CrowdControlDutyPolicy.h"
 #include "Group.h"
 #include "Playerbots.h"
@@ -137,6 +143,20 @@ uint64 ControllerGuid(Group* group, unsigned icon, Unit* mark)
     return selection.Guid();
 }
 
+uint64 CachedControllerGuid(std::vector<Player*> const& members, unsigned icon, Unit* mark)
+{
+    CrowdControlDutyPolicy::Selection selection;
+    for (Player* member : members)
+    {
+        if (!member || !member->IsAlive() || member->FindMap() != mark->FindMap())
+            continue;
+        PlayerbotAI* memberAI = GET_PLAYERBOT_AI(member);
+        bool const eligible = memberAI && memberAI->HasStrategy("cc", BOT_STATE_COMBAT) && CanControl(member, icon, mark);
+        selection.Add({member->GetGUID(), eligible, PlayerBotSpec::IsTank(member), PlayerBotSpec::IsHeal(member)});
+    }
+    return selection.Guid();
+}
+
 // BT-165: the tank holds the mob, or a human is already hitting it: leave it alone.
 bool IsMarkSafe(Group* group, Unit* mark)
 {
@@ -178,6 +198,191 @@ uint64 DutyGuid(PlayerbotAI* botAI)
 
 namespace CcDuty
 {
+namespace
+{
+CrowdControlMarkPolicy::Type MarkType(Unit* unit)
+{
+    using CrowdControlMarkPolicy::Type;
+    switch (unit->GetCreatureType())
+    {
+        case CREATURE_TYPE_BEAST: return Type::Beast;
+        case CREATURE_TYPE_DRAGONKIN: return Type::Dragonkin;
+        case CREATURE_TYPE_DEMON: return Type::Demon;
+        case CREATURE_TYPE_GIANT: return Type::Giant;
+        case CREATURE_TYPE_HUMANOID: return Type::Humanoid;
+        case CREATURE_TYPE_UNDEAD: return Type::Undead;
+        default: return Type::Other;
+    }
+}
+
+bool AlreadyMarked(Group* group, uint64 guid)
+{
+    for (unsigned icon = 0; icon < TARGETICONCOUNT; ++icon)
+        if (group->GetTargetIcon(icon) == guid)
+            return true;
+    return false;
+}
+}
+
+void UpdateMarks(PlayerbotAI* ai)
+{
+    auto& state = ai->ccMarkState;
+    if (!state.skull)
+        return;
+    Player* tank = ai->GetBot();
+    Group* group = tank->GetGroup();
+    if (!group || group->GetGUID() != state.group)
+    {
+        state = CrowdControlMarkPolicy::State();
+        return;
+    }
+    bool fighting = tank->IsInCombat();
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        if (Player* member = ref->GetSource())
+            fighting = fighting || (member->IsAlive() && member->IsInCombat());
+    if (fighting)
+        state.combat = true;
+    Unit* skull = ai->GetUnit(state.skull);
+    bool const finished = (state.combat && !fighting) || !tank->IsAlive() ||
+                          (!state.combat && (group->GetTargetIcon(7) != state.skull || !skull || !skull->IsAlive()));
+    for (unsigned i = 0; i < state.count; ++i)
+    {
+        Unit* mob = ai->GetUnit(state.mobs[i]);
+        if (state.mobs[i] && (finished || !mob || !mob->IsAlive()))
+        {
+            if (group->GetTargetIcon(state.icons[i]) == state.mobs[i])
+                group->SetTargetIcon(state.icons[i], tank->GetGUID(), ObjectGuid(uint64(0)), 0);
+            state.mobs[i] = 0;
+        }
+    }
+    if (finished)
+        state = CrowdControlMarkPolicy::State();
+}
+
+bool PrepareMarks(PlayerbotAI* ai, Unit* skull)
+{
+    using namespace CrowdControlMarkPolicy;
+    Player* tank = ai->GetBot();
+    Group* group = tank->GetGroup();
+    if (!group || group->isRaidGroup() || !tank->GetMap() || !tank->GetMap()->IsDungeon() ||
+        tank->GetMap()->IsRaid() || group->GetTargetIcon(7) != skull->GetGUID() || !skull->ToCreature())
+        return false;
+    auto& state = ai->ccMarkState;
+    if (state.skull == skull->GetGUID())
+    {
+        bool allControlled = state.count != 0;
+        for (unsigned i = 0; i < state.count; ++i)
+        {
+            Unit* mob = ai->GetUnit(state.mobs[i]);
+            if (mob && mob->IsAlive() && !mob->HasBreakableByDamageCrowdControlAura())
+                allControlled = false;
+        }
+        return state.count && !allControlled && long(time(nullptr)) - state.started < CC_WAIT_SECONDS;
+    }
+    // A human's group with existing marks is left entirely to that player.
+    bool human = false;
+    bool humanLeader = false;
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        if (Player* member = ref->GetSource())
+            if (member->GetSession() && !member->GetSession()->IsBot())
+            {
+                human = true;
+                humanLeader = humanLeader || member->GetGUID() == group->GetLeaderGUID();
+            }
+    if (humanLeader)
+        return false;
+    if (human)
+        for (unsigned icon = 0; icon < 7; ++icon)
+            if (group->GetTargetIcon(icon))
+                return false;
+
+    state = State();
+    state.skull = skull->GetGUID();
+    state.group = group->GetGUID();
+    state.started = long(time(nullptr));
+    std::list<Unit*> nearby;
+    Skyfire::AnyUnfriendlyUnitInObjectRangeCheck check(skull, tank, PACK_RADIUS);
+    Skyfire::UnitListSearcher<Skyfire::AnyUnfriendlyUnitInObjectRangeCheck> searcher(skull, nearby, check);
+    skull->VisitNearbyObject(PACK_RADIUS, searcher);
+    std::vector<Unit*> pack;
+    pack.push_back(skull);
+    for (Unit* unit : nearby)
+        if (unit != skull && unit->ToCreature() && unit->IsAlive() && !unit->IsInCombat() && tank->IsValidAttackTarget(unit))
+            pack.push_back(unit);
+    if (PackEligible(pack.size()))
+    {
+        std::vector<Player*> members;
+        GuidVector const guids = ai->GetAiObjectContext()->GetValue<GuidVector>("group members")->Get();
+        for (BotGuid guid : guids)
+            if (Unit* unit = ai->GetUnit(guid))
+                if (Player* member = unit->ToPlayer())
+                    members.push_back(member);
+        uint64 used[MAX_CONTROLS] = {};
+        for (Player* member : members)
+        {
+            if (!CanAdd(state.count))
+                break;
+            PlayerbotAI* memberAI = member ? GET_PLAYERBOT_AI(member) : nullptr;
+            if (!memberAI || !member->IsAlive() || member->FindMap() != tank->FindMap() ||
+                PlayerBotSpec::IsTank(member) || !memberAI->HasStrategy("cc", BOT_STATE_COMBAT))
+                continue;
+            for (ControlSpell const& spell : ControlSpells)
+            {
+                if (spell.playerClass != member->getClass() || !member->HasSpell(spell.spellId) || member->HasSpellCooldown(spell.spellId))
+                    continue;
+                SpellInfo const* info = sSpellMgr->GetSpellInfo(spell.spellId);
+                if (!info)
+                    continue;
+                for (unsigned icon : ControlIcons)
+                {
+                    if (group->GetTargetIcon(icon) || !CrowdControlDutyPolicy::MatchesMark(icon, spell.policy))
+                        continue;
+                    bool hasDuty = false;
+                    for (unsigned other : ControlIcons)
+                        if (Unit* marked = CcDuty::MarkedUnit(ai, group, other))
+                            hasDuty = hasDuty || CachedControllerGuid(members, other, marked) == member->GetGUID();
+                    if (hasDuty)
+                        continue;
+                    Pick pick;
+                    for (Unit* mob : pack)
+                    {
+                        Creature* creature = mob->ToCreature();
+                        CreatureTemplate const* tmpl = creature ? creature->GetCreatureTemplate() : nullptr;
+                        bool immuneEffect = false;
+                        for (unsigned effect = 0; effect < MAX_SPELL_EFFECTS; ++effect)
+                            if (info->Effects[effect].Mechanic && mob->IsImmunedToSpellEffect(info, effect))
+                                immuneEffect = true;
+                        bool const eligible = !immuneEffect && mob != skull && creature && tmpl && tmpl->rank != CREATURE_ELITE_WORLDBOSS &&
+                            !creature->isWorldBoss() && !creature->IsDungeonBoss() && !AlreadyMarked(group, mob->GetGUID()) &&
+                            TypeFits(spell.policy, MarkType(mob), mob->IsInCombat()) && info->CheckTargetCreatureType(mob) &&
+                            !mob->IsImmunedToSpell(info) && CachedControllerGuid(members, icon, mob) == member->GetGUID() &&
+                            member->GetGUID() != used[0] && member->GetGUID() != used[1];
+                        pick.Add(mob->GetGUID(), skull->GetDistance(mob), eligible);
+                    }
+                    if (!pick.guid)
+                        continue;
+                    Unit* mob = ai->GetUnit(pick.guid);
+                    if (!mob)
+                        continue;
+                    group->SetTargetIcon(icon, tank->GetGUID(), mob->GetGUID(), 0);
+                    used[state.count] = member->GetGUID();
+                    state.icons[state.count] = icon;
+                    state.mobs[state.count++] = mob->GetGUID();
+                    char const* name = icon == 3 ? "triangle" : icon == 4 ? "moon" : "square";
+                    SF_LOG_INFO("playerbots", "[CC] %s marks %s (%u) %s for %s %s", tank->GetName().c_str(),
+                                mob->GetName().c_str(), mob->GetEntry(), name, member->GetName().c_str(), spell.name);
+                    break;
+                }
+                if (state.count && used[state.count - 1] == member->GetGUID())
+                    break;
+            }
+        }
+    }
+    SF_LOG_INFO("playerbots", "[CC] %s pack of %u at %s: %u controls", tank->GetName().c_str(),
+                unsigned(pack.size()), skull->GetName().c_str(), state.count);
+    return state.count != 0;
+}
+
 Unit* MarkedUnit(PlayerbotAI* botAI, Group* group, unsigned icon)
 {
     uint64 const guid = group->GetTargetIcon(icon);

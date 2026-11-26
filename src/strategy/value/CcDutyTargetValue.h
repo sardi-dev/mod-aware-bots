@@ -18,6 +18,9 @@ class Unit;
 // CrowdControlDutyPolicy. These helpers connect that policy to the live group.
 namespace CcDuty
 {
+// Prepare and maintain tank-owned control marks.
+bool PrepareMarks(PlayerbotAI* botAI, Unit* skull);
+void UpdateMarks(PlayerbotAI* botAI);
 // The marked unit of a group icon when it is a possible target, else null.
 Unit* MarkedUnit(PlayerbotAI* botAI, Group* group, unsigned icon);
 

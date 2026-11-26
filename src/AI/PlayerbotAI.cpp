@@ -15,6 +15,7 @@
 * with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
+#include "CcDutyTargetValue.h"
 #include "PlayerbotAI.h"
 #include "TradeChatter.h"
 
@@ -1150,6 +1151,8 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
     if (!bot || !bot->IsInWorld() || !bot->GetSession() || bot->GetSession()->isLogingOut() ||
         bot->IsDuringRemoveFromWorld())
         return;
+
+    CcDuty::UpdateMarks(this);
 
     // Debug scenario (.botscenario) / probe (.botprobe): see Scenario/BotScenario.cpp. AnyActive()
     // is a single atomic load, so this costs nothing for the common case (no scenario, no probe).

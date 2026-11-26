@@ -8,6 +8,7 @@
 #include "BotGuid.h"
 #include "BotVoice.h"
 #include "Creature.h"
+#include "CcDutyTargetValue.h"
 #include "GroupEngagement.h"
 #include "Log.h"
 #include "Map.h"
@@ -184,6 +185,8 @@ bool MarkedTargetReadyTrigger::IsActive()
         else if (MarkPullPolicy::PullStuck(long(readySince), long(now), bot->isMoving()))
             NoteBlocker(target, bodyPull ? "the boss does not wake when I come close" : "the mark cannot be reached",
                         "", true);
+        if (!bodyPull && CcDuty::PrepareMarks(botAI, target))
+            return false;
         return true;
     }
     readySince = 0;
