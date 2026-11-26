@@ -3,6 +3,7 @@
 #include "BotPvpTalents.h"
 #include "LfgFill.h"
 #include "SpecRolePolicy.h"
+#include "RidingPolicy.h"
 
 #include <algorithm>
 #include <map>
@@ -1905,17 +1906,17 @@ void BotFactory::InitMountSpells()
     uint32 ridingSkill = 0;
     if (bot->getLevel() >= sPlayerbotAIConfig->useGroundMountAtMinLevel)
     {
-        bot->learnSpell(33388, false);  // Riding (Apprentice) -> 60% ground
+        bot->learnSpell(RidingPolicy::Apprentice, false);  // Riding (Apprentice) -> 60% ground
         ridingSkill = 75;
     }
     if (bot->getLevel() >= sPlayerbotAIConfig->useFastGroundMountAtMinLevel)
     {
-        bot->learnSpell(33391, false);  // Riding (Journeyman) -> 100% ground
+        bot->learnSpell(RidingPolicy::Journeyman, false);  // Riding (Journeyman) -> 100% ground
         ridingSkill = 150;
     }
     if (bot->getLevel() >= sPlayerbotAIConfig->useFlyMountAtMinLevel)
     {
-        bot->learnSpell(34090, false);  // Riding (Expert) -> 150% fly, unlocks flying
+        bot->learnSpell(RidingPolicy::Expert, false);  // Riding (Expert) -> 150% fly, unlocks flying
         ridingSkill = 225;
 
         // MoP-only (issue #134): 5.4.8 gates flying per continent behind a licence spell on top of
@@ -1923,37 +1924,61 @@ void BotFactory::InitMountSpells()
         // MountCapability.dbc rows 21-29, which require spell 90267 for Eastern Kingdoms/Kalimdor/
         // Deepholm at this same riding-225 tier). Gated with Expert Riding because that is also when
         // live retail unlocks Cataclysm-zone flying training.
-        bot->learnSpell(90267, false);  // Flight Master's License
+        bot->learnSpell(RidingPolicy::FlightMastersLicense, false);  // Flight Master's License
     }
     if (bot->getLevel() >= sPlayerbotAIConfig->useFastFlyMountAtMinLevel)
     {
-        bot->learnSpell(34091, false);  // Riding (Artisan) -> 280% fly
+        bot->learnSpell(RidingPolicy::Artisan, false);  // Riding (Artisan) -> 280% fly
         ridingSkill = 300;
     }
     if (bot->getLevel() >= 80)
     {
         // MoP-only (issue #134): 5.4.8 trains Master Riding at level 80.
-        bot->learnSpell(90265, false);   // Master Riding -> 310% fly (skill 375; MountCapability.dbc
+        bot->learnSpell(RidingPolicy::Master, false);   // Master Riding -> 310% fly (skill 375; MountCapability.dbc
                                           // rows with RidingSkill=375, e.g. ids 240/243/246/282/283)
         ridingSkill = 375;
     }
     if (bot->getLevel() >= 90)
     {
         // MoP-only (issue #134): the Pandaria flying licence is level 90 on 5.4.8.
-        bot->learnSpell(115913, false);  // Wisdom of the Four Winds (MountCapability.dbc row 41)
+        bot->learnSpell(RidingPolicy::FourWinds, false);  // Wisdom of the Four Winds (MountCapability.dbc row 41)
     }
 
     if (ridingSkill)
         bot->SetSkill(SKILL_RIDING, 0, ridingSkill, ridingSkill);
 
     // AC parity (Bot/Factory/PlayerbotFactory.cpp InitSpecialSpells): AiPlayerbot.RandomBotSpellIds
-    // defaults to "54197" (Cold Weather Flying), which MountCapability.dbc also requires for Northrend
-    // (rows 15-17). Learned unconditionally, independent of the level gates above, same as upstream.
+    // defaults to empty; configured spells are learned unconditionally, independent of the level gates above.
     for (uint32 const spellId : sPlayerbotAIConfig->randomBotSpellIds)
         if (sSpellMgr->GetSpellInfo(spellId))
             bot->learnSpell(spellId, false);
 
     InitMountsAC(bot);
+}
+
+/// The extra flying mounts of AiPlayerbot.RandomBotFlyingMountsExtra[Alliance|Horde] for the bot's faction, as
+/// (spell, min level) pairs ("spell" or "spell:minLevel", comma separated); unknown spells are skipped.
+static std::vector<std::pair<uint32, uint32>> ConfiguredExtraFlyers(Player* bot)
+{
+    std::vector<std::pair<uint32, uint32>> flyers;
+    char const* const keys[2] = {"AiPlayerbot.RandomBotFlyingMountsExtra",
+                                 bot->GetTeamId() == TEAM_ALLIANCE ? "AiPlayerbot.RandomBotFlyingMountsExtraAlliance"
+                                                                   : "AiPlayerbot.RandomBotFlyingMountsExtraHorde"};
+    for (char const* key : keys)
+    {
+        for (std::string const& token : split(sConfigMgr->GetStringDefault(key, ""), ','))
+        {
+            uint32 const spell = uint32(strtoul(token.c_str(), nullptr, 10));
+            size_t const colon = token.find(':');
+            uint32 const minLevel = colon == std::string::npos ? 0 : uint32(strtoul(token.c_str() + colon + 1, nullptr, 10));
+            if (!spell || !sSpellMgr->GetSpellInfo(spell))
+                continue;
+            if (std::find_if(flyers.begin(), flyers.end(),
+                             [spell](std::pair<uint32, uint32> const& e) { return e.first == spell; }) == flyers.end())
+                flyers.emplace_back(spell, minLevel);
+        }
+    }
+    return flyers;
 }
 
 /// #134 AC parity: AC PlayerbotFactory::InitMounts (Bot/Factory/PlayerbotFactory.cpp:3944-4063), same
@@ -1968,70 +1993,70 @@ static void InitMountsAC(Player* bot)
     switch (bot->getRace())
     {
         case RACE_HUMAN:
-            slow = {470, 6648, 458, 472};
-            fast = {23228, 23227, 23229};
+            slow = RidingPolicy::humanGround;
+            fast = RidingPolicy::humanFastGround;
             break;
         case RACE_ORC:
-            slow = {6654, 6653, 580};
-            fast = {23250, 23252, 23251};
+            slow = RidingPolicy::orcGround;
+            fast = RidingPolicy::orcFastGround;
             break;
         case RACE_DWARF:
-            slow = {6899, 6777, 6898};
-            fast = {23238, 23239, 23240};
+            slow = RidingPolicy::dwarfGround;
+            fast = RidingPolicy::dwarfFastGround;
             break;
         case RACE_NIGHTELF:
-            slow = {10789, 8394, 10793};
-            fast = {23219, 23220, 63637};
+            slow = RidingPolicy::nightElfGround;
+            fast = RidingPolicy::nightElfFastGround;
             break;
         case RACE_UNDEAD_PLAYER:
-            slow = {17463, 17464, 17462};
-            fast = {17465, 23246, 66846};
+            slow = RidingPolicy::undeadGround;
+            fast = RidingPolicy::undeadFastGround;
             break;
         case RACE_TAUREN:
-            slow = {18990, 18989, 64657};
-            fast = {23249, 23248, 23247};
+            slow = RidingPolicy::taurenGround;
+            fast = RidingPolicy::taurenFastGround;
             break;
         case RACE_GNOME:
-            slow = {10969, 17453, 10873, 17454};
-            fast = {23225, 23223, 23222};
+            slow = RidingPolicy::gnomeGround;
+            fast = RidingPolicy::gnomeFastGround;
             break;
         case RACE_TROLL:
-            slow = {10796, 10799, 8395};
-            fast = {23241, 23242, 23243};
+            slow = RidingPolicy::trollGround;
+            fast = RidingPolicy::trollFastGround;
             break;
         case RACE_DRAENEI:
-            slow = {34406, 35711, 35710};
-            fast = {35713, 35712, 35714};
+            slow = RidingPolicy::draeneiGround;
+            fast = RidingPolicy::draeneiFastGround;
             break;
         case RACE_BLOODELF:
-            slow = {33660, 35020, 35022, 35018};
-            fast = {35025, 35025, 35027};
+            slow = RidingPolicy::bloodElfGround;
+            fast = RidingPolicy::bloodElfFastGround;
             break;
         default:
             // MoP-only races (goblin, worgen, pandaren) have no AC list. AC's default branch has the
             // factions swapped (Horde gets the human list); the faction's own list is used here.
             if (bot->GetTeamId() == TEAM_HORDE)
             {
-                slow = {6654, 6653, 580};
-                fast = {23250, 23252, 23251};
+                slow = RidingPolicy::orcGround;
+                fast = RidingPolicy::orcFastGround;
             }
             else
             {
-                slow = {470, 6648, 458, 472};
-                fast = {23228, 23227, 23229};
+                slow = RidingPolicy::humanGround;
+                fast = RidingPolicy::humanFastGround;
             }
             break;
     }
 
     if (bot->GetTeamId() == TEAM_ALLIANCE)
     {
-        fslow = {32235, 32239, 32240};
-        ffast = {32242, 32289, 32290, 32292};
+        fslow = RidingPolicy::allianceFlying;
+        ffast = RidingPolicy::allianceFastFlying;
     }
     else
     {
-        fslow = {32244, 32245, 32243};
-        ffast = {32295, 32297, 32246, 32296};
+        fslow = RidingPolicy::hordeFlying;
+        ffast = RidingPolicy::hordeFastFlying;
     }
 
     // Beyond AC (owner 2026-10-14): extra flying mounts from AiPlayerbot.RandomBotFlyingMountsExtra[Alliance|Horde]
@@ -2041,25 +2066,9 @@ static void InitMountsAC(Player* bot)
     std::vector<std::pair<uint32, uint32>> extraFlyers;  // spell, min level
     uint32 const level = bot->getLevel();
     if (level >= sPlayerbotAIConfig->useFlyMountAtMinLevel)
-    {
-        char const* const keys[2] = {"AiPlayerbot.RandomBotFlyingMountsExtra",
-                                     bot->GetTeamId() == TEAM_ALLIANCE ? "AiPlayerbot.RandomBotFlyingMountsExtraAlliance"
-                                                                       : "AiPlayerbot.RandomBotFlyingMountsExtraHorde"};
-        for (char const* key : keys)
-        {
-            for (std::string const& token : split(sConfigMgr->GetStringDefault(key, ""), ','))
-            {
-                uint32 const spell = uint32(strtoul(token.c_str(), nullptr, 10));
-                size_t const colon = token.find(':');
-                uint32 const minLevel = colon == std::string::npos ? 0 : uint32(strtoul(token.c_str() + colon + 1, nullptr, 10));
-                if (!spell || level < minLevel || !sSpellMgr->GetSpellInfo(spell))
-                    continue;
-                if (std::find_if(extraFlyers.begin(), extraFlyers.end(),
-                                 [spell](std::pair<uint32, uint32> const& e) { return e.first == spell; }) == extraFlyers.end())
-                    extraFlyers.emplace_back(spell, minLevel);
-            }
-        }
-    }
+        for (std::pair<uint32, uint32> const& flyer : ConfiguredExtraFlyers(bot))
+            if (level >= flyer.second)
+                extraFlyers.push_back(flyer);
 
     auto const LearnMountSpell = [bot](uint32 spell, uint32 type)
     {
@@ -2570,6 +2579,32 @@ void BotFactory::InitSkills()
 
     InitTradeSkills();
     InitInventorySkill(bot);
+}
+
+void BotFactory::CleanupRidingForLevel()
+{
+    if (!sRandomPlayerbotMgr->IsRandomBot(bot))
+        return;
+
+    RidingPolicy::RidingGates const gates = {sPlayerbotAIConfig->useGroundMountAtMinLevel,
+        sPlayerbotAIConfig->useFastGroundMountAtMinLevel, sPlayerbotAIConfig->useFlyMountAtMinLevel,
+        sPlayerbotAIConfig->useFastFlyMountAtMinLevel};
+    std::vector<uint32> remove;
+    for (auto const& entry : bot->GetSpellMap())
+        if (entry.second && entry.second->state != PLAYERSPELL_REMOVED &&
+            RidingPolicy::RidingSpellAboveLevel(entry.first, bot->getLevel(), gates))
+            remove.push_back(entry.first);
+    // The configured extra flyers are taught from the flying gate or their own minimum level, whichever is higher.
+    for (std::pair<uint32, uint32> const& flyer : ConfiguredExtraFlyers(bot))
+        if (bot->getLevel() < std::max(gates.flying, flyer.second) && bot->HasSpell(flyer.first) &&
+            std::find(remove.begin(), remove.end(), flyer.first) == remove.end())
+            remove.push_back(flyer.first);
+    for (uint32 spell : remove)
+        bot->removeSpell(spell, false, false);
+
+    uint32 const maxSkill = RidingPolicy::MaximumRidingSkill(bot->getLevel(), gates);
+    if (bot->GetSkillValue(SKILL_RIDING) > maxSkill)
+        bot->SetSkill(SKILL_RIDING, 0, maxSkill, maxSkill);
 }
 
 void BotFactory::ClearEverything()

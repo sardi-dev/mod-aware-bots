@@ -123,9 +123,7 @@ public:
     uint32 useFastGroundMountAtMinLevel;
     uint32 useFlyMountAtMinLevel;
     uint32 useFastFlyMountAtMinLevel;
-    // #134 mount/riding (AC parity): extra spells every random bot learns unconditionally on
-    // randomize/refresh (AC default "54197" = Cold Weather Flying, needed to fly in Northrend on
-    // 5.4.8 too - see Player::IsKnowHowFlyIn()). AC applies this in PlayerbotFactory::InitSpecialSpells.
+    // Extra spells learned unconditionally on randomize/refresh; defaults to empty.
     std::vector<uint32> randomBotSpellIds;
 
     bool randomBotAutologin, disableRandomLevels, downgradeMaxLevelBot;

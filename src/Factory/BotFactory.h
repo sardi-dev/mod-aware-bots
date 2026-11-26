@@ -16,6 +16,7 @@ public:
     void Refresh();
     void Randomize(bool incremental);
     void ClearEverything();
+    void CleanupRidingForLevel();
 
     void InitEquipment(bool incremental, bool second_chance = false);
     /// BT-421: a hunter fights with a bow, gun or crossbow in the main hand; give it the best one it can wear when it

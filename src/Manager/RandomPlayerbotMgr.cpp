@@ -3027,10 +3027,30 @@ void RandomBotLevelMgrUpdate(uint32 diff)
 
 // #148: AC RandomBotLevelPlayerScript::OnPlayerLevelChanged (:1151-1156); called from mod_playerbots.cpp
 // PlayerbotsPlayerScript::OnLevelChanged (core ScriptMgr::OnPlayerLevelChanged, every player).
+// A random bot whose level goes down keeps the class and specialization spells of its old level in memory until it
+// logs out, keeps casting them, and their auras are saved with it (priests showed Chakra below level 56). Remove those
+// spells and the auras the bot cast with them; buffs other players cast stay.
+static void RemoveSpellsAboveLevel(Player* player)
+{
+    for (uint32 spellId : GetSpellsForLevels(player->getClass(), player->getRaceMask(),
+                                             player->GetTalentSpecialization(player->GetActiveSpec()), player->getLevel(), 255))
+    {
+        if (player->HasSpell(spellId))
+            player->removeSpell(spellId, false, false);
+        player->RemoveAurasDueToSpell(spellId, player->GetGUID());
+    }
+}
+
+// Every level change goes through Player::GiveLevel, which calls this hook, so a drop by any path is cleaned here.
 void RandomBotLevelMgrOnLevelChanged(Player* player, uint8 oldLevel)
 {
     if (!player)
         return;
+    if (player->getLevel() < oldLevel && sRandomPlayerbotMgr->IsRandomBot(player))
+    {
+        RemoveSpellsAboveLevel(player);
+        BotFactory(player, player->getLevel()).CleanupRidingForLevel();
+    }
     RandomBotLevelMgr::instance().EnsureLoaded();
     if (!LevelCfg().resetBotLevelEnabled)
         return;
@@ -3172,6 +3192,12 @@ void RandomPlayerbotMgr::OnPlayerLogin(Player* player)
         RandomBotLevelMgr::instance().EnsureLoaded();
         if (LevelCfg().resetBotLevelEnabled)
             RandomBotLevelMgr::instance().OnBotLogin(player);
+        // Bots lowered before the cleanup existed still knew riding, mounts and class spells above their level.
+        if (IsRandomBot(player))
+        {
+            RemoveSpellsAboveLevel(player);
+            BotFactory(player, player->getLevel()).CleanupRidingForLevel();
+        }
     }
 
     uint32 botsNearby = 0;

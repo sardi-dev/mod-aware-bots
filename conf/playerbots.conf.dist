@@ -2453,8 +2453,8 @@ AiPlayerbot.MarkPullRange = 40
 # Default: 1 (enabled)
 AiPlayerbot.AutoPickTalents = 1
 
-# Spells every random bot will learn on randomize (54197 - cold weather flying)
-AiPlayerbot.RandomBotSpellIds = "54197"
+# Spells every random bot will learn on randomize (default empty)
+AiPlayerbot.RandomBotSpellIds = ""
 
 #
 #
