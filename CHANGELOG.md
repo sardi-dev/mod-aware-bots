@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Targeted travel link calculation** (2026-11-26)
+  - Summary: Administrators and the console can calculate, test and store individual directed navmesh walk links without regenerating the graph; each write is read back and only then used. Navmesh scope state is now kept per thread.
+  - Why: Elevator landings need selected walk links without cleanup or renumbering of the live graph.
 - **Random bot auction bids** (2026-11-26)
   - Summary: Optional bidding uses purchase budgets and need caps, with per-visit and active bid limits and auction mail collection. It is disabled by default; active records start empty after restart.
   - Why: Needed goods without an affordable buyout can be acquired through normal auction bidding.

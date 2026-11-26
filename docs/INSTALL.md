@@ -194,6 +194,7 @@ Checks:
 
 - The world server log shows the module's lines (search for `playerbots`). A missing arena ladder NPC template is
   logged once as `[ARENANPC] creature template 9000100 is missing`: the world SQL from `data/sql/db-world` did not run.
+- Administrators (security level 3) and the console can run `.playerbots travel calclink <fromNodeId> <toNodeId> [both|test]` to calculate a directed walk link using the server navmesh. `both` calculates and stores each direction independently; `test` reports only. Each result gives the point count, length, path type and endpoints and is logged as `[TRAVELCALC]`. Inspect the approaches and test elevator use in game. The command does not change node rows, renumber or regenerate the graph; it holds the travel graph lock while it calculates, so run it when nobody plays. A write is read back and reported as a failure when it did not land in full.
 - In game, game masters can use `.playerbots rndbot` and `.pmon`; players with the permission from `data/sql/db-auth`
   add their alt bots with `.playerbots bot add <character>`.
 - Queue for a dungeon with the finder: with `AiPlayerbot.LfgFill.Enable = 1` bots fill the missing roles within a few

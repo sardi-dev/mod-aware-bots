@@ -5,6 +5,7 @@
  */
 
 #include "TravelNode.h"
+#include "TravelCalcLink.h"
 
 #ifdef __GLIBC__
 #include <malloc.h>
@@ -1125,6 +1126,11 @@ TravelNode* TravelNodeMap::addNode(WorldPosition pos, std::string const prefered
 
 void TravelNodeMap::removeNode(TravelNode* node)
 {
+    for (auto it = m_nodeIds.begin(); it != m_nodeIds.end();)
+        if (it->second == node)
+            it = m_nodeIds.erase(it);
+        else
+            ++it;
     node->removeLinkTo(nullptr, true);
 
     for (auto& tnode : m_nodes)
@@ -2381,6 +2387,7 @@ void TravelNodeMap::saveNodeStore()
     trans->Append(PlayerbotsDatabase.GetPreparedStatement(PLAYERBOTS_DEL_TRAVELNODE_PATH));
 
     std::unordered_map<TravelNode*, uint32> saveNodes;
+    m_nodeIds.clear();
     std::vector<TravelNode*> anodes = TravelNodeMap::instance().getNodes();
 
     for (uint32 i = 0; i < anodes.size(); i++)
@@ -2401,6 +2408,7 @@ void TravelNodeMap::saveNodeStore()
         trans->Append(stmt);
 
         saveNodes.insert(std::make_pair(node, i));
+        m_nodeIds[i] = node;
     }
 
     SF_LOG_INFO("playerbots", ">> Saved %u travelNodes.", uint32(anodes.size()));
@@ -2550,6 +2558,7 @@ void TravelNodeMap::loadNodeStore()
     std::string const query = "SELECT id, name, map_id, x, y, z, linked FROM playerbots_travelnode";
 
     std::unordered_map<uint32, TravelNode*> saveNodes;
+    m_nodeIds.clear();
 
     {
         if (PreparedQueryResult result =
@@ -2569,6 +2578,7 @@ void TravelNodeMap::loadNodeStore()
                     hasToGen = true;
 
                 saveNodes.insert(std::make_pair(fields[0].GetUInt32(), node));
+                m_nodeIds[fields[0].GetUInt32()] = node;
 
             } while (result->NextRow());
 
@@ -3007,4 +3017,124 @@ std::vector<uint32> TravelNodeMap::BuildPath(uint32 fromNode, uint32 toNode,
     path.push_back(fromNode);
     std::reverse(path.begin(), path.end());
     return path;
+}
+
+// Calculate on detached nodes: buildPath mutates both ends, including on failure and for transports.
+std::string TravelNodeMap::calculateNamedLink(uint32 from, uint32 to, bool test)
+{
+    std::unique_lock<std::shared_timed_mutex> guard(m_nMapMtx);
+    std::ostringstream out;
+    out << "[TRAVELCALC] " << from << " -> " << to;
+    auto first = m_nodeIds.find(from), last = m_nodeIds.find(to);
+    if (first == m_nodeIds.end() || last == m_nodeIds.end() || first->second == last->second)
+        return out.str() + " failure: node not found or nodes resolve to the same graph node";
+
+    TravelNode* source = first->second;
+    TravelNode* destination = last->second;
+    for (auto const& entry : m_nodeIds)
+        if ((entry.second == source && entry.first != from) ||
+            (entry.second == destination && entry.first != to))
+            return out.str() + " failure: node ID aliases another loaded node";
+    if (source->getMapId() != destination->getMapId())
+        return out.str() + " failure: nodes are on different maps";
+
+    TravelNode start(source), end(destination);
+    for (auto const& link : *source->getLinks())
+        start.setPathTo(link.first, *link.second);
+    for (auto const& link : *destination->getLinks())
+        end.setPathTo(link.first, *link.second);
+
+    struct NavScope
+    {
+        explicit NavScope(uint32 mapId) : map(mapId) { TravelNavMesh::Begin(); }
+        ~NavScope() { TravelNavMesh::EndMap(map); TravelNavMesh::End(); }
+        uint32 map;
+    };
+    TravelNodePath path;
+    {
+        NavScope scope(source->getMapId());
+        TravelNodePath* built = start.buildPath(&end, nullptr, false);
+        if (!built)
+            return out.str() + " failure: no path";
+        path = *built;
+    }
+    std::vector<WorldPosition> points = path.getPath();
+    bool accepted = !points.empty() && path.getPathType() == TravelNodePathType::walk &&
+        points.front().GetMapId() == source->getMapId() && points.back().GetMapId() == destination->getMapId() &&
+        TravelCalcLink::Accepted(path.getComplete(), points.size(),
+        source->getPosition()->distance(points.front()), destination->getPosition()->distance(points.back()));
+    out << (accepted ? " success" : " failure") << " points=" << points.size() << " length=" << path.getDistance()
+        << " type=" << static_cast<unsigned>(path.getPathType());
+    if (!points.empty())
+        out << " start=" << points.front().GetMapId() << ":" << points.front().GetPositionX() << ","
+            << points.front().GetPositionY() << "," << points.front().GetPositionZ()
+            << " end=" << points.back().GetMapId() << ":" << points.back().GetPositionX() << ","
+            << points.back().GetPositionY() << "," << points.back().GetPositionZ();
+    else
+        out << " endpoints=none";
+    if (!accepted || test)
+        return out.str() + (test ? " test" : "");
+
+    auto storageFailure = [&out](char const* reason)
+    {
+        std::string line = out.str();
+        line.replace(line.find(" success"), 8, " failure");
+        return line + reason;
+    };
+
+    // The travel tables are MyISAM, so the transaction is not atomic; one link is small, and the read-back below
+    // reports a write that did not land in full before the in-memory link is published.
+    PlayerbotsDatabaseTransaction trans = PlayerbotsDatabase.BeginTransaction();
+    PlayerbotsPreparedStatement* stmt = PlayerbotsDatabase.GetPreparedStatement(PLAYERBOTS_REP_ONE_TRAVELNODE_LINK);
+    stmt->setUInt32(0, from); stmt->setUInt32(1, to); stmt->setFloat(2, path.getDistance());
+    trans->Append(stmt);
+    stmt = PlayerbotsDatabase.GetPreparedStatement(PLAYERBOTS_DEL_ONE_TRAVELNODE_PATH);
+    stmt->setUInt32(0, from); stmt->setUInt32(1, to);
+    trans->Append(stmt);
+    for (uint32 i = 0; i < points.size(); ++i)
+    {
+        stmt = PlayerbotsDatabase.GetPreparedStatement(PLAYERBOTS_INS_ONE_TRAVELNODE_PATH);
+        stmt->setUInt32(0, from); stmt->setUInt32(1, to); stmt->setUInt32(2, i);
+        stmt->setUInt32(3, points[i].GetMapId());
+        stmt->setFloat(4, points[i].GetPositionX()); stmt->setFloat(5, points[i].GetPositionY());
+        stmt->setFloat(6, points[i].GetPositionZ());
+        trans->Append(stmt);
+    }
+    PlayerbotsDatabase.DirectCommitTransaction(trans);
+
+    // DirectCommitTransaction has no return value, so read back before publishing the in-memory link.
+    stmt = PlayerbotsDatabase.GetPreparedStatement(PLAYERBOTS_SEL_ONE_TRAVELNODE_LINK);
+    stmt->setUInt32(0, from); stmt->setUInt32(1, to);
+    PreparedQueryResult saved = PlayerbotsDatabase.Query(stmt);
+    bool matches = saved && saved->Fetch()[0].GetUInt8() == 1 && saved->Fetch()[1].GetUInt32() == 0 &&
+        saved->Fetch()[2].GetFloat() == path.getDistance() && saved->Fetch()[3].GetFloat() == 0 &&
+        saved->Fetch()[4].GetFloat() == 0 && saved->Fetch()[5].GetBool() &&
+        saved->Fetch()[6].GetUInt8() == 0 && saved->Fetch()[7].GetUInt8() == 0 && saved->Fetch()[8].GetUInt8() == 0;
+    stmt = PlayerbotsDatabase.GetPreparedStatement(PLAYERBOTS_SEL_ONE_TRAVELNODE_PATH);
+    stmt->setUInt32(0, from); stmt->setUInt32(1, to);
+    PreparedQueryResult savedPoints = PlayerbotsDatabase.Query(stmt);
+    matches = matches && savedPoints && savedPoints->GetRowCount() == points.size();
+    if (matches)
+    {
+        for (size_t i = 0; i < points.size(); ++i)
+        {
+            Field* fields = savedPoints->Fetch();
+            if (fields[0].GetUInt32() != i || fields[1].GetUInt32() != points[i].GetMapId() ||
+                fields[2].GetFloat() != points[i].GetPositionX() || fields[3].GetFloat() != points[i].GetPositionY() ||
+                fields[4].GetFloat() != points[i].GetPositionZ())
+            {
+                matches = false;
+                break;
+            }
+            if (i + 1 < points.size())
+                savedPoints->NextRow();
+        }
+    }
+    if (!matches)
+        return storageFailure(" storage unverified: database readback did not match; check the database before retrying");
+    path.setCalculated();
+    source->setPathTo(destination, path, true);
+    for (TravelNode* node : m_nodes)
+        node->clearRoutes();
+    return out.str() + " stored";
 }

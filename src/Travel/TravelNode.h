@@ -317,6 +317,7 @@ public:
         return routes.find(node) != routes.end();
     };
 
+    void clearRoutes() { routes.clear(); }
     void print(bool printFailed = true);
 
 protected:
@@ -603,6 +604,7 @@ public:
     void printNodeStore();
     void saveNodeStore();
     void loadNodeStore();
+    std::string calculateNamedLink(uint32 from, uint32 to, bool test);
 
     bool cropUselessNode(TravelNode* startNode);
     TravelNode* addZoneLinkNode(TravelNode* startNode);
@@ -640,6 +642,7 @@ private:
     std::map<uint32, std::map<uint32, std::vector<uint32>>> taxiPathCache;
 
     std::vector<TravelNode*> m_nodes;
+    std::unordered_map<uint32, TravelNode*> m_nodeIds;
 
     std::vector<std::pair<uint32, WorldPosition>> mapOffsets;
 

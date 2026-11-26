@@ -686,9 +686,9 @@ constexpr float POLY_EXTENT_Z_WIDE = 50.0f;
 constexpr int MAX_STEP_POLYS = 74;
 constexpr int MAX_STEP_POINTS = 74;
 
-bool g_active = false;
+thread_local bool g_active = false;
 // Tiles this scope loaded, per map: only these are unloaded again (a tile a live grid loaded stays).
-std::map<uint32, std::set<std::pair<int32, int32>>> g_loadedTiles;
+thread_local std::map<uint32, std::set<std::pair<int32, int32>>> g_loadedTiles;
 }  // namespace
 
 void Begin()

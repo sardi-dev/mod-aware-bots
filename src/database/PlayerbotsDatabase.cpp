@@ -57,6 +57,11 @@ void PlayerbotsDatabaseConnection::DoPrepareStatements()
     PrepareStatement(PLAYERBOTS_SEL_TRAVELNODE, "SELECT id, name, map_id, x, y, z, linked FROM playerbots_travelnode", CONNECTION_SYNCH);
     PrepareStatement(PLAYERBOTS_INS_TRAVELNODE, "INSERT INTO `playerbots_travelnode` (`id`, `name`, `map_id`, `x`, `y`, `z`, `linked`) VALUES (?, ?, ?, ?, ?, ?, ?)", CONNECTION_ASYNC);
     PrepareStatement(PLAYERBOTS_DEL_TRAVELNODE, "DELETE FROM playerbots_travelnode", CONNECTION_BOTH);
+    PrepareStatement(PLAYERBOTS_REP_ONE_TRAVELNODE_LINK, "REPLACE INTO playerbots_travelnode_link (node_id,to_node_id,type,object,distance,swim_distance,extra_cost,calculated,max_creature_0,max_creature_1,max_creature_2) VALUES (?,?,1,0,?,0,0,1,0,0,0)", CONNECTION_BOTH);
+    PrepareStatement(PLAYERBOTS_DEL_ONE_TRAVELNODE_PATH, "DELETE FROM playerbots_travelnode_path WHERE node_id=? AND to_node_id=?", CONNECTION_BOTH);
+    PrepareStatement(PLAYERBOTS_INS_ONE_TRAVELNODE_PATH, "INSERT INTO playerbots_travelnode_path (node_id,to_node_id,nr,map_id,x,y,z) VALUES (?,?,?,?,?,?,?)", CONNECTION_BOTH);
+    PrepareStatement(PLAYERBOTS_SEL_ONE_TRAVELNODE_LINK, "SELECT type,object,distance,swim_distance,extra_cost,calculated,max_creature_0,max_creature_1,max_creature_2 FROM playerbots_travelnode_link WHERE node_id=? AND to_node_id=?", CONNECTION_SYNCH);
+    PrepareStatement(PLAYERBOTS_SEL_ONE_TRAVELNODE_PATH, "SELECT nr,map_id,x,y,z FROM playerbots_travelnode_path WHERE node_id=? AND to_node_id=? ORDER BY nr", CONNECTION_SYNCH);
     PrepareStatement(PLAYERBOTS_SEL_TRAVELNODE_LINK, "SELECT node_id, to_node_id,type,object,distance,swim_distance, extra_cost,calculated, max_creature_0,max_creature_1,max_creature_2 FROM playerbots_travelnode_link", CONNECTION_SYNCH);
     PrepareStatement(PLAYERBOTS_INS_TRAVELNODE_LINK, "INSERT INTO `playerbots_travelnode_link` (`node_id`, `to_node_id`,`type`,`object`,`distance`,`swim_distance`, `extra_cost`,`calculated`, `max_creature_0`,`max_creature_1`,`max_creature_2`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", CONNECTION_ASYNC);
     PrepareStatement(PLAYERBOTS_DEL_TRAVELNODE_LINK, "DELETE FROM playerbots_travelnode_link", CONNECTION_BOTH);

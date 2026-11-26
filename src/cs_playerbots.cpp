@@ -14,6 +14,9 @@
  */
 
 #include "ArenaLadder.h"
+#include "TravelNode.h"
+#include "TravelCalcLink.h"
+#include "WorldSession.h"
 #include "BotAccounts.h"
 #include "BotScenario.h"
 #include "LikingStore.h"
@@ -57,8 +60,13 @@ public:
         {
             { "botmode", RBAC_PERM_COMMAND_PLAYERBOTS_BOT, false, &HandleBotModeCommand, "" },
         };
+        static std::vector<ChatCommand> travelCommandTable =
+        {
+            { "calclink", RBAC_PERM_COMMAND_PMON, true, &HandleCalcLinkCommand, "" },
+        };
         static std::vector<ChatCommand> playerbotsCommandTable =
         {
+            { "travel", RBAC_PERM_COMMAND_PMON, true, nullptr, "", travelCommandTable },
             { "account", RBAC_PERM_COMMAND_PLAYERBOTS_BOT, false, nullptr, "", playerbotsAccountCommandTable },
             { "bot", RBAC_PERM_COMMAND_PLAYERBOTS_BOT, true, &HandlePlayerbotCommand, "" },
             { "pmon", RBAC_PERM_COMMAND_PMON, true, &HandlePerfMonCommand, "" },
@@ -78,6 +86,30 @@ public:
             { "botprobe", RBAC_PERM_COMMAND_PMON, true, &HandleBotProbeCommand, "" },
         };
         return commandTable;
+    }
+
+    static bool HandleCalcLinkCommand(ChatHandler* handler, char const* args)
+    {
+        if (handler->GetSession() && handler->GetSession()->GetSecurity() < AccountTypes::SEC_ADMINISTRATOR)
+        {
+            handler->SendSysMessage("[TRAVELCALC] Administrator security level required.");
+            return true;
+        }
+        TravelCalcLink::Arguments parsed;
+        if (!TravelCalcLink::Parse(args, parsed))
+        {
+            handler->SendSysMessage("[TRAVELCALC] Usage: .playerbots travel calclink <fromNodeId> <toNodeId> [both|test]");
+            return true;
+        }
+        auto report = [handler](std::string const& line)
+        {
+            handler->SendSysMessage(line.c_str());
+            SF_LOG_INFO("playerbots", "%s", line.c_str());
+        };
+        report(sTravelNodeMap.calculateNamedLink(parsed.from, parsed.to, parsed.test));
+        if (parsed.both)
+            report(sTravelNodeMap.calculateNamedLink(parsed.to, parsed.from, false));
+        return true;
     }
 
     static bool HandleBotModeCommand(ChatHandler* handler, char const* args)
