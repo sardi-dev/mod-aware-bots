@@ -43,3 +43,14 @@ TEST(dungeon_release_zero_limits_are_immediate)
     f.maxWaitSeconds = 0;
     CHECK(Decide(f) == Decision::DeathWaitExpired);
 }
+
+TEST(dungeon_release_applies_to_all_groups_and_combat_needs_battle_resurrection)
+{
+    CHECK(Applies(true, true));
+    CHECK(!Applies(false, true));
+    CHECK(!Applies(true, false));
+    CHECK(CanResurrect(false, true, false));
+    CHECK(!CanResurrect(true, true, false));
+    CHECK(CanResurrect(true, true, true));
+    CHECK(!CanResurrect(false, false, false));
+}

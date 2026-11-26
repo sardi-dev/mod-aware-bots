@@ -26,19 +26,22 @@ TEST(resurrect_too_far_is_not_eligible)
 {
     CHECK(Eligible(Make(true, false, ROLE_OTHER, MAX_WALK_DISTANCE)));
     CHECK(!Eligible(Make(true, false, ROLE_OTHER, MAX_WALK_DISTANCE + 1.0f)));
+    CHECK(Eligible(Make(true, false, ROLE_OTHER, 5000.0f), true));
 }
 
-TEST(resurrect_human_comes_before_bot_whatever_the_role_and_sight)
+TEST(resurrect_healer_comes_before_human_other_role)
 {
     Candidate human = Make(true, false, ROLE_OTHER, 90.0f);
     Candidate healerBot = Make(false, true, ROLE_HEALER, 5.0f);
-    CHECK(Prefer(human, healerBot));
-    CHECK(!Prefer(healerBot, human));
+    CHECK(!Prefer(human, healerBot));
+    CHECK(Prefer(healerBot, human));
 }
 
-TEST(resurrect_in_sight_then_role_then_distance)
+TEST(resurrect_role_then_human_then_sight_then_distance)
 {
-    CHECK(Prefer(Make(true, true, ROLE_OTHER, 40.0f), Make(true, false, ROLE_HEALER, 5.0f)));
+    CHECK(Prefer(Make(true, false, ROLE_HEALER, 5.0f), Make(true, true, ROLE_OTHER, 40.0f)));
+    CHECK(Prefer(Make(true, false, ROLE_HEALER, 40.0f), Make(false, true, ROLE_HEALER, 5.0f)));
+    CHECK(Prefer(Make(true, true, ROLE_HEALER, 40.0f), Make(true, false, ROLE_HEALER, 5.0f)));
     CHECK(Prefer(Make(false, true, ROLE_HEALER, 40.0f), Make(false, true, ROLE_TANK, 5.0f)));
     CHECK(Prefer(Make(false, true, ROLE_TANK, 5.0f), Make(false, true, ROLE_TANK, 6.0f)));
     CHECK(!Prefer(Make(false, true, ROLE_TANK, 5.0f), Make(false, true, ROLE_TANK, 5.0f)));

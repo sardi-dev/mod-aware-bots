@@ -26,11 +26,8 @@ public:
     }
 };
 
-// BT-157: the dead members of the group, raised in the order of ResurrectPolicy: real players first, and the ones the bot
-// cannot see yet as well. The old pick took the first member in the order leader, healers, tanks, rest that was within 50
-// yards AND in line of sight of the bot, so a player who died around a corner, down a ramp or ahead of the group was never a
-// target and nobody walked to him; it also skipped every member with an open request, which the core never closes by
-// itself.
+// Pick a reachable group body by role, then human and visibility preferences.
+// Pending requests are left to the recipient, including human players.
 Unit* PartyMemberToResurrect::Calculate()
 {
     Group* group = bot->GetGroup();
@@ -62,7 +59,7 @@ Unit* PartyMemberToResurrect::Calculate()
         candidate.inSight = false;
         candidate.role = PlayerBotSpec::IsHeal(member) ? ResurrectPolicy::ROLE_HEALER :
             PlayerBotSpec::IsTank(member) ? ResurrectPolicy::ROLE_TANK : ResurrectPolicy::ROLE_OTHER;
-        if (!ResurrectPolicy::Eligible(candidate))
+        if (!ResurrectPolicy::Eligible(candidate, bot->GetMap()->IsDungeon() || bot->GetMap()->IsRaid()))
             continue;
 
         // The two tests that cost a trace or a scan of the group come after the cheap ones.

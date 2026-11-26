@@ -18,6 +18,7 @@
 #include "ReviveFromCorpseAction.h"
 
 #include "DBCStores.h"
+#include "DungeonCorpseRunPolicy.h"
 #include "Event.h"
 #include "MapManager.h"
 #include "Playerbots.h"
@@ -32,8 +33,62 @@
 #include "Group.h"
 #include "FleeManager.h"
 
+#include <cmath>
 #include <mutex>
 #include <unordered_map>
+
+namespace
+{
+    bool DungeonCorpseRun(Player* bot, Corpse* corpse)
+    {
+        if (!bot->GetGroup() || !corpse)
+            return false;
+        MapEntry const* map = sMapStore.LookupEntry(corpse->GetMapId());
+        return map && (map->IsDungeon() || map->IsRaid());
+    }
+
+    struct CorpseProgress
+    {
+        uint32 ghostTime = 0;
+        uint32 map = 0;
+        float x = 0, y = 0;
+        time_t progressTime = 0;
+        bool stalled = false;
+    };
+    std::mutex corpseProgressLock;
+    std::unordered_map<uint32, CorpseProgress> corpseProgress;
+
+    bool DungeonRunStalled(Player* bot, Corpse* corpse)
+    {
+        std::lock_guard<std::mutex> guard(corpseProgressLock);
+        CorpseProgress& p = corpseProgress[bot->GetGUIDLow()];
+        time_t const now = time(nullptr);
+        float const dx = bot->GetPositionX() - p.x, dy = bot->GetPositionY() - p.y;
+        if (!p.progressTime || p.ghostTime != uint32(corpse->GetGhostTime()))
+        {
+            p = CorpseProgress();
+            p.ghostTime = uint32(corpse->GetGhostTime());
+            p.map = bot->GetMapId();
+            p.x = bot->GetPositionX();
+            p.y = bot->GetPositionY();
+            p.progressTime = now;
+        }
+        if (p.stalled)
+            return true;
+        if (DungeonCorpseRunPolicy::MadeProgress(p.map != bot->GetMapId(), std::sqrt(dx * dx + dy * dy)))
+        {
+            p.ghostTime = uint32(corpse->GetGhostTime());
+            p.map = bot->GetMapId();
+            p.x = bot->GetPositionX();
+            p.y = bot->GetPositionY();
+            p.progressTime = now;
+        }
+        time_t const ghostSince = time_t(corpse->GetGhostTime());
+        p.stalled = DungeonCorpseRunPolicy::Stalled(uint32(now > p.progressTime ? now - p.progressTime : 0),
+                                                    uint32(ghostSince && now > ghostSince ? now - ghostSince : 0));
+        return p.stalled;
+    }
+}
 
 bool ReviveFromCorpseAction::Execute(Event event)
 {
@@ -71,7 +126,7 @@ bool ReviveFromCorpseAction::Execute(Event event)
     {
         uint32 dCount = AI_VALUE(uint32, "death count");
 
-        if (dCount >= 5)
+        if (dCount >= 5 && !DungeonCorpseRun(bot, corpse))
         {
             return botAI->DoSpecificAction("spirit healer");
         }
@@ -111,25 +166,14 @@ bool ReviveFromCorpseAction::Execute(Event event)
 
 namespace
 {
-    // The ghost's tries at the entrance trigger, per bot (map threads, hence the lock): a try is a second or more after the
-    // last one, the count starts over after a quiet minute.
-    struct EntranceTries
-    {
-        uint32 count = 0;
-        uint32 lastMs = 0;
-    };
-
     std::mutex entranceLock;
-    std::unordered_map<uint32, EntranceTries> entranceTries;
-    uint32 const MAX_ENTRANCE_TRIES = 3;
+    std::unordered_map<uint32, uint32> entranceTries;
     uint32 const ENTRANCE_RETRY_MS = 5 * IN_MILLISECONDS;
-    uint32 const ENTRANCE_FORGET_MS = 60 * IN_MILLISECONDS;
 }
 
 // BT-018, and the author's earlier private bot module: a corpse inside a dungeon or raid cannot be reached from outside
 // (the distance across maps reads as zero, so the ghost stood still). Run to the instance's entrance and walk in like a
-// player; entering the map that holds the corpse resurrects the ghost at the entrance. Same walk-in as a bot joining a
-// group inside a dungeon (GroupTravel). False when this does not apply or gave up: the old logic follows.
+// player. Same walk-in as a bot joining a group inside a dungeon (GroupTravel).
 bool FindCorpseAction::RunToDungeonEntrance(Corpse* corpse)
 {
     if (corpse->GetMapId() == bot->GetMapId() || !bot->GetMap() || bot->GetMap()->Instanceable())
@@ -150,38 +194,12 @@ bool FindCorpseAction::RunToDungeonEntrance(Corpse* corpse)
                    entrance.pos.GetPositionZ(), false, false);
 
     uint32 const now = getMSTime();
-    bool turnedAway = false;
     {
         std::lock_guard<std::mutex> guard(entranceLock);
-        EntranceTries& tries = entranceTries[bot->GetGUIDLow()];
-        if (tries.count && uint32(now - tries.lastMs) >= ENTRANCE_FORGET_MS)
-            tries.count = 0;
-
-        if (tries.count >= MAX_ENTRANCE_TRIES && uint32(now - tries.lastMs) >= ENTRANCE_RETRY_MS)
-        {
-            entranceTries.erase(bot->GetGUIDLow());
-            turnedAway = true;
-        }
-        else if (tries.count >= MAX_ENTRANCE_TRIES)
+        uint32& last = entranceTries[bot->GetGUIDLow()];
+        if (last && uint32(now - last) < ENTRANCE_RETRY_MS)
             return true;
-        else if (tries.count && uint32(now - tries.lastMs) < ENTRANCE_RETRY_MS)
-            return true;
-        else
-        {
-            ++tries.count;
-            tries.lastMs = now;
-        }
-    }
-
-    // The core turned the ghost away three times (a lockout, a raid it is not in): like a player turned away from the
-    // instance that holds its corpse, it is revived at the entrance instead of standing there until the manager rescues it.
-    if (turnedAway)
-    {
-        SF_LOG_DEBUG("playerbots", "Bot %s <%s> is turned away from map %u and revives at the entrance",
-                     BotGuid(bot->GetGUID()).ToString().c_str(), bot->GetName().c_str(), corpse->GetMapId());
-        bot->ResurrectPlayer(0.5f);
-        bot->SpawnCorpseBones();
-        return true;
+        last = now ? now : 1;
     }
 
     SF_LOG_DEBUG("playerbots", "Bot %s <%s> enters map %u on the way to its corpse", BotGuid(bot->GetGUID()).ToString().c_str(),
@@ -200,12 +218,17 @@ bool FindCorpseAction::Execute(Event event)
     if (!corpse)
         return false;
 
+    bool const dungeonRun = DungeonCorpseRun(bot, corpse);
+    if (dungeonRun && DungeonRunStalled(bot, corpse))
+        return botAI->DoSpecificAction("spirit healer", Event(), true);
+
     if (RunToDungeonEntrance(corpse))
         return true;
+    // A missing entrance or failed path must never fall through to cross-map teleporting.
+    if (dungeonRun && corpse->GetMapId() != bot->GetMapId())
+        return true;
 
-    // #BT-016: AC revives a bot through the manager (resurrection and a teleport) after five deaths. Here a bot
-    // runs back or uses a spirit healer like a player (design decision 0016, 0017); the manager's revive timer only rescues a
-    // ghost still dead after 10 to 15 minutes.
+    // Outside dungeon group runs, retain the existing death-count and time limits.
     uint32 dCount = AI_VALUE(uint32, "death count");
 
     WorldPosition botPos(bot);
@@ -268,7 +291,7 @@ bool FindCorpseAction::Execute(Event event)
     bool moved = false;
 
     // BT-019 (owner 2026-11-08): the shortcut is only for a ghost no real player can see; a seen one walks.
-    if (!botAI->AllowActivity(ALL_ACTIVITY) && !botAI->HasPlayerNearby(bot->GetMap()->GetVisibilityRange()))
+    if (!dungeonRun && !botAI->AllowActivity(ALL_ACTIVITY) && !botAI->HasPlayerNearby(bot->GetMap()->GetVisibilityRange()))
     {
         uint32 delay = sServerFacade->GetDistance2d(bot, corpse) /
             bot->GetSpeed(MOVE_RUN);        // Time a bot would take to travel to it's corpse.
@@ -288,12 +311,12 @@ bool FindCorpseAction::Execute(Event event)
             moved = true;
         else
         {
-            if (deadTime < 10 * MINUTE && dCount < 5)  // Look for corpse up to 30 minutes.
+            if (dungeonRun || (deadTime < 10 * MINUTE && dCount < 5))
             {
                 moved = MoveTo(moveToPos.getMapId(), moveToPos.getX(), moveToPos.getY(), moveToPos.getZ(), false, false);
             }
 
-            if (!moved)
+            if (!moved && !dungeonRun)
             {
                 moved = botAI->DoSpecificAction("spirit healer", Event(), true);
             }
@@ -436,10 +459,13 @@ bool SpiritHealerAction::Execute(Event event)
         return false;
     }
 
+    bool const dungeonRun = DungeonCorpseRun(bot, corpse);
+    if (dungeonRun && !DungeonRunStalled(bot, corpse))
+        return false;
     uint32 dCount = AI_VALUE(uint32, "death count");
     int64 deadTime = time(nullptr) - corpse->GetGhostTime();
 
-    WorldSafeLocsEntry const* ClosestGrave = GetGrave(dCount > 10 || deadTime > 15 * MINUTE || AI_VALUE(uint8, "durability") < 10);
+    WorldSafeLocsEntry const* ClosestGrave = GetGrave(!dungeonRun && (dCount > 10 || deadTime > 15 * MINUTE || AI_VALUE(uint8, "durability") < 10));
 
     if (!ClosestGrave)
         return false;
@@ -486,9 +512,8 @@ bool SpiritHealerAction::Execute(Event event)
         return true;
 
     context->GetValue<uint32>("death count")->Set(dCount + 1);
-    // BT-019 (owner 2026-11-08): a ghost a real player can see does not teleport; it tries again next time, and the
-    // manager's rescue takes it after 10 to 15 minutes.
-    if (botAI->HasPlayerNearby(bot->GetMap()->GetVisibilityRange()))
+    // Dungeon ghosts and ghosts seen by a player must walk to the spirit healer.
+    if (dungeonRun || botAI->HasPlayerNearby(bot->GetMap()->GetVisibilityRange()))
         return false;
     return bot->TeleportTo(ClosestGrave->map_id, ClosestGrave->x, ClosestGrave->y, ClosestGrave->z, 0.f);
 }

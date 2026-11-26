@@ -101,6 +101,13 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Dead bots in dungeons: rez first, else walk back** (2026-11-26)
+  - Summary: Every grouped bot that dies in a dungeon or raid uses the release policy (it was skipped in bot-only groups or
+    with the human elsewhere): it waits while a living member can resurrect it (battle rez only during combat) and
+    otherwise releases and walks back from the graveyard, with no teleport, entrance or repop shortcuts and no random-bot
+    revive; a corpse run gives up only after 30 minutes without progress or one hour in total. Healers are resurrected
+    first (replaces the 2026-11-12 humans-first order, tests updated), and bodies anywhere in the instance count.
+  - Why: Owner ticket 187 (Stratholme): killed bots never came back from the far graveyard; owner decision 2026-11-26.
 - **Damage warriors wait for the tank** (2026-11-26)
   - Summary: In a group with a living tank, an Arms, Fury or non-tanking Protection warrior uses Charge and Heroic Leap only
     on the tank's engaged target or the skull, attacks only those, and keeps Intervene for an attacked healer; solo or

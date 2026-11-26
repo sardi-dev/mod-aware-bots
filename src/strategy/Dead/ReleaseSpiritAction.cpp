@@ -10,6 +10,7 @@
 #include "DatabaseEnvFwd.h"
 #include "Config.h"
 #include "DungeonReleasePolicy.h"
+#include "DBCStores.h"
 #include "Group.h"
 #include "Battleground.h"
 #include "Event.h"
@@ -314,17 +315,7 @@ bool AutoReleaseSpiritAction::isUseful()
     if (!bot->GetGroup())
         return true;
 
-    if (!botAI->GetGroupMaster())
-        return true;
-
-    if (botAI->GetGroupMaster() == bot)
-        return true;
-
-    if (!botAI->HasActivePlayerMaster())
-        return true;
-
-    if (botAI->HasActivePlayerMaster() && botAI->GetGroupMaster()->GetMapId() == bot->GetMapId() && bot->GetMap() &&
-        (bot->GetMap()->IsRaid() || bot->GetMap()->IsDungeon()))
+    if (DungeonReleasePolicy::Applies(true, bot->GetMap() && (bot->GetMap()->IsRaid() || bot->GetMap()->IsDungeon())))
     {
         using Clock = std::chrono::steady_clock;
         Clock::time_point const now = Clock::now();
@@ -336,7 +327,8 @@ bool AutoReleaseSpiritAction::isUseful()
         }
 
         bool inCombat = false;
-        bool resurrecter = false;
+        bool normalResurrecter = false;
+        bool battleResurrecter = false;
         for (GroupReference* ref = bot->GetGroup()->GetFirstMember(); ref; ref = ref->next())
         {
             Player* member = ref->GetSource();
@@ -344,9 +336,11 @@ bool AutoReleaseSpiritAction::isUseful()
             if (!member || !member->IsInWorld() || member->GetMap() != bot->GetMap() || !member->IsAlive())
                 continue;
             inCombat = inCombat || member->IsInCombat();
+            if (member->HasSpell(20484) && !member->HasSpellCooldown(20484))
+                battleResurrecter = true;
             if ((member->HasSpell(2006) || member->HasSpell(7328) || member->HasSpell(2008) ||
                  member->HasSpell(50769) || member->HasSpell(20484) || member->HasSpell(115178)))
-                resurrecter = true;
+                normalResurrecter = true;
         }
         if (inCombat)
             dungeonCombatObserved = true;
@@ -366,7 +360,7 @@ bool AutoReleaseSpiritAction::isUseful()
             uint32(std::max(0, sConfigMgr->GetIntDefault("AiPlayerbot.DungeonReleaseWaitSeconds", 60))),
             uint32(std::max(0, sConfigMgr->GetIntDefault("AiPlayerbot.DungeonReleaseMaxWaitSeconds", 300))),
             inCombat, bot->IsRessurectRequested(), bot->GetUInt32Value(PLAYER_FIELD_SELF_RES_SPELL) != 0,
-            resurrecter
+            DungeonReleasePolicy::CanResurrect(inCombat, normalResurrecter, battleResurrecter)
         };
         auto const decision = DungeonReleasePolicy::Decide(facts);
         if (decision == DungeonReleasePolicy::Decision::Wait)
@@ -378,6 +372,9 @@ bool AutoReleaseSpiritAction::isUseful()
                         "death_wait_expired";
         return true;
     }
+
+    if (!botAI->GetGroupMaster() || botAI->GetGroupMaster() == bot || !botAI->HasActivePlayerMaster())
+        return true;
 
     // #162: MoP-only "release when the master is dead" branch removed - AC's ShouldAutoRelease has none
     // (AC ReleaseSpiritAction.cpp): a grouped bot waits for its master's resurrection or the distance rule.
@@ -391,6 +388,11 @@ bool AutoReleaseSpiritAction::isUseful()
 
 bool RepopAction::Execute(Event event)
 {
+    Corpse* dungeonCorpse = bot->GetCorpse();
+    MapEntry const* corpseMap = dungeonCorpse ? sMapStore.LookupEntry(dungeonCorpse->GetMapId()) : nullptr;
+    if (bot->GetGroup() && ((bot->GetMap() && (bot->GetMap()->IsDungeon() || bot->GetMap()->IsRaid())) ||
+        (corpseMap && (corpseMap->IsDungeon() || corpseMap->IsRaid()))))
+        return false;
     SF_LOG_DEBUG("playerbots", "Bot %s %s:%u <%s> repops at graveyard", BotGuid(bot->GetGUID()).ToString().c_str(),
               bot->GetTeamId() == TEAM_ALLIANCE ? "A" : "H", bot->getLevel(), bot->GetName().c_str());
 

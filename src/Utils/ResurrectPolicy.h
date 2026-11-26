@@ -1,7 +1,7 @@
 /*
  * This file is part of mod-aware-bots-548 (GPL-2.0-or-later, see LICENSE).
  * BT-157: which dead group member a resurrecting bot goes for, free of game types so that tests/ can run it. The owner's
- * rule (2026-11-12): human players first, out of combat, and never one who already has a resurrect request pending (the core
+ * rule: healers first, and never one who already has a resurrect request pending (the core
  * ignores a second request silently while the first is open, so the cast would only cost mana and time).
  */
 
@@ -15,7 +15,7 @@ constexpr int ROLE_HEALER = 0;
 constexpr int ROLE_TANK = 1;
 constexpr int ROLE_OTHER = 2;
 
-// How far from the resurrecting bot a dead member may lie and still be walked to, in yards (the sight distance).
+// Open-world walk limit; instance bodies have no fixed distance limit.
 constexpr float MAX_WALK_DISTANCE = 100.0f;
 
 // A released player (a ghost) closer than this to its own corpse is raised through the player himself, as before; farther
@@ -55,18 +55,17 @@ struct Candidate
     float distance;         // from the bot, in yards
 };
 
-constexpr bool Eligible(Candidate const& c) { return !c.pendingRequest && !c.beingResurrected && c.distance <= MAX_WALK_DISTANCE; }
+constexpr bool Eligible(Candidate const& c, bool instance = false) { return !c.pendingRequest && !c.beingResurrected && (instance || c.distance <= MAX_WALK_DISTANCE); }
 
-// True when `a` is raised before `b`: a human before a bot, then one in sight before one behind a wall, then by role, then
-// the nearer.
+// Restore healers first; within a role prefer humans, visibility, then distance.
 constexpr bool Prefer(Candidate const& a, Candidate const& b)
 {
+    if (a.role != b.role)
+        return a.role < b.role;
     if (a.human != b.human)
         return a.human;
     if (a.inSight != b.inSight)
         return a.inSight;
-    if (a.role != b.role)
-        return a.role < b.role;
     return a.distance < b.distance;
 }
 }  // namespace ResurrectPolicy

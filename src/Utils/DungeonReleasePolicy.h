@@ -5,6 +5,12 @@
 
 namespace DungeonReleasePolicy
 {
+constexpr bool Applies(bool grouped, bool dungeonOrRaid) { return grouped && dungeonOrRaid; }
+constexpr bool CanResurrect(bool groupInCombat, bool normalResurrection, bool battleResurrection)
+{
+    return groupInCombat ? battleResurrection : normalResurrection;
+}
+
 enum class Decision { Wait, NoResurrecter, CombatWaitExpired, DeathWaitExpired };
 
 struct Facts

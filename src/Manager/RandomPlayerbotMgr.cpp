@@ -47,6 +47,7 @@
 #include "CellImpl.h"
 #include "ChannelMgr.h"
 #include "Config.h"
+#include "Corpse.h"
 #include "DBCStores.h"
 #include "DBCStructure.h"
 #include "Define.h"
@@ -759,6 +760,13 @@ bool RandomPlayerbotMgr::ProcessBot(Player* player)
     // if death revive
     if (player->isDead())
     {
+        // Grouped dungeon deaths are handled by the bot's release and corpse-run actions.
+        Corpse* corpse = player->GetCorpse();
+        MapEntry const* corpseMap = corpse ? sMapStore.LookupEntry(corpse->GetMapId()) : nullptr;
+        Map* map = player->GetMap();
+        if (player->GetGroup() && ((map && (map->IsDungeon() || map->IsRaid())) ||
+            (corpseMap && (corpseMap->IsDungeon() || corpseMap->IsRaid()))))
+            return false;
         if (!GetEventValue(bot, "dead"))
         {
             uint32 randomTime = RandomBotReviveTime() /* #532, AC :1438/:1485 */;
