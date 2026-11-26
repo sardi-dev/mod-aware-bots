@@ -116,6 +116,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: The purchase was silent, so nobody could tell how often bots really buy and wear vendor gear.
 
 ### Changed
+- **README and FEATURES name the new group features** (2026-11-26)
+  - Summary: Tank rescues that stay with the group, spreading in sight of the pull, walking to hidden fights, marks
+    that fight friendly NPCs and the charge range of damage warriors are listed.
+  - Why: The public README and feature list name every feature.
 - **Dungeon pull staging spreads the group in sight** (2026-11-26)
   - Summary: Damage dealers and healers choose a spread sight spot while their tank pulls, with role range and safe paths.
   - Why: In Scarlet Halls, a stacked group waited behind a corner without sight of the tank's target and could not help.
