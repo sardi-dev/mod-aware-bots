@@ -79,6 +79,13 @@ cooldowns by fight weight, skill tier); `tools/dps_by_spec.py` reads them. Per s
 - Expert: burst cooldowns are held until the tank has threat and then used at once on a boss or elite pack (section 5).
 - Ranged damage dealers stand at spell range (28.5 yd, `AiPlayerbot.SpellDistance`) from their target or closer to the
   group; melee stand behind the mob (`behind` strategy, `AiFactory.cpp:574`).
+- Line of sight gates every target (2026-11-26): the attackers, tank target and damage target values all pass
+  `AttackersValue::IsValidTarget` (possible target plus line of sight), so a bot behind a corner has no target at all and
+  falls back to follow. Two rules cover it: while the tank pulls, a bot without a visible target walks once to its own spot
+  in sight of the pull target, 3 yd from the others (`PullStagePolicy.h`, log `[STAGE]`); and when the group fights out of
+  sight, it walks into sight after 2 s if a non-tank member is hit or three mobs are on the group, also with the tank dead
+  (`MemberRegroupPolicy.h`, log `[DEFEND] ... moves to the tank ... reason=`). Evidence: Scarlet Halls proof run
+  2026-11-26, two damage dealers idle 11 to 19 s behind a corner while the tank and healer died. Not run live yet.
 
 ### Target priority in a fight (what the bot should do, in this order)
 1. **A mob that is attacking a non-tank member and is not held** (core, defend). Healer first, then a caster, then the rest,
