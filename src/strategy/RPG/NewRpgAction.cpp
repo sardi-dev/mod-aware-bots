@@ -567,6 +567,16 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
         {
             if (info.HasStatusPersistedActive(statusWanderNpcDuration, botAI->GetQuestClockMs()))
             {
+                auto const* errandData = std::get_if<NewRpgInfo::WanderNpc>(&info.data);
+                if (errandData && !errandData->npcOrGo.IsEmpty() && !errandData->lastReach &&
+                    ErrandPolicy::Errand(errandData->errand) == ErrandPolicy::Errand::Auction)
+                {
+                    WorldObject const* target = ObjectAccessor::GetWorldObject(*bot, errandData->npcOrGo);
+                    SF_LOG_INFO("playerbots", "[AUCTION] errand %s gives up the auctioneer: not reached in %u s, %.0f yd left at (%.1f,%.1f,%.1f) map %u moving=%u",
+                                bot->GetName().c_str(), uint32(statusWanderNpcDuration / IN_MILLISECONDS),
+                                target ? bot->GetExactDist(target) : -1.0f, bot->GetPositionX(), bot->GetPositionY(),
+                                bot->GetPositionZ(), bot->GetMapId(), unsigned(bot->isMoving()));
+                }
                 info.ChangeToIdle();
                 return true;
             }
@@ -1122,6 +1132,13 @@ bool NewRpgWanderNpcAction::Execute(Event /*event*/)
             ErrandTargets const targets = FindErrandTargets(botAI, bot, town);
             // A higher need (repair, vendor, trainer, mail) still comes first; otherwise the due auction visit.
             Errand const chosen = town.auctionDue ? ErrandPolicy::Choose(town, 0) : Errand::None;
+            // The live soak counted trips that arrived but no auctioneer arrival: say what a due bot picks and why.
+            WorldObject const* auctioneer = targets[size_t(Errand::Auction)];
+            SF_LOG_INFO("playerbots", "[AUCTION] errand %s: picks %s (repair=%u vendor=%u training=%u mail=%u auctioneer=%s)",
+                        bot->GetName().c_str(), ErrandPolicy::Name(chosen), unsigned(town.needsRepair && town.repairer),
+                        unsigned(town.needsVendor && town.vendor), unsigned(town.needsTraining && town.trainer),
+                        unsigned(town.hasMail && town.mailbox),
+                        auctioneer ? (std::to_string(uint32(bot->GetExactDist(auctioneer))) + " yd").c_str() : "none");
             if (chosen != Errand::None && targets[size_t(chosen)])
             {
                 errand = chosen;

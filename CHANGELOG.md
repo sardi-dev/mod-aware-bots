@@ -7,6 +7,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Auction errands say what a due bot picks and why it gives up** (2026-11-26)
+  - Summary: A random bot whose auction visit is due logs the errand it picks in town with the needs that came first,
+    and a bot whose auction errand ends before it reaches the auctioneer logs the distance left and its position. No
+    behaviour changes.
+  - Why: In the first 40 minutes of the 20 percent rollout three auction trips arrived in town, yet no bot reached an
+    auctioneer, and the logs could not show where the visit was lost.
 - **Quest trip failures say where and why** (2026-11-26)
   - Summary: Quest give-up lines now end with the map, position, destination, the current leg, the last path type and
     whether a spline runs; the stillness line adds every exclusion it checked, the quest work and phase and the wait
