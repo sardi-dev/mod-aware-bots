@@ -37,24 +37,60 @@ bool WarriorMayCloseGap(Player* bot, Unit* target, bool intervene)
     bool tankTarget = false;
     bool tankTargetEngaged = false;
     bool skull = false;
+    bool nearTank = false;
+    bool landingClear = true;
     if (group)
     {
         skull = target && target->GetGUID() == group->GetTargetIcon(7);
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* tank = ref->GetSource();
-            if (!tank || tank == bot || !tank->IsAlive() || tank->FindMap() != bot->FindMap() ||
+            if (!tank || !tank->IsAlive() || tank->FindMap() != bot->FindMap() ||
                 !PlayerBotSpec::IsTank(tank))
                 continue;
             hasTank = true;
             if (target)
             {
+                nearTank |= tank->GetDistance(target) <= WarriorGapCloserPolicy::TANK_REACH_YARDS;
                 victimIsTank |= target->GetVictim() == tank;
                 tankTarget |= tank->GetTarget() == target->GetGUID();
                 tankTargetEngaged |= tank->GetTarget() == target->GetGUID() &&
                                      BotCombatManager(target).IsInCombatWith(tank);
             }
         }
+    }
+    if (hasTank && !intervene && target)
+    {
+        PlayerbotAI* ai = GET_PLAYERBOT_AI(bot);
+        if (ai)
+        {
+            GuidVector const targets = ai->GetAiObjectContext()->GetValue<GuidVector>("possible targets no los")->Get();
+            for (BotGuid const& guid : targets)
+            {
+                Unit* unit = ai->GetUnit(guid);
+                if (!unit || unit == target || !unit->IsAlive() || !bot->IsHostileTo(unit) ||
+                    target->GetDistance(unit) > WarriorGapCloserPolicy::LANDING_CLEARANCE_YARDS)
+                    continue;
+                bool engaged = false;
+                BotCombatManager const combat(unit);
+                for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+                {
+                    Player* member = ref->GetSource();
+                    if (member && member->FindMap() == bot->FindMap() && combat.IsInCombatWith(member))
+                    {
+                        engaged = true;
+                        break;
+                    }
+                }
+                if (!engaged)
+                {
+                    landingClear = false;
+                    break;
+                }
+            }
+        }
+        else
+            landingClear = false;
     }
     Player* protectedPlayer = intervene && target ? target->ToPlayer() : nullptr;
     bool healer = protectedPlayer && PlayerBotSpec::IsHeal(protectedPlayer);
@@ -68,7 +104,8 @@ bool WarriorMayCloseGap(Player* bot, Unit* target, bool intervene)
     if (hasTank && !PlayerBotSpec::IsTank(bot) && intervene && !healer)
         return false;
     return WarriorGapCloserPolicy::Allowed(hasTank, PlayerBotSpec::IsTank(bot), victimIsTank,
-                                           tankTarget, tankTargetEngaged, skull, attacked, intervene && healer);
+                                           tankTarget, tankTargetEngaged, skull, attacked, intervene && healer,
+                                           nearTank, landingClear);
 }
 }
 

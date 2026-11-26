@@ -4,6 +4,7 @@
 
 #include "AttackedMemberRescue.h"
 
+#include "BotWorld.h"
 #include "Creature.h"
 #include "FloorAttackerPolicy.h"
 #include "Group.h"
@@ -76,6 +77,49 @@ bool TryRangedDamage(PlayerbotAI* ai, Player* tank, Unit* target)
         case CLASS_DRUID: return TrySpell(ai, "faerie fire", target);
         default: return false;
     }
+}
+
+TankRescuePolicy::WalkDecision RescueWalkDecision(PlayerbotAI* ai, Player* tank, Unit* attacker)
+{
+    Group* group = tank->GetGroup();
+    if (!group)
+        return TankRescuePolicy::WalkDecision::ALLOW;
+    bool nearLeader = true, nearHealer = true;
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (!member || !member->IsAlive() || member->FindMap() != tank->FindMap())
+            continue;
+        bool const near = TankRescuePolicy::NearGroupMember(attacker->GetDistance(member));
+        if (member->GetGUID() == group->GetLeaderGUID()) nearLeader = near;
+        if (PlayerBotSpec::IsHeal(member, true) && !near) nearHealer = false;
+    }
+    if (!nearLeader || !nearHealer)
+        return TankRescuePolicy::WalkAllowed(nearLeader, nearHealer, true);
+
+    GuidVector const targets = ai->GetAiObjectContext()->GetValue<GuidVector>("possible targets no los")->Get();
+    for (BotGuid const& guid : targets)
+    {
+        Unit* unit = ai->GetUnit(guid);
+        if (!unit || unit == attacker || !unit->IsAlive() || !tank->IsHostileTo(unit) ||
+            !TankRescuePolicy::HostileNearPath(tank->GetPositionX(), tank->GetPositionY(),
+                attacker->GetPositionX(), attacker->GetPositionY(), unit->GetPositionX(), unit->GetPositionY()))
+            continue;
+        bool engaged = false;
+        BotCombatManager const combat(unit);
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        {
+            Player* member = ref->GetSource();
+            if (member && member->FindMap() == tank->FindMap() && combat.IsInCombatWith(member))
+            {
+                engaged = true;
+                break;
+            }
+        }
+        if (!engaged)
+            return TankRescuePolicy::WalkAllowed(true, true, false);
+    }
+    return TankRescuePolicy::WalkAllowed(true, true, true);
 }
 
 bool TryArea(PlayerbotAI* ai, Player* tank, Unit* target)
@@ -482,11 +526,26 @@ bool ReachAttackedMemberAction::Execute(Event /*event*/)
     Unit* const victim = attacker->GetVictim();
     if (bot->IsWithinLOSInMap(attacker))
     {
+        TankRescuePolicy::WalkDecision const decision = RescueWalkDecision(botAI, bot, attacker);
+        bool const skip = decision != TankRescuePolicy::WalkDecision::ALLOW &&
+            (decision == TankRescuePolicy::WalkDecision::TOO_FAR || !bot->IsWithinMeleeRange(attacker));
+        if (skip && rescueGuid) bot->StopMoving();
         rescueGuid = 0;
         if (TryTaunt(botAI, bot, attacker))
         {
             LogRescue(attacker, victim, "taunt");
             return true;
+        }
+        if (skip)
+        {
+            if (TryRangedDamage(botAI, bot, attacker))
+            {
+                LogRescue(attacker, victim, "ranged");
+                return true;
+            }
+            LogRescue(attacker, victim, "skipped", decision == TankRescuePolicy::WalkDecision::TOO_FAR ?
+                      " reason=too far from the group" : " reason=hostile on path");
+            return false;
         }
         // BT-162: only count known group attackers, never scan the map.
         std::set<Unit*> loose;
@@ -517,6 +576,15 @@ bool ReachAttackedMemberAction::Execute(Event /*event*/)
         return Attack(attacker);
     }
 
+    TankRescuePolicy::WalkDecision const decision = RescueWalkDecision(botAI, bot, attacker);
+    if (decision != TankRescuePolicy::WalkDecision::ALLOW)
+    {
+        if (rescueGuid) bot->StopMoving();
+        rescueGuid = 0;
+        LogRescue(attacker, victim, "skipped", decision == TankRescuePolicy::WalkDecision::TOO_FAR ?
+                  " reason=too far from the group" : " reason=hostile on path");
+        return false;
+    }
     time_t const now = time(nullptr);
     if (rescueGuid != attacker->GetGUID())
     {

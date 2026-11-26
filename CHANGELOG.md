@@ -116,6 +116,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Warriors charge only next to the tank, and tank rescues stay near the group** (2026-11-26)
+  - Summary: Charge and other gap closers need the target within 10 yards of the tank and no unengaged hostile within
+    15 yards of it. A tank no longer walks to rescue a member when the attacker is more than 25 yards from the leader or
+    a healer, or when the walk passes unengaged hostiles; it uses ranged damage or a taunt instead and logs the skip.
+  - Why: In the Stratholme wipe a legal Charge landed the warrior 44 yards ahead next to unpulled packs, and the tank
+    followed him into them and died far from the healer (B-0395).
 - **Tanks pull marks that fight friendly NPCs** (2026-11-26)
   - Summary: Mark pulls, the hold for the tank and the related checks count a creature as engaged only when it is in
     combat with a member of the bot's group, not when it fights a friendly NPC.

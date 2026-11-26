@@ -6,6 +6,33 @@
 
 namespace TankRescuePolicy
 {
+constexpr float RESCUE_MAX_FROM_GROUP_YARDS = 25.0f;
+constexpr float WALK_CLEARANCE_YARDS = 15.0f;
+
+enum class WalkDecision { ALLOW, TOO_FAR, HOSTILE_PATH };
+
+inline bool NearGroupMember(float distance)
+{
+    return distance <= RESCUE_MAX_FROM_GROUP_YARDS;
+}
+
+inline WalkDecision WalkAllowed(bool nearLeader, bool nearHealer, bool clearPath)
+{
+    if (!nearLeader || !nearHealer) return WalkDecision::TOO_FAR;
+    return clearPath ? WalkDecision::ALLOW : WalkDecision::HOSTILE_PATH;
+}
+
+inline bool HostileNearPath(float startX, float startY, float endX, float endY, float x, float y)
+{
+    float const dx = endX - startX, dy = endY - startY;
+    float const lengthSquared = dx * dx + dy * dy;
+    float t = lengthSquared > 0.0f ? ((x - startX) * dx + (y - startY) * dy) / lengthSquared : 0.0f;
+    if (t < 0.0f) t = 0.0f;
+    if (t > 1.0f) t = 1.0f;
+    float const ox = x - (startX + t * dx), oy = y - (startY + t * dy);
+    return ox * ox + oy * oy <= WALK_CLEARANCE_YARDS * WALK_CLEARANCE_YARDS;
+}
+
 constexpr unsigned AreaMinimum = 2;
 constexpr float AreaRadius = 8.0f;
 constexpr unsigned AreaRetrySeconds = 5;

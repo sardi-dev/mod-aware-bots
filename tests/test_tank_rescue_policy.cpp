@@ -174,3 +174,18 @@ TEST(tank_rescue_give_up_reason_names_the_cause)
     CHECK(std::string(ReasonName(GiveUpReason::NO_PATH)) == "no-path");
     CHECK(std::string(ReasonName(GiveUpReason::TOO_FAR)) == "distance");
 }
+
+TEST(tank_rescue_walk_leash_and_path)
+{
+    CHECK(NearGroupMember(25.0f));
+    CHECK(!NearGroupMember(25.1f));
+    CHECK(WalkAllowed(true, true, true) == WalkDecision::ALLOW);
+    CHECK(WalkAllowed(false, true, true) == WalkDecision::TOO_FAR);
+    CHECK(WalkAllowed(true, false, true) == WalkDecision::TOO_FAR);
+    CHECK(WalkAllowed(true, true, false) == WalkDecision::HOSTILE_PATH);
+    CHECK(HostileNearPath(0, 0, 30, 0, 15, 15));
+    CHECK(!HostileNearPath(0, 0, 30, 0, 15, 15.1f));
+    CHECK(HostileNearPath(0, 0, 30, 0, 40, 0));
+    CHECK(!HostileNearPath(0, 0, 30, 0, 46, 0));
+    CHECK(HostileNearPath(0, 0, 0, 0, 0, 0));
+}
