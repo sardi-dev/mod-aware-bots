@@ -18,8 +18,8 @@ namespace AttackedMemberRescue
 {
     Unit* FindAttacker(Player* tank);
     // BT-190: for a damage dealer or healer in a dungeon: a creature attacking another member that `bot` cannot see,
-    // while no attacker of a member is in its sight (nullptr otherwise); `victim` gets the member.
-    Unit* FindHiddenAttacker(Player* bot, Player*& victim);
+    // `victim` gets the member, and the other outputs describe the group fight.
+    Unit* FindHiddenAttacker(Player* bot, Player*& victim, unsigned& attackers, bool& nonTankVictim);
     // The living tank of `bot`'s group on its map, other than `bot`.
     Player* FindTank(Player* bot);
     // BT-377 (FloorAttackerPolicy.h): looks for a spot 12 to 16 yd from the bot, on its floor and away from `attacker`
@@ -42,8 +42,7 @@ public:
     bool IsActive() override;
 };
 
-// BT-190 (MemberRegroupPolicy.h): a damage dealer or healer with no target for 15 s while a member's attacker stays out
-// of its sight.
+// BT-190: a damage dealer or healer without a target while a member has a hidden attacker.
 class MemberAttackerOutOfSightTrigger : public Trigger
 {
 public:
@@ -55,7 +54,7 @@ private:
     time_t since = 0;
 };
 
-// BT-190: walks to the tank's side, never nearer to the attacker than the tank.
+// BT-190: walks into sight of the fight.
 class MoveToTankForHiddenAttackerAction : public MovementAction
 {
 public:

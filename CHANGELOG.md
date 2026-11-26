@@ -122,6 +122,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Group members reach hidden fights sooner** (2026-11-26)
+  - Summary: Damage dealers and healers seek a sight position after two seconds when a non-tank is attacked or three
+    attackers threaten the group, including when the tank is dead. Defend samples skip dead bots and count visible attackers.
+  - Why: In Scarlet Halls two damage dealers remained behind a corner while five mobs killed their tank.
 - **Warriors charge only next to the tank, and tank rescues stay near the group** (2026-11-26)
   - Summary: Charge and other gap closers need the target within 10 yards of the tank and no unengaged hostile within
     15 yards of it. A tank no longer walks to rescue a member when the attacker is more than 25 yards from the leader or

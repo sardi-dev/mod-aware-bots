@@ -18,6 +18,7 @@
 #include "Playerbots.h"
 #include "TankRescuePolicy.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cmath>
 #include <cstring>
@@ -182,9 +183,11 @@ Unit* AttackedMemberRescue::FindAttacker(Player* tank)
     return nearest;
 }
 
-Unit* AttackedMemberRescue::FindHiddenAttacker(Player* bot, Player*& victim)
+Unit* AttackedMemberRescue::FindHiddenAttacker(Player* bot, Player*& victim, unsigned& attackers, bool& nonTankVictim)
 {
     victim = nullptr;
+    attackers = 0;
+    nonTankVictim = false;
     Group* group = bot->GetGroup();
     if (!group || !bot->FindMap())
         return nullptr;
@@ -193,17 +196,16 @@ Unit* AttackedMemberRescue::FindHiddenAttacker(Player* bot, Player*& victim)
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
-        if (!member || member == bot || !member->IsAlive() || member->FindMap() != bot->FindMap())
+        if (!member || !member->IsAlive() || member->FindMap() != bot->FindMap())
             continue;
         for (Unit* unit : member->getAttackers())
         {
             if (!unit || !unit->ToCreature() || !unit->IsAlive() || unit->GetVictim() != member ||
                 !member->IsHostileTo(unit))
                 continue;
-            // One attacker in sight is enough: the bot's own attacker list fights it.
-            if (bot->IsWithinLOSInMap(unit))
-                return nullptr;
-            if (!hidden)
+            ++attackers;
+            nonTankVictim = nonTankVictim || !PlayerBotSpec::IsTank(member);
+            if (!hidden && MemberRegroupPolicy::ConsiderAttacker(false, bot->IsWithinLOSInMap(unit)))
             {
                 hidden = unit;
                 victim = member;
@@ -372,22 +374,26 @@ Unit* AttackedMemberRescue::FindFloorAttackerOnMe(PlayerbotAI* botAI)
 
 namespace
 {
-// The tank and the hidden attacker the regroup walks for, when it should walk now (the policy's distance rules).
-bool RegroupTargets(Player* bot, Player*& tank, Unit*& attacker, Player*& victim)
+// Read only the group members' existing attacker lists.
+bool RegroupTargets(Player* bot, Player*& tank, Unit*& attacker, Player*& victim, bool& urgent)
 {
     tank = AttackedMemberRescue::FindTank(bot);
-    attacker = tank ? AttackedMemberRescue::FindHiddenAttacker(bot, victim) : nullptr;
-    return tank && attacker;
+    unsigned attackers = 0;
+    bool nonTankVictim = false;
+    attacker = AttackedMemberRescue::FindHiddenAttacker(bot, victim, attackers, nonTankVictim);
+    urgent = MemberRegroupPolicy::Urgent(nonTankVictim, attackers);
+    return attacker != nullptr;
 }
 }  // namespace
 
 bool MemberAttackerOutOfSightTrigger::IsActive()
 {
-    // Dungeons only, out of combat (a fighting healer heals first), never for a tank (the rescue is its job) and never
-    // with a target of its own.
     Map* map = bot->FindMap();
-    if (!map || !map->IsDungeon() || bot->InBattleground() || bot->IsInCombat() || PlayerBotSpec::IsTank(bot) ||
-        AI_VALUE(Unit*, "current target"))
+    // A healer that fights heals first; it does not leave its spot to look for a hidden attacker.
+    if (!bot->IsAlive() || !map || !map->IsDungeon() || bot->InBattleground() || PlayerBotSpec::IsTank(bot) ||
+        (bot->IsInCombat() && PlayerBotSpec::IsHeal(bot, true)) ||
+        (AI_VALUE(Unit*, "current target") || AI_VALUE(Unit*, "dps target") || AI_VALUE(Unit*, "tank target") ||
+         !AI_VALUE(GuidVector, "attackers").empty()))
     {
         since = 0;
         return false;
@@ -396,11 +402,12 @@ bool MemberAttackerOutOfSightTrigger::IsActive()
     Player* tank = nullptr;
     Unit* attacker = nullptr;
     Player* victim = nullptr;
-    bool const hidden = RegroupTargets(bot, tank, attacker, victim);
+    bool urgent = false;
+    bool const hidden = RegroupTargets(bot, tank, attacker, victim, urgent);
     time_t const now = time(nullptr);
     since = MemberRegroupPolicy::NextSince(hidden, since, now);
-    return hidden && MemberRegroupPolicy::ShouldWalk(since, now, bot->GetDistance(tank), bot->GetDistance(attacker),
-                                                     tank->GetDistance(attacker));
+    return hidden && MemberRegroupPolicy::ShouldWalk(since, now, urgent, tank != nullptr, bot->GetExactDist(attacker),
+                                                     tank ? tank->GetExactDist(attacker) : 0.0f);
 }
 
 bool MoveToTankForHiddenAttackerAction::isUseful()
@@ -413,18 +420,70 @@ bool MoveToTankForHiddenAttackerAction::Execute(Event /*event*/)
     Player* tank = nullptr;
     Unit* attacker = nullptr;
     Player* victim = nullptr;
-    if (!RegroupTargets(bot, tank, attacker, victim))
+    bool urgent = false;
+    if (!RegroupTargets(bot, tank, attacker, victim, urgent))
         return false;
+    // Already walking to a spot chosen for this attacker: the spot search (heights, sight and paths) runs once per walk.
+    if (loggedFor == attacker->GetGUID() && bot->isMoving())
+        return true;
 
-    if (loggedFor != attacker->GetGUID())
+    struct Spot { float distance, x, y, z; };
+    std::vector<Spot> spots;
+    bool const ranged = PlayerBotSpec::IsRanged(bot) || PlayerBotSpec::IsHeal(bot, true);
+    float const reach = ranged ? sPlayerbotAIConfig->spellDistance :
+        sPlayerbotAIConfig->meleeDistance + attacker->GetCombatReach();
+    float const tankDistance = tank ? tank->GetExactDist(attacker) : 0.0f;
+    for (unsigned ring = 1; ring <= 3; ++ring)
     {
-        loggedFor = attacker->GetGUID();
-        SF_LOG_INFO("playerbots", "[DEFEND] %s moves to the tank %s at %.1f yd: %s (entry %u) attacks %s out of sight "
-                    "at %.1f yd", bot->GetName().c_str(), tank->GetName().c_str(), bot->GetDistance(tank),
-                    attacker->GetName().c_str(), attacker->GetEntry(), victim->GetName().c_str(),
-                    bot->GetDistance(attacker));
+        float const radius = reach * float(ring) / 3.0f;
+        for (unsigned i = 0; i < PullSightPolicy::SPOTS_PER_RING; ++i)
+        {
+            float dx, dy;
+            PullSightPolicy::RingOffset(radius, i, dx, dy);
+            float const x = attacker->GetPositionX() + dx, y = attacker->GetPositionY() + dy;
+            float const z = bot->GetMap()->GetHeight(x, y, attacker->GetPositionZ() + PullSightPolicy::MAX_SPOT_DZ);
+            if (z <= INVALID_HEIGHT || !PullSightPolicy::SameFloor(z, attacker->GetPositionZ()) ||
+                !MemberRegroupPolicy::SafeFromAttacker(tank != nullptr, attacker->GetExactDist(x, y, z), tankDistance) ||
+                !attacker->IsWithinLOS(x, y, z + STEP_SPOT_EYE_HEIGHT))
+                continue;
+            spots.push_back({ bot->GetExactDist(x, y, z), x, y, z });
+        }
     }
-    return MoveTo(tank, MemberRegroupPolicy::TANK_SIDE_YARDS);
+    std::sort(spots.begin(), spots.end(), [](Spot const& a, Spot const& b) { return a.distance < b.distance; });
+    unsigned searches = 0;
+    for (Spot const& spot : spots)
+    {
+        if (searches++ >= PullSightPolicy::PATH_SEARCHES)
+            break;
+        PathGenerator path(bot);
+        path.CalculatePath(spot.x, spot.y, spot.z, false);
+        uint32 const type = uint32(path.GetPathType());
+        if (!(type & PATHFIND_NORMAL) || (type & (PATHFIND_NOPATH | PATHFIND_INCOMPLETE | PATHFIND_SHORT)) ||
+            !PullSightPolicy::PathIsShort(PathLengthOf(path), spot.distance))
+            continue;
+        bool safe = true;
+        for (G3D::Vector3 const& point : path.GetPath())
+            if (!MemberRegroupPolicy::SafeFromAttacker(tank != nullptr,
+                    attacker->GetExactDist(point.x, point.y, point.z), tankDistance))
+            {
+                safe = false;
+                break;
+            }
+        if (!safe)
+            continue;
+        if (loggedFor != attacker->GetGUID())
+        {
+            loggedFor = attacker->GetGUID();
+            Player* const anchor = tank ? tank : victim;
+            SF_LOG_INFO("playerbots", "[DEFEND] %s moves to the tank %s at %.1f yd: %s (entry %u) attacks %s out of sight "
+                        "at %.1f yd reason=%s%s", bot->GetName().c_str(), anchor->GetName().c_str(), bot->GetDistance(anchor),
+                        attacker->GetName().c_str(), attacker->GetEntry(), victim->GetName().c_str(),
+                        bot->GetDistance(attacker), urgent ? "short delay" : "normal delay", tank ? "" : ", no tank");
+        }
+        return MoveTo(attacker->GetMapId(), spot.x, spot.y, spot.z, false, false, false, false,
+                      MovementPriority::MOVEMENT_COMBAT, true);
+    }
+    return false;
 }
 
 bool FloorAttackerStepAwayTrigger::IsActive()

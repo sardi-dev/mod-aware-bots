@@ -3,18 +3,13 @@
 
 #include <ctime>
 
-// BT-190: a damage dealer or healer stood by the leader for minutes while a creature it could not see held a member in
-// combat (Deadmines run 5: "attackers=1 los=no ... follow not useful" for 4 min while the tank stood near a watcher on
-// the floor below). The rescue is the tank's alone. Such a bot now walks to the tank's side after a while, bounded in
-// time, and never gets nearer to the attacker than the tank, so it stays out of the way of the tank's pull.
 namespace MemberRegroupPolicy
 {
 // How long the bot has had no target while a member's attacker stays out of its sight before it walks.
 constexpr time_t NO_TARGET_SECONDS = 15;
+constexpr time_t URGENT_NO_TARGET_SECONDS = 2;
 // How long it walks at most in one such spell; then it waits until the attacker is in sight or gone.
 constexpr time_t MAX_WALK_SECONDS = 30;
-// It stops this close to the tank.
-constexpr float TANK_SIDE_YARDS = 6.0f;
 // It stays at least this much farther from the attacker than the tank is.
 constexpr float BEHIND_TANK_YARDS = 2.0f;
 
@@ -26,10 +21,27 @@ constexpr time_t NextSince(bool hiddenAttackerWithoutTarget, time_t since, time_
     return since ? since : now;
 }
 
-constexpr bool ShouldWalk(time_t since, time_t now, float botToTank, float botToAttacker, float tankToAttacker)
+constexpr bool Urgent(bool nonTankVictim, unsigned attackers)
 {
-    return since != 0 && now - since >= NO_TARGET_SECONDS && now - since < NO_TARGET_SECONDS + MAX_WALK_SECONDS &&
-        botToTank > TANK_SIDE_YARDS && botToAttacker > tankToAttacker + BEHIND_TANK_YARDS;
+    return nonTankVictim || attackers >= 3;
+}
+
+constexpr bool ConsiderAttacker(bool hasValidTarget, bool visible)
+{
+    return !hasValidTarget && !visible;
+}
+
+constexpr bool SafeFromAttacker(bool hasTank, float distance, float tankDistance)
+{
+    return !hasTank || distance > tankDistance + BEHIND_TANK_YARDS;
+}
+
+constexpr bool ShouldWalk(time_t since, time_t now, bool urgent, bool hasTank, float botToAttacker,
+                          float tankToAttacker)
+{
+    time_t const delay = urgent ? URGENT_NO_TARGET_SECONDS : NO_TARGET_SECONDS;
+    return since != 0 && now - since >= delay && now - since < delay + MAX_WALK_SECONDS &&
+        SafeFromAttacker(hasTank, botToAttacker, tankToAttacker);
 }
 }
 

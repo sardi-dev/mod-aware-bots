@@ -168,11 +168,12 @@ bool Engine::DoNextAction(Unit* unit, uint32 depth, bool minimal)
     uint32 const defendNow = getMSTime();
     bool defendSample = false;
     uint32 defendAttackers = 0;
+    uint32 defendVisible = 0;
     // BT-168: creatures that hold a group member in combat whether or not they attack it (a stationary mob an area
     // spell woke shows here, never in the attackers count).
     uint32 defendHostiles = 0;
     Unit* defendNearest = nullptr;
-    if (!bot->IsInCombat() && bot->GetGroup() &&
+    if (bot->IsAlive() && !bot->IsInCombat() && bot->GetGroup() &&
         (!botAI->lastDefendLogMs || defendNow - botAI->lastDefendLogMs >= DEFEND_LOG_INTERVAL_MS))
     {
         Group* group = bot->GetGroup();
@@ -200,6 +201,8 @@ bool Engine::DoNextAction(Unit* unit, uint32 depth, bool minimal)
                         attacker->GetVictim() == member && member->IsHostileTo(attacker))
                     {
                         ++defendAttackers;
+                        if (bot->IsWithinLOSInMap(attacker))
+                            ++defendVisible;
                         if (!defendNearest || bot->GetDistance(attacker) < bot->GetDistance(defendNearest))
                             defendNearest = attacker;
                     }
@@ -362,13 +365,13 @@ bool Engine::DoNextAction(Unit* unit, uint32 depth, bool minimal)
     if (!actionExecuted)
         LogAction("No actions executed");
 
-    if (defendSample && !bot->IsInCombat())
+    if (defendSample && bot->IsAlive() && !bot->IsInCombat())
     {
         botAI->lastDefendLogMs = defendNow;
         Unit* tankTarget = aiObjectContext->GetValue<Unit*>("tank target")->Get();
         Unit* currentTarget = aiObjectContext->GetValue<Unit*>("current target")->Get();
-        SF_LOG_INFO("playerbots", "[DEFEND] bot=%s attackers=%u hostiles=%u nearest=%s los=%s tank_target=%s current_target=%s trigger=%s checked=%u fired=%u decision=%s",
-                    bot->GetName().c_str(), defendAttackers, defendHostiles, defendNearest ? defendNearest->GetName().c_str() : "none",
+        SF_LOG_INFO("playerbots", "[DEFEND] bot=%s attackers=%u visible=%u hostiles=%u nearest=%s los=%s tank_target=%s current_target=%s trigger=%s checked=%u fired=%u decision=%s",
+                    bot->GetName().c_str(), defendAttackers, defendVisible, defendHostiles, defendNearest ? defendNearest->GetName().c_str() : "none",
                     defendNearest ? (bot->IsWithinLOSInMap(defendNearest) ? "yes" : "no") : "n/a",
                     tankTarget ? tankTarget->GetName().c_str() : "none", currentTarget ? currentTarget->GetName().c_str() : "none",
                     defendTrigger.c_str(), defendTriggersChecked, defendTriggersFired, defendDecision.c_str());
