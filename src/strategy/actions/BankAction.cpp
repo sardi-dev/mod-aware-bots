@@ -248,7 +248,6 @@ Item* BankAction::FindItemInBank(uint32 itemId)
     return found;
 }
 // Automatic bank visits use the same storage checks and quest bookkeeping as the core auto-bank handler.
-#include "AuctionVisitPolicy.h"
 #include "BankErrandPolicy.h"
 #include "BotAuction.h"
 #include "BotSale.h"
@@ -287,7 +286,7 @@ uint32 BagFreeSlots(Player* bot)
 void BankErrand::OnArrival(PlayerbotAI* ai, Player* bot, WorldObject* target)
 {
     if (!sPlayerbotAIConfig->bankErrandsEnable || !target || !sRandomPlayerbotMgr->IsRandomBot(bot) ||
-        !AuctionVisitPolicy::NameAllowed(sPlayerbotAIConfig->auctionOnlyBots, bot->GetName()) ||
+        !BotAuction::Participates(bot) ||
         !BotSale::IsEligible(ai, bot) || !bot->GetNPCIfCanInteractWith(target->GetGUID(), UNIT_NPC_FLAG_BANKER))
         return;
 

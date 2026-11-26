@@ -7,7 +7,6 @@
 
 #include "BotGuid.h"
 #include "BotAuction.h"
-#include "AuctionVisitPolicy.h"
 #include "RecipePurchasePolicy.h"
 #include "GearEarnPolicy.h"
 #include "ReservePolicy.h"
@@ -243,7 +242,7 @@ bool BotShopping::BuyRecipesAt(PlayerbotAI* botAI, Player* bot, Creature* vendor
 {
     if (!sConfigMgr->GetBoolDefault("AiPlayerbot.RecipeBuying.Enable", false) ||
         !sRandomPlayerbotMgr->IsRandomBot(bot) ||
-        !AuctionVisitPolicy::NameAllowed(sPlayerbotAIConfig->auctionOnlyBots, bot->GetName()))
+        !BotAuction::Participates(bot))
         return false;
 
     ReservePolicy::Facts facts;
