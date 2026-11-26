@@ -34,10 +34,12 @@ namespace BotAuction
     void OnErrandArrival(PlayerbotAI* botAI, Player* bot, WorldObject* target, bool auctionHouse);
 
     // Map thread. Whether this participant can start an auction visit now.
-    enum class TripResult { Attempt, NoAuctioneer, Cooldown, Busy, NearbyService, Other, Arrival };
+    enum class TripResult { Attempt, NoAuctioneer, Cooldown, Busy, NearbyService, Other, Arrival, FlightStarted, FlightNoKnownPath, FlightNoMoney, FlightCapReached, FlightLanded };
     bool Participates(Player* bot);
     bool SoakVisitDue(PlayerbotAI* botAI, Player* bot, TripResult* rejection = nullptr);
     void RecordTrip(TripResult result);
+    bool AcquireFlightTrip(uint32 botGuid, uint32 now, uint32 maximum);
+    void ReleaseFlightTrip(uint32 botGuid);
 
     // Map thread. True while this bot's visit is queued or working; the errand keeps the bot at the counter until it ends.
     bool VisitWorking(Player* bot);

@@ -6,6 +6,7 @@
  */
 
 #include "BotAuction.h"
+#include "AuctionFlightPolicy.h"
 
 #include "AuctionHouseMgr.h"
 #include "AuctionMailPolicy.h"
@@ -59,8 +60,11 @@ namespace
         std::atomic<uint64> trips{0}, noAuctioneer{0}, cooldown{0}, busy{0}, nearbyService{0}, other{0}, arrivals{0};
         std::atomic<uint64> visits{0}, stacks{0}, noRange{0}, trade{0}, protectedWanted{0}, belowVendor{0}, caps{0}, deposit{0};
         std::atomic<uint64> listings{0}, purchases{0};
+        std::atomic<uint64> flightStarted{0}, flightNoKnownPath{0}, flightNoMoney{0}, flightCapReached{0}, flightLanded{0};
     };
     FlowCounters sFlow;
+    std::mutex sFlightLock;
+    std::unordered_map<uint32, uint32> sFlightTrips;
     BankCounters sBankCounters;
     std::mutex sRecipeLock;
     RecipeCounters sRecipeCounters;
@@ -1190,6 +1194,23 @@ void BotAuction::OnUpdate(uint32 diff)
         LogSummary("interval");
 }
 
+bool BotAuction::AcquireFlightTrip(uint32 botGuid, uint32 now, uint32 maximum)
+{
+    std::lock_guard<std::mutex> guard(sFlightLock);
+    for (auto it = sFlightTrips.begin(); it != sFlightTrips.end(); )
+        if (getMSTimeDiff(it->second, now) >= 20 * 60 * 1000) it = sFlightTrips.erase(it);
+        else ++it;
+    if (sFlightTrips.count(botGuid) || !AuctionFlightPolicy::HasCapacity(sFlightTrips.size(), maximum)) return false;
+    sFlightTrips[botGuid] = now;
+    return true;
+}
+
+void BotAuction::ReleaseFlightTrip(uint32 botGuid)
+{
+    std::lock_guard<std::mutex> guard(sFlightLock);
+    sFlightTrips.erase(botGuid);
+}
+
 void BotAuction::RecordTrip(TripResult result)
 {
     std::lock_guard<std::mutex> guard(sRecipeLock);
@@ -1202,6 +1223,11 @@ void BotAuction::RecordTrip(TripResult result)
         case TripResult::NearbyService: ++sFlow.nearbyService; break;
         case TripResult::Other: ++sFlow.other; break;
         case TripResult::Arrival: ++sFlow.arrivals; break;
+        case TripResult::FlightStarted: ++sFlow.flightStarted; break;
+        case TripResult::FlightNoKnownPath: ++sFlow.flightNoKnownPath; break;
+        case TripResult::FlightNoMoney: ++sFlow.flightNoMoney; break;
+        case TripResult::FlightCapReached: ++sFlow.flightCapReached; break;
+        case TripResult::FlightLanded: ++sFlow.flightLanded; break;
     }
 }
 
@@ -1249,7 +1275,7 @@ void BotAuction::LogSummary(char const* why)
     }
     sLastSummaryMs = getMSTime();
     sTotalsDirty = false;
-    SF_LOG_INFO("playerbots", "[AUCTION] summary (%s): %s tickAvgMs=%.3f tickMaxMs=%.3f tickSamples=%llu queueAvg=%.2f queueMax=%llu snapshotsAtCap=%llu snapshotsTruncated=%llu listingsOmittedAtLeast=%llu mailBacklogMax=%llu recipeBought=%llu recipeLearned=%llu recipeSkippedBudget=%llu recipeSkippedLimit=%llu bankVisits=%llu bankDeposited=%llu bankWithdrawn=%llu bankFull=%llu tripAttempts=%llu tripNoAuctioneer=%llu tripCooldown=%llu tripBusy=%llu tripNearbyService=%llu tripOther=%llu auctioneerArrivals=%llu visitsStarted=%llu stacksConsidered=%llu stackNoRange=%llu stackProtectedWanted=%llu stackTradeCheck=%llu stackBelowVendor=%llu stackCaps=%llu stackDepositBudget=%llu intervalListings=%llu intervalPurchases=%llu",
+    SF_LOG_INFO("playerbots", "[AUCTION] summary (%s): %s tickAvgMs=%.3f tickMaxMs=%.3f tickSamples=%llu queueAvg=%.2f queueMax=%llu snapshotsAtCap=%llu snapshotsTruncated=%llu listingsOmittedAtLeast=%llu mailBacklogMax=%llu recipeBought=%llu recipeLearned=%llu recipeSkippedBudget=%llu recipeSkippedLimit=%llu bankVisits=%llu bankDeposited=%llu bankWithdrawn=%llu bankFull=%llu tripAttempts=%llu tripNoAuctioneer=%llu tripCooldown=%llu tripBusy=%llu tripNearbyService=%llu tripOther=%llu auctioneerArrivals=%llu visitsStarted=%llu stacksConsidered=%llu stackNoRange=%llu stackProtectedWanted=%llu stackTradeCheck=%llu stackBelowVendor=%llu stackCaps=%llu stackDepositBudget=%llu intervalListings=%llu intervalPurchases=%llu flightTripStarted=%llu flightTripNoKnownPath=%llu flightTripNoMoney=%llu flightTripCapReached=%llu flightTripLanded=%llu",
                 why, FormatTotals(sTotals).c_str(), sInterval.tickUs.Average() / 1000.0, double(sInterval.tickUs.max) / 1000.0,
                 static_cast<unsigned long long>(sInterval.tickUs.count), sInterval.queueDepth.Average(),
                 static_cast<unsigned long long>(sInterval.queueDepth.max), static_cast<unsigned long long>(sInterval.snapshotsAtCap),
@@ -1264,7 +1290,10 @@ void BotAuction::LogSummary(char const* why)
                 (unsigned long long)flow.arrivals, (unsigned long long)flow.visits, (unsigned long long)flow.stacks,
                 (unsigned long long)flow.noRange, (unsigned long long)flow.protectedWanted, (unsigned long long)flow.trade,
                 (unsigned long long)flow.belowVendor, (unsigned long long)flow.caps, (unsigned long long)flow.deposit,
-                (unsigned long long)flow.listings, (unsigned long long)flow.purchases);
+                (unsigned long long)flow.listings, (unsigned long long)flow.purchases,
+                (unsigned long long)sFlow.flightStarted.exchange(0), (unsigned long long)sFlow.flightNoKnownPath.exchange(0),
+                (unsigned long long)sFlow.flightNoMoney.exchange(0), (unsigned long long)sFlow.flightCapReached.exchange(0),
+                (unsigned long long)sFlow.flightLanded.exchange(0));
     if (sInterval.snapshotsTruncated)
         SF_LOG_WARN("playerbots", "[AUCTION] snapshot truncation: %llu snapshots, %llu listings omitted at least in this interval",
                     static_cast<unsigned long long>(sInterval.snapshotsTruncated), static_cast<unsigned long long>(sInterval.listingsOmitted));

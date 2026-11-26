@@ -4314,6 +4314,11 @@ AiPlayerbot.Auction.VisitCooldownMinutes = 60
 AiPlayerbot.Auction.TripCooldownMinutes = 90
 AiPlayerbot.Auction.TripMaxYards = 1500
 
+# Allow due auction participants to fly to a same-map auction town using known taxi nodes and their own money.
+# Maximum concurrent flights is server-wide; slots expire after 20 minutes. Defaults: 0, 3
+AiPlayerbot.Auction.FlightTrip.Enable = 0
+AiPlayerbot.Auction.FlightTrip.MaxConcurrent = 3
+
 # 0 stops the purchases and leaves the selling and the mail (the soak's kill switch for buying).
 # Default: 1
 AiPlayerbot.Auction.Buy.Enable = 1

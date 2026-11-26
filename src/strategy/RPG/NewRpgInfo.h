@@ -145,6 +145,8 @@ struct NewRpgInfo
     uint32 lastAuctionTripMs{0};
     bool auctionTripFinished{false};
     bool auctionTripActive{false};
+    bool auctionTripFlight{false};
+    uint32 auctionFlightStartMs{0};
     WorldPosition auctionTripDest;
     // getMSTime() when a due auction visit was last forced (0 = never): an unreachable auctioneer is tried again only
     // after a pause.

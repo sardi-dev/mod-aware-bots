@@ -41,6 +41,7 @@
 #include "AiFactory.h"
 #include "DBCStores.h"
 #include "BotScenario.h"
+#include "BotAuction.h"
 #include "ChannelMgr.h"
 #include "Chat.h"
 #include "CharacterCache.h"
@@ -355,6 +356,7 @@ PlayerbotAI::~PlayerbotAI()
         PvpElementalGlue::Forget(bot->GetGUIDLow());
         // BT-701: a bot that logs out mid-trip would keep its trip entry and the fast-path counter above zero.
         RoamTransport::Forget(bot);
+        BotAuction::ReleaseFlightTrip(bot->GetGUIDLow());
         sPlayerbotsMgr->RemovePlayerBotData(bot->GetGUID(), true);
     }
 }
@@ -2106,6 +2108,7 @@ void PlayerbotAI::Reset(bool full)
         //_aiObjectContext->GetValue<TravelTarget*>("travel target")->Get()->setStatus(TRAVEL_STATUS_EXPIRED);
         //_aiObjectContext->GetValue<TravelTarget*>("travel target")->Get()->setExpireIn(1000);
         bool const auctionActive = _rpgInfo.auctionTripActive;
+        if (_rpgInfo.auctionTripFlight) BotAuction::ReleaseFlightTrip(bot->GetGUIDLow());
         WorldPosition const auctionDest = _rpgInfo.auctionTripDest;
         uint32 const auctionLast = _rpgInfo.lastAuctionTripMs;
         bool const auctionFinished = _rpgInfo.auctionTripFinished;

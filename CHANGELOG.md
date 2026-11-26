@@ -10,6 +10,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - **Tank crowd-control marks before a large dungeon pull** (2026-11-26)
   - Summary: A bot tank assigns up to two control marks to eligible members of a large pack and briefly waits for control before pulling, then clears its own marks.
   - Why: A Scarlet Halls pack overwhelmed a group because its skull-only route did not mark any mobs for the existing crowd-control duty.
+- **Auction trips by known flight paths** (2026-11-26)
+  - Summary: With `AiPlayerbot.Auction.FlightTrip.Enable` a participant whose visit is due goes to its auction town on its own
+    (walking when it is near, otherwise flying the cheapest route of taxi nodes it knows and paying the fares, same map
+    only), at most three at a time, with a 20 minute timeout and summary counters. Off by default.
+  - Why: Many participants quest too far from their faction auctioneer to walk there on a town trip.
 - **Auction errands say what a due bot picks and why it gives up** (2026-11-26)
   - Summary: A random bot whose auction visit is due logs the errand it picks in town with the needs that came first,
     and a bot whose auction errand ends before it reaches the auctioneer logs the distance left and its position. No

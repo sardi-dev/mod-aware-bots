@@ -21,6 +21,7 @@
 #include <vector>
 
 #include "BotScenario.h"
+#include "BotAuction.h"
 #include "BotEventQuestPolicy.h"
 #include "BroadcastHelper.h"
 #include "DBCEnums.h"
@@ -2228,6 +2229,8 @@ void NewRpgBaseAction::EndAuctionTrip(char const* reason)
 {
     NewRpgInfo& info = botAI->GetRpgInfo();
     if (!info.auctionTripActive) return;
+    if (info.auctionTripFlight) BotAuction::ReleaseFlightTrip(bot->GetGUIDLow());
+    info.auctionTripFlight = false;
     info.auctionTripActive = false;
     info.auctionTripFinished = true;
     info.lastAuctionTripMs = getMSTime();

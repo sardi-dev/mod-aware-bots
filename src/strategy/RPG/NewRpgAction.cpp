@@ -40,6 +40,15 @@
 #include "BotAuction.h"  // design decision 0033
 #include "AuctionVisitPolicy.h"
 #include "AuctionTripPolicy.h"
+#include "AuctionFlightPolicy.h"
+#include "DBCStores.h"
+#include "DBCStructure.h"
+#include "TravelMgr.h"
+#include <algorithm>
+#include <functional>
+#include <queue>
+#include <unordered_map>
+#include <limits>
 #include "NewRpgSpawnIndex.h"
 #include <mutex>
 #include "BotBreak.h"
@@ -90,6 +99,73 @@ void BuildAuctionSpawns()
     }
 }
 
+bool StartAuctionFlight(Player* bot, NewRpgInfo& info, std::vector<AuctionTripPolicy::Spawn> const& candidates,
+                        std::vector<AuctionSpawn const*> const& source, AuctionTripPolicy::House house)
+{
+    TravelMgr::FlightMasterInfo const* master = sTravelMgr.GetNearestFlightMasterInfo(bot);
+    float const distance = master ? bot->GetDistance(master->pos.GetPositionX(), master->pos.GetPositionY(), master->pos.GetPositionZ()) : -1.0f;
+    if (!AuctionFlightPolicy::Eligible(sPlayerbotAIConfig->auctionFlightTripEnable, true, false, distance)) return false;
+    uint32 const from = master->taxiNodeId;
+    auto usable = [&](uint32 id) {
+        TaxiNodesEntry const* node = sTaxiNodesStore.LookupEntry(id);
+        return node && node->map_id == bot->GetMapId() && node->MountCreatureID[bot->GetTeam() == ALLIANCE ? 1 : 0] &&
+               bot->m_taxi.IsTaximaskNodeKnown(id);
+    };
+    if (!usable(from)) { BotAuction::RecordTrip(BotAuction::TripResult::FlightNoKnownPath); return false; }
+
+    // Cheapest route through known, faction-usable nodes on this map. Use full fares, without assuming discounts.
+    using Step = std::pair<uint64, uint32>;
+    std::priority_queue<Step, std::vector<Step>, std::greater<Step>> pending;
+    std::unordered_map<uint32, uint64> costs;
+    std::unordered_map<uint32, uint32> parent;
+    costs[from] = 0;
+    pending.push({0, from});
+    uint32 destination = 0;
+    int auctioneer = -1;
+    while (!pending.empty())
+    {
+        auto const [cost, nodeId] = pending.top(); pending.pop();
+        if (cost != costs[nodeId]) continue;
+        TaxiNodesEntry const* node = sTaxiNodesStore.LookupEntry(nodeId);
+        int const pick = AuctionFlightPolicy::Auctioneer(candidates, node->map_id, node->x, node->y, node->z, house);
+        if (nodeId != from && pick >= 0) { destination = nodeId; auctioneer = pick; break; }
+        for (uint32 i = 0; i < sTaxiPathStore.GetNumRows(); ++i)
+        {
+            TaxiPathEntry const* edge = sTaxiPathStore.LookupEntry(i);
+            if (!edge || edge->from != nodeId || !usable(edge->to)) continue;
+            uint32 pathId = 0, fare = 0;
+            sObjectMgr->GetTaxiPath(nodeId, edge->to, pathId, fare);
+            if (!pathId || !fare) continue;
+            uint64 const next = cost + fare;
+            auto const found = costs.find(edge->to);
+            if (found != costs.end() && found->second <= next) continue;
+            costs[edge->to] = next;
+            parent[edge->to] = nodeId;
+            pending.push({next, edge->to});
+        }
+    }
+    if (!destination) { BotAuction::RecordTrip(BotAuction::TripResult::FlightNoKnownPath); return false; }
+    if (costs[destination] > bot->GetMoney()) { BotAuction::RecordTrip(BotAuction::TripResult::FlightNoMoney); return false; }
+    uint32 const now = getMSTime();
+    if (!BotAuction::AcquireFlightTrip(bot->GetGUIDLow(), now, sPlayerbotAIConfig->auctionFlightTripMaxConcurrent))
+    { BotAuction::RecordTrip(BotAuction::TripResult::FlightCapReached); return false; }
+    std::vector<uint32> path;
+    for (uint32 node = destination; node != from; node = parent[node]) path.push_back(node);
+    path.push_back(from);
+    std::reverse(path.begin(), path.end());
+    auto const& chosen = *source[auctioneer];
+    CreatureTemplate const* creature = sObjectMgr->GetCreatureTemplate(chosen.entry);
+    info.auctionTripDest = WorldPosition(chosen.spot.map, chosen.spot.x, chosen.spot.y, chosen.spot.z, 0.0f);
+    info.ChangeToTravelFlight(master->templateEntry, master->pos, std::move(path));
+    info.auctionTripActive = true;
+    info.auctionTripFlight = true;
+    info.auctionFlightStartMs = now;
+    BotAuction::RecordTrip(BotAuction::TripResult::FlightStarted);
+    SF_LOG_INFO("playerbots", "[AUCTION] flight trip %s %u -> %u for %s (%llu)", bot->GetName().c_str(), from,
+                destination, creature ? creature->Name.c_str() : "?", (unsigned long long)costs[destination]);
+    return true;
+}
+
 bool StartAuctionTrip(PlayerbotAI* ai, Player* bot)
 {
     NewRpgInfo& info = ai->GetRpgInfo();
@@ -110,7 +186,10 @@ bool StartAuctionTrip(PlayerbotAI* ai, Player* bot)
     int const pick = AuctionTripPolicy::Nearest(candidates, bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(),
                                                bot->GetPositionZ(), house, float(sPlayerbotAIConfig->auctionTripMaxYards));
     if (pick < 0)
-    { BotAuction::RecordTrip(BotAuction::TripResult::NoAuctioneer); return false; }
+    {
+        BotAuction::RecordTrip(BotAuction::TripResult::NoAuctioneer);
+        return StartAuctionFlight(bot, info, candidates, source, house);
+    }
     auto const& chosen = *source[pick];
     CreatureTemplate const* creature = sObjectMgr->GetCreatureTemplate(chosen.entry);
     WorldPosition const dest(chosen.spot.map, chosen.spot.x, chosen.spot.y, chosen.spot.z, 0.0f);
@@ -387,12 +466,15 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
             return true;
         }
     }
+    if (info.auctionTripActive && info.auctionTripFlight && getMSTimeDiff(info.auctionFlightStartMs, getMSTime()) >= 20 * 60 * 1000)
+        EndAuctionTrip("abandoned: flight timeout");
     // .botscenario pins the status it set until the scenario arrives or times out.
     if (BotScenario::IsStatusLocked(bot))
         return false;
     NewRpgStatus status = info.GetStatus();
     auto const* auctionCamp = std::get_if<NewRpgInfo::GoCamp>(&info.data);
-    if (info.auctionTripActive && (!auctionCamp || auctionCamp->pos != info.auctionTripDest))
+    if (info.auctionTripActive && (info.auctionTripFlight ? status != RPG_TRAVEL_FLIGHT :
+                                  (!auctionCamp || auctionCamp->pos != info.auctionTripDest)))
         EndAuctionTrip("abandoned: status changed");
 
     // BT-254 (ported from mod-playerbots' "move stuck" trigger, with a player's recovery instead of its reset): a bot
@@ -507,6 +589,16 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
                 return true;
             }
 
+            // With flight trips on, a due auction visit is a trip of its own, not only a side effect of a repair or
+            // sale need (the walk when the auction house is near, otherwise a flight on the bot's own known paths).
+            if (!needService && sPlayerbotAIConfig->auctionFlightTripEnable && sPlayerbotAIConfig->auctionEnable &&
+                BotAuction::Participates(bot) && BotAuction::SoakVisitDue(botAI, bot))
+            {
+                BotAuction::RecordTrip(BotAuction::TripResult::Attempt);
+                if (StartAuctionTrip(botAI, bot))
+                    return true;
+            }
+
             return RandomChangeStatus({RPG_GO_CAMP, RPG_GO_GRIND, RPG_WANDER_RANDOM, RPG_WANDER_NPC, RPG_DO_QUEST,
                                        RPG_TRAVEL_FLIGHT, RPG_REST, RPG_OUTDOOR_PVP, RPG_DUEL_SPOT, RPG_DO_GATHER});
         }
@@ -598,9 +690,23 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
             if (!data)
                 return false;
 
-            if (data->inFlight && !bot->IsInFlight())
+            if (data->inFlight && !bot->IsInFlight() && (!info.auctionTripFlight || bot->m_taxi.empty()))
             {
-                // flight arrival
+                // Flight slots cover the taxi leg; the existing walking trip owns the final leg.
+                if (info.auctionTripActive && info.auctionTripFlight)
+                {
+                    if (bot->GetMapId() != info.auctionTripDest.GetMapId() || bot->GetExactDist(&info.auctionTripDest) > 360.0f)
+                    {
+                        EndAuctionTrip("abandoned: flight did not reach destination");
+                        info.ChangeToIdle();
+                        return true;
+                    }
+                    BotAuction::ReleaseFlightTrip(bot->GetGUIDLow());
+                    info.auctionTripFlight = false;
+                    BotAuction::RecordTrip(BotAuction::TripResult::FlightLanded);
+                    info.ChangeToGoCamp(info.auctionTripDest);
+                    return true;
+                }
                 info.ChangeToIdle();
                 return true;
             }
@@ -1638,6 +1744,8 @@ bool NewRpgTravelFlightAction::Execute(Event /*event*/)
         info.ChangeToIdle();
         return true;
     }
+
+    if (info.auctionTripFlight) data.inFlight = true;
 
     // Upstream logs only the failure; log the success too, so "bots actually take flights" is
     // observable in the server log rather than inferred from the absence of errors.
