@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdio>
 #include <mutex>  // #843 quest hub search
 #include <string>
 #include <unordered_map>
@@ -34,6 +35,7 @@
 #include "NewRpgRoamTransport.h"  // #218 (beyond AC)
 #include "NewRpgSpawnIndex.h"
 #include "Map.h"
+#include "MoveSpline.h"
 #include "MapDefines.h"
 #include "PathGenerator.h"
 #include "ObjectAccessor.h"
@@ -525,6 +527,7 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
         PathGenerator path(bot);
         path.CalculatePath(dest.GetPositionX(), dest.GetPositionY(), dest.GetPositionZ());
         PathType type = path.GetPathType();
+        info.moveFarPathType = int32(type);
         // BT-251: a winding route (a town's streets) can pass the smoothed path's cap from under LONG_TRIP_YARDS too.
         if ((type & PATHFIND_SHORT) && !bot->IsFlying())
         {
@@ -578,6 +581,7 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
         PathGenerator path(bot);
         path.CalculatePath(dx, dy, dz);
         PathType type = path.GetPathType();
+        info.moveFarPathType = int32(type);
         bool canReach = !(type & (~typeOk));
 
         if (canReach && fabs(delta) <= minDelta)
@@ -2236,6 +2240,19 @@ bool NewRpgBaseAction::HandInTripOwns(WorldPosition const& dest)
                                        dest.GetPositionY());
 }
 
+std::string NewRpgBaseAction::QuestTripDiagnostics(WorldPosition const& dest)
+{
+    NewRpgInfo const& info = botAI->GetRpgInfo();
+    QuestMoveProgress::Watch const& leg = info.moveFarProgress;
+    char text[512];
+    std::snprintf(text, sizeof(text),
+                  " map=%u pos=(%.1f,%.1f,%.1f) dest_map=%u dest=(%.1f,%.1f,%.1f) leg_known=%u leg=(%.1f,%.1f,%.1f) path_type=%d spline=%u",
+                  bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), dest.GetMapId(),
+                  dest.GetPositionX(), dest.GetPositionY(), dest.GetPositionZ(), unsigned(leg.hasTarget),
+                  leg.x, leg.y, leg.z, info.moveFarPathType, unsigned(bot->movespline && !bot->movespline->Finalized()));
+    return text;
+}
+
 void NewRpgBaseAction::FailHandInTrip(char const* why)
 {
     QuestHandInPolicy::Trip& trip = botAI->GetHandInTrip();
@@ -2251,10 +2268,11 @@ void NewRpgBaseAction::FailHandInTrip(char const* why)
                            ? bot->GetExactDist(trip.ender.x, trip.ender.y, trip.ender.z)
                            : -1.0f;
     SF_LOG_INFO("playerbots",
-                "[QUEST] %s gives up the trip to %s to hand in %u %s: %s, %.0f yd left, failed tries %u, %us of %us used",
+                "[QUEST] %s gives up the trip to %s to hand in %u %s: %s, %.0f yd left, failed tries %u, %us of %us used%s",
                 bot->GetName().c_str(), QuestEnderIndex::EnderName(trip.ender).c_str(), questId,
                 quest ? quest->GetTitle().c_str() : "", why, left, failure.tries,
-                (botAI->GetQuestClockMs() - trip.startMs) / IN_MILLISECONDS, trip.budgetMs / IN_MILLISECONDS);
+                (botAI->GetQuestClockMs() - trip.startMs) / IN_MILLISECONDS, trip.budgetMs / IN_MILLISECONDS,
+                QuestTripDiagnostics(WorldPosition(trip.ender.map, trip.ender.x, trip.ender.y, trip.ender.z)).c_str());
     trip = QuestHandInPolicy::Trip();
     botAI->GetRpgInfo().ChangeToIdle();
 }
@@ -2285,9 +2303,9 @@ uint32 NewRpgBaseAction::FailQuestWorkStoodStill()
                                                              complete, true);
         uint32 const tries = failure.tries;
         Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
-        SF_LOG_INFO("playerbots", "[QUEST] %s gives up the walk to the %s of %u %s: %s, failed tries %u",
+        SF_LOG_INFO("playerbots", "[QUEST] %s gives up the walk to the %s of %u %s: %s, failed tries %u%s",
                     bot->GetName().c_str(), complete ? "hand-in point" : "objective", questId,
-                    quest ? quest->GetTitle().c_str() : "", why, tries);
+                    quest ? quest->GetTitle().c_str() : "", why, tries, QuestTripDiagnostics(data->pos).c_str());
         if (abandon && bot->GetQuestStatus(questId) == QUEST_STATUS_INCOMPLETE && DropQuest(questId))
         {
             botAI->GetRpgStatistic().questAbandoned++;

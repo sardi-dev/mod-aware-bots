@@ -188,8 +188,10 @@ void NewRpgBaseAction::FailExploreTrip(char const* why)
     QuestRetryPolicy::Failure& failure = botAI->GetQuestRetries()[questId];
     bool const abandon = QuestRetryPolicy::RecordFailure(failure, getMSTime(), bot->GetZoneId(), bot->getLevel(), false,
                                                          QuestRetryPolicy::IsStuckReason(why));
-    SF_LOG_INFO("playerbots", "[QUEST] %s gives up exploring area trigger %u for %u %s: %s, failed tries %u",
-                bot->GetName().c_str(), triggerId, questId, quest ? quest->GetTitle().c_str() : "", why, failure.tries);
+    SF_LOG_INFO("playerbots", "[QUEST] %s gives up exploring area trigger %u for %u %s: %s, failed tries %u%s",
+                bot->GetName().c_str(), triggerId, questId, quest ? quest->GetTitle().c_str() : "", why, failure.tries,
+                QuestTripDiagnostics(botAI->GetRpgInfo().moveFarSerial == botAI->GetRpgInfo().serial ?
+                                     botAI->GetRpgInfo().moveFarPos : data->pos).c_str());
     if (abandon && bot->GetQuestStatus(questId) == QUEST_STATUS_INCOMPLETE && DropQuest(questId))
     {
         botAI->GetRpgStatistic().questAbandoned++;

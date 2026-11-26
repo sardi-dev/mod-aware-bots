@@ -815,6 +815,7 @@ void NewRpgBaseAction::FailInteractTrip(char const* why)
 
     uint32 const questId = trip.questId;
     uint32 const interaction = trip.spot.interaction;
+    std::string const diagnostics = QuestTripDiagnostics(WorldPosition(trip.spot.map, trip.spot.x, trip.spot.y, trip.spot.z));
     trip = QuestInteractPolicy::Trip();
     Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
     QuestRetryPolicy::Failure& failure = botAI->GetQuestRetries()[questId];
@@ -825,8 +826,8 @@ void NewRpgBaseAction::FailInteractTrip(char const* why)
     std::string const target = interaction < QuestInteractIndex::interactions.size()
                                    ? QuestInteractIndex::TargetName(QuestInteractIndex::interactions[interaction])
                                    : std::string();
-    SF_LOG_INFO("playerbots", "[QUEST] %s gives up on %s for %u %s: %s, failed tries %u", bot->GetName().c_str(),
-                target.c_str(), questId, quest ? quest->GetTitle().c_str() : "", why, tries);
+    SF_LOG_INFO("playerbots", "[QUEST] %s gives up on %s for %u %s: %s, failed tries %u%s", bot->GetName().c_str(),
+                target.c_str(), questId, quest ? quest->GetTitle().c_str() : "", why, tries, diagnostics.c_str());
     // The same three-strikes rule as an objective POI without progress (BT-208).
     if (abandon && bot->GetQuestStatus(questId) == QUEST_STATUS_INCOMPLETE && DropQuest(questId))
     {

@@ -418,12 +418,40 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
             statusName = statusName.substr(0, statusName.find('\n'));
             // BT-381: on a quest the work is written to the retry book first (its log line names the quest), so the
             // new pick does not walk back to the same spot: Ocassa stood at one ledge ten times in four hours.
+            auto const& handIn = botAI->GetHandInTrip();
+            auto const& fetch = botAI->GetItemFetch();
+            auto const& interact = botAI->GetInteractTrip();
+            auto const* questWork = std::get_if<NewRpgInfo::DoQuest>(&info.data);
+            char const* kind = handIn.active ? "hand-in" : fetch.active ? "item-fetch" :
+                               interact.active ? "interaction" : questWork && questWork->exploreTrigger ? "explore" :
+                               questWork ? "objective" : "none";
+            bool const interactionWait = interact.active && interact.lastActMs &&
+                                         uint32(botAI->GetQuestClockMs() - interact.lastActMs) < QuestInteractPolicy::ACT_GAP_MS;
+            char const* phase = handIn.active ? (handIn.arrivedMs ? "arrival-wait" : "travel") :
+                                fetch.active ? (fetch.spotMs ? "work" : "travel") :
+                                interact.active ? (interactionWait ? "interaction-wait" : interact.spotMs ? "act" : "travel") :
+                                questWork && questWork->exploreTrigger && questWork->exploreArrivedMs ? "arrival-wait" : "travel";
+            bool const handInWait = handIn.active && handIn.arrivedMs;
+            WorldPosition const dest = handIn.active ? WorldPosition(handIn.ender.map, handIn.ender.x, handIn.ender.y, handIn.ender.z) :
+                                       fetch.active ? WorldPosition(fetch.spot.map, fetch.spot.x, fetch.spot.y, fetch.spot.z) :
+                                       interact.active ? WorldPosition(interact.spot.map, interact.spot.x, interact.spot.y, interact.spot.z) :
+                                       questWork && !questWork->exploreTrigger ? questWork->pos : info.moveFarPos;
+            std::string const diagnostics = QuestTripDiagnostics(dest);
+            bool const dead = !bot->IsAlive(), combat = bot->IsInCombat(), standing = bot->IsStandState();
+            bool const flight = bot->IsInFlight(), transport = bot->GetTransport(), vehicle = bot->GetVehicle();
+            bool const onBreak = BotBreak::IsOnBreak(bot->GetGUIDLow());
+            bool const held = RoamTransport::HoldsForTransportLeg(bot), casting = bot->IsNonMeleeSpellCasted(false);
+            bool const grouped = bot->GetGroup();
             uint32 const questId = status == RPG_DO_QUEST ? FailQuestWorkStoodStill() : 0;
             std::string const questNote = questId ? " quest " + std::to_string(questId) : std::string();
-            SF_LOG_INFO("playerbots", "[STUCK] %s stood still %u s on %s%s at (%.1f,%.1f,%.1f) map %u, steps aside and picks a new task",
+            SF_LOG_INFO("playerbots", "[STUCK] %s stood still %u s on %s%s at (%.1f,%.1f,%.1f) map %u, steps aside and picks a new task%s wants_move=%u dead=%u combat=%u standing=%u flight=%u transport=%u vehicle=%u break=%u held_transport=%u casting=%u work=%s phase=%s group=%u interaction_wait=%u handin_wait=%u",
                         bot->GetName().c_str(), RoamPolicy::STILL_MS / IN_MILLISECONDS, statusName.c_str(),
                         questNote.c_str(),
-                        bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), bot->GetMapId());
+                        bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), bot->GetMapId(), diagnostics.c_str(),
+                        unsigned(wantsToMove), unsigned(dead), unsigned(combat), unsigned(standing), unsigned(flight),
+                        unsigned(transport), unsigned(vehicle), unsigned(onBreak), unsigned(held), unsigned(casting),
+                        kind, phase, unsigned(grouped),
+                        unsigned(interactionWait), unsigned(handInWait));
             if (info.auctionTripActive) EndAuctionTrip("abandoned: stood still");
             bot->StopMoving();
             bot->GetMotionMaster()->Clear();

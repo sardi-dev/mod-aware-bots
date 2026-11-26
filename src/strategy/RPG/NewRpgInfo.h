@@ -133,6 +133,7 @@ struct NewRpgInfo
     uint32 moveFarSerial{0};
     uint32 moveFarMap{0};
     QuestMoveProgress::Watch moveFarProgress;
+    int32 moveFarPathType{-1};  // last path computed by MoveFarTo; -1 means none
     // END MOVE_FAR
 
     // BT-254: where and since when the bot has stood still while its status wants it to move

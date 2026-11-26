@@ -80,6 +80,7 @@ protected:
     bool StartQuestHandInTrip();
     /// BT-210: the hand-in trip ends without a turn-in; the quest waits in the retry book and the bot goes idle.
     void FailHandInTrip(char const* why);
+    std::string QuestTripDiagnostics(WorldPosition const& dest);
     /// BT-210: dest is the running hand-in trip's ender, so a stuck move fails the trip instead of teleporting.
     bool HandInTripOwns(WorldPosition const& dest);
     bool AuctionTripOwns(WorldPosition const& dest);

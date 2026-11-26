@@ -183,6 +183,7 @@ namespace
         uint32 driverT = 0;             // NewRpgInfo::startT of the status that last drove the trip (wave 41)
         int32 driverStatus = -1;        // ... and that status (NewRpgStatus)
         bool dockApproached = false;    // wave 51: the DockWait standby walk to a static platform's edge was issued
+        char const* lastWaitWhy = "none";
         uint8 waitWhy = 0;              // wave 51: DockWait reasons already logged ("wait-why"), bit per reason
         size_t stuckTpIdx = size_t(-1); // #847 (w87): the route index the trip already stuck-teleported at (once each)
         // #890: the dock wait of one leg keeps its start across re-entries (Walk <-> DockWait), so dock-wait-timeout fires.
@@ -2265,6 +2266,7 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
                         trip.dockApproached = false;
                         trip.levelApproached = false;
                         trip.waitWhy = 0;
+                        trip.lastWaitWhy = "none";
                     }
                     else
                     {
@@ -2275,7 +2277,13 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
                     }
                 }
                 if (getMSTimeDiff(trip.dockWaitStartMs ? trip.dockWaitStartMs : trip.phaseMs, now) > kDockWaitMs)
+                {
+                    SF_LOG_INFO("playerbots", "[ROAMTRIP] %s dock-wait-timeout transport=%u map=%u node=(%.1f,%.1f,%.1f) bot=(%.1f,%.1f,%.1f) wait_why=%s",
+                                bot->GetName().c_str(), from.entry, bot->GetMapId(), from.point.GetPositionX(),
+                                from.point.GetPositionY(), from.point.GetPositionZ(), bot->GetPositionX(),
+                                bot->GetPositionY(), bot->GetPositionZ(), trip.lastWaitWhy);
                     return abandon("dock-wait-timeout");
+                }
 
                 // Wave 51 (#218): w50's two dock waits (Blanuel 867 s, Ophele 650+ s, Telredor 183177) and w47's
                 // Charlest (720 s, Scaffold Cars 149045) ended without one line saying why. Log each reason the wait
@@ -2283,6 +2291,7 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
                 // this stop: node vs platform position), no-deck-point, stop-too-short (the step-on walk does not fit).
                 auto waitWhy = [&](uint8 bit, char const* why, Transport* tr, uint32 needMs, uint32 leftMs)
                 {
+                    trip.lastWaitWhy = why;
                     if (trip.waitWhy & bit)
                         return;
                     trip.waitWhy |= bit;

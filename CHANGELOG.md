@@ -7,6 +7,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Quest trip failures say where and why** (2026-11-26)
+  - Summary: Quest give-up lines now end with the map, position, destination, the current leg, the last path type and
+    whether a spline runs; the stillness line adds every exclusion it checked, the quest work and phase and the wait
+    states; a transport wait timeout names the transport, its dock and the last wait reason. No behaviour changes.
+  - Why: In a 13 hour soak only 1 of 540 "stuck on the way" give-ups had a position and none of 418 "stood still"
+    ones said what the bot was doing, so the causes could not be told apart.
 - **Auction participants by share and level, with trip and listing counters** (2026-11-26)
   - Summary: `AiPlayerbot.Auction.ParticipantPercent` and `AiPlayerbot.Auction.MinLevel` pick a stable share of random bots
     when `OnlyBots` is empty (a named list still wins); visit eligibility and auction trips use the same decision, and

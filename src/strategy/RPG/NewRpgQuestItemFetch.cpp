@@ -426,6 +426,7 @@ void NewRpgBaseAction::FailItemFetch(char const* why)
 
     uint32 const questId = fetch.questId;
     uint32 const itemId = fetch.itemId;
+    std::string const diagnostics = QuestTripDiagnostics(WorldPosition(fetch.spot.map, fetch.spot.x, fetch.spot.y, fetch.spot.z));
     fetch = QuestItemSourcePolicy::Fetch();
     Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
     QuestRetryPolicy::Failure& failure = botAI->GetQuestRetries()[questId];
@@ -433,9 +434,9 @@ void NewRpgBaseAction::FailItemFetch(char const* why)
         QuestRetryPolicy::RecordFailure(failure, getMSTime(), bot->GetZoneId(), bot->getLevel(), false,
                                         QuestRetryPolicy::IsStuckReason(why));
     uint32 const tries = failure.tries;
-    SF_LOG_INFO("playerbots", "[QUEST] %s gives up fetching %s for %u %s: %s, failed tries %u", bot->GetName().c_str(),
+    SF_LOG_INFO("playerbots", "[QUEST] %s gives up fetching %s for %u %s: %s, failed tries %u%s", bot->GetName().c_str(),
                 QuestItemSourceIndex::ItemName(itemId).c_str(), questId, quest ? quest->GetTitle().c_str() : "", why,
-                tries);
+                tries, diagnostics.c_str());
     // The same three-strikes rule as an objective POI without progress (BT-208).
     if (abandon && bot->GetQuestStatus(questId) == QUEST_STATUS_INCOMPLETE && DropQuest(questId))
     {
