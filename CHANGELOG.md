@@ -122,6 +122,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Damage dealers no longer break a sheep or hex on a moon mark** (2026-11-26)
+  - Summary: The shared crowd-control duty check recognizes a damage-breakable control on a moon mark, as it already
+    did for square and triangle marks.
+  - Why: All existing control marks need consistent protection in consumers of the shared check.
 - **Group members reach hidden fights sooner** (2026-11-26)
   - Summary: Damage dealers and healers seek a sight position after two seconds when a non-tank is attacked or three
     attackers threaten the group, including when the tank is dead. Defend samples skip dead bots and count visible attackers.

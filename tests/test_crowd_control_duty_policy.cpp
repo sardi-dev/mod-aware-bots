@@ -1,6 +1,17 @@
 #include "TestHarness.h"
 #include "CrowdControlDutyPolicy.h"
 
+TEST(cc_duty_protects_only_controlled_marks)
+{
+    using namespace CrowdControlDutyPolicy;
+    CHECK(ProtectedMark(MoonIcon, true));
+    CHECK(ProtectedMark(SquareIcon, true));
+    CHECK(ProtectedMark(TriangleIcon, true));
+    CHECK(!ProtectedMark(MoonIcon, false));
+    CHECK(!ProtectedMark(SquareIcon, false));
+    CHECK(!ProtectedMark(7, true));
+}
+
 TEST(cc_duty_mark_spell_mapping)
 {
     using namespace CrowdControlDutyPolicy;

@@ -15,6 +15,11 @@ constexpr std::uint64_t GoodReapplyDelayMs = 1000;
 
 enum class Spell { Polymorph, Hex, Repentance, Hibernate, Cyclone, FreezingTrap, Sap, ShackleUndead, Other };
 
+constexpr bool ProtectedMark(unsigned icon, bool controlled)
+{
+    return controlled && (icon == MoonIcon || icon == SquareIcon || icon == TriangleIcon);
+}
+
 constexpr bool MatchesMark(unsigned icon, Spell spell)
 {
     switch (icon)

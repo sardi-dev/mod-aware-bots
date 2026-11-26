@@ -32,7 +32,7 @@ bool IsOtherControllersMark(PlayerbotAI* botAI, Unit* creature);
 // True when `creature` carries a control mark that some group bot can control (its owner exists).
 bool IsClaimedMark(PlayerbotAI* botAI, Unit* creature);
 
-// True for a square or triangle marked unit that currently carries a control that damage breaks: damage dealers and
+// True for a moon, square or triangle marked unit that currently carries a control that damage breaks: damage dealers and
 // the tank leave it alone until the control breaks.
 bool IsControlledMark(Group* group, Unit* unit);
 

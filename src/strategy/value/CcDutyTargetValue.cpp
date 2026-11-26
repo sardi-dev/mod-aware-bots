@@ -267,9 +267,11 @@ bool IsControlledMark(Group* group, Unit* unit)
         return false;
 
     uint64 const guid = unit->GetGUID();
-    return (group->GetTargetIcon(CrowdControlDutyPolicy::SquareIcon) == guid ||
-            group->GetTargetIcon(CrowdControlDutyPolicy::TriangleIcon) == guid) &&
-           unit->HasBreakableByDamageCrowdControlAura();
+    bool const controlled = unit->HasBreakableByDamageCrowdControlAura();
+    for (unsigned const icon : ControlIcons)
+        if (group->GetTargetIcon(icon) == guid && CrowdControlDutyPolicy::ProtectedMark(icon, controlled))
+            return true;
+    return false;
 }
 
 Required RequiredTarget(PlayerbotAI* botAI)
