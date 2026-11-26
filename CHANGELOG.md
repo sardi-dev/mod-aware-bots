@@ -101,6 +101,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Zeppelin docks at deck level, matched by name** (2026-11-26)
+  - Summary: `sql/playerbots/updates/db_playerbots/2026_11_26_00.sql` moves the ten zeppelin dock travel nodes (Orgrimmar,
+    Tirisfal, Grom'gol, Northrend) from the zeppelin origin to the deck, matching nodes by name and map instead of id.
+  - Why: The 2026_10_15_00 corrections used ids of another node table and never reached the docks; bots walked to points
+    about 18 yd in the air (339 transport-walk stalls in a 13 hour soak, Grom'gol among the top clusters).
 - **Dead bots in dungeons: rez first, else walk back** (2026-11-26)
   - Summary: Every grouped bot that dies in a dungeon or raid uses the release policy (it was skipped in bot-only groups or
     with the human elsewhere): it waits while a living member can resurrect it (battle rez only during combat) and
