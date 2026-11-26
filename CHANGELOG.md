@@ -101,6 +101,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Damage warriors wait for the tank** (2026-11-26)
+  - Summary: In a group with a living tank, an Arms, Fury or non-tanking Protection warrior uses Charge and Heroic Leap only
+    on the tank's engaged target or the skull, attacks only those, and keeps Intervene for an attacked healer; solo or
+    without a tank nothing changes.
+  - Why: Owner ticket 187 (Stratholme): damage warriors charged into packs while the tank pulled and pulled everything.
 - **Lowered bots lose riding, mounts and class spells above their level** (2026-11-26)
   - Summary: When a random bot's level goes down (any path through Player::GiveLevel) and when it logs in, it loses the
     riding skills, flying licences and factory mounts (including the configured extra flyers) above its level, its riding

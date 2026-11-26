@@ -1,4 +1,6 @@
 #include "WarriorActions.h"
+#include "WarriorGapCloserPolicy.h"
+#include "BotWorld.h"
 #include "PvpArms.h"
 #include "WarriorTriggers.h"
 #include "BotSkill.h"
@@ -24,6 +26,61 @@ constexpr uint32 SPELL_SHIELD_BLOCK = 2565;
 constexpr uint8 SHIELD_BLOCK_RAGE_COST = 60;
 constexpr uint8 CLEAVE_RAGE_COST = 30;
 }  // namespace
+
+namespace
+{
+bool WarriorMayCloseGap(Player* bot, Unit* target, bool intervene)
+{
+    Group* group = bot->GetGroup();
+    bool hasTank = false;
+    bool victimIsTank = false;
+    bool tankTarget = false;
+    bool tankTargetEngaged = false;
+    bool skull = false;
+    if (group)
+    {
+        skull = target && target->GetGUID() == group->GetTargetIcon(7);
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        {
+            Player* tank = ref->GetSource();
+            if (!tank || tank == bot || !tank->IsAlive() || tank->FindMap() != bot->FindMap() ||
+                !PlayerBotSpec::IsTank(tank))
+                continue;
+            hasTank = true;
+            if (target)
+            {
+                victimIsTank |= target->GetVictim() == tank;
+                tankTarget |= tank->GetTarget() == target->GetGUID();
+                tankTargetEngaged |= tank->GetTarget() == target->GetGUID() &&
+                                     BotCombatManager(target).IsInCombatWith(tank);
+            }
+        }
+    }
+    Player* protectedPlayer = intervene && target ? target->ToPlayer() : nullptr;
+    bool healer = protectedPlayer && PlayerBotSpec::IsHeal(protectedPlayer);
+    bool attacked = false;
+    if (healer)
+        for (Unit* attacker : protectedPlayer->getAttackers())
+            if (attacker && attacker->IsAlive() && attacker->GetVictim() == protectedPlayer &&
+                protectedPlayer->IsHostileTo(attacker))
+                attacked = true;
+    // In a tank group Intervene is reserved for an attacked healer, not another party member.
+    if (hasTank && !PlayerBotSpec::IsTank(bot) && intervene && !healer)
+        return false;
+    return WarriorGapCloserPolicy::Allowed(hasTank, PlayerBotSpec::IsTank(bot), victimIsTank,
+                                           tankTarget, tankTargetEngaged, skull, attacked, intervene && healer);
+}
+}
+
+bool CastChargeAction::isUseful()
+{
+    return CastReachTargetSpellAction::isUseful() && WarriorMayCloseGap(bot, GetTarget(), false);
+}
+
+bool CastInterveneAction::isUseful()
+{
+    return CastProtectSpellAction::isUseful() && WarriorMayCloseGap(bot, GetTarget(), true);
+}
 
 // #645 (AC WarriorActions.cpp:48-73): no group -> never Sunder; a non-tank defers to a living tank warrior in the group
 // on the same map. 5.4.8 Sunder Armor 7386 / Devastate 20243 apply Weakened Armor 113746 (max 3 stacks, not 5), never an
@@ -64,7 +121,7 @@ bool CastHeroicLeapAction::isUseful()
         return false;
 
     Unit* target = AI_VALUE(Unit*, "current target");
-    if (!target || !target->IsAlive())
+    if (!target || !target->IsAlive() || !WarriorMayCloseGap(bot, target, false))
         return false;
 
     // w75: CheckCast (Spell::CheckRange, Spell.cpp:7497-7502) measures min/max range with IsWithinCombatRange, i.e. plus both

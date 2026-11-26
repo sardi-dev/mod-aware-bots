@@ -33,7 +33,12 @@ public:
     bool isUseful() override;
 };
 
-REACH_ACTION(CastChargeAction, "charge", 8.0f);
+class CastChargeAction : public CastReachTargetSpellAction
+{
+public:
+    CastChargeAction(PlayerbotAI* botAI) : CastReachTargetSpellAction(botAI, "charge", 8.0f) {}
+    bool isUseful() override;
+};
 MELEE_ACTION(CastHeroicStrikeAction, "heroic strike");
 BUFF_ACTION(CastCommandingShoutAction, "commanding shout");
 BUFF_ACTION(CastBattleShoutAction, "battle shout");
@@ -87,7 +92,12 @@ SNARE_ACTION(CastShockwaveSnareAction, "shockwave");
 DEBUFF_ACTION_R(CastIntimidatingShoutAction, "intimidating shout", 8.0f);
 DEBUFF_ACTION_R(CastPiercingHowlAction, "piercing howl", 8.0f);
 // (AC WarriorActions.h:122-123)
-PROTECT_ACTION(CastInterveneAction, "intervene");
+class CastInterveneAction : public CastProtectSpellAction
+{
+public:
+    CastInterveneAction(PlayerbotAI* botAI) : CastProtectSpellAction(botAI, "intervene") {}
+    bool isUseful() override;
+};
 BUFF_ACTION(CastSpellReflectionAction, "spell reflection");
 // (AC WarriorActions.h:32-39)
 class CastDemoralizingShoutWithoutLifeTimeCheckAction : public CastMeleeDebuffSpellAction

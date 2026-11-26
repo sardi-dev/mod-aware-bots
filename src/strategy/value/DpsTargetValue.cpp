@@ -379,6 +379,7 @@ Unit* DpsTargetValue::Calculate()
         // BT-161: consider only pulled marks, the tank's engaged target, and group attackers.
         std::set<Unit*> candidates;
         std::set<uint64> tankTargets;
+        bool warriorWithTank = false;
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         {
             Player* member = ref->GetSource();
@@ -386,8 +387,15 @@ Unit* DpsTargetValue::Calculate()
             for (Unit* attacker : member->getAttackers())
                 if (attacker && attacker->GetVictim() == member && member->IsHostileTo(attacker))
                     candidates.insert(attacker);
-            if (PlayerBotSpec::IsTank(member) && member->GetTarget())
-                tankTargets.insert(member->GetTarget());
+            if (PlayerBotSpec::IsTank(member))
+            {
+                // Only a living tank on this map holds the warrior back; with the tank dead it fights freely.
+                if (member != bot && member->IsAlive() && member->FindMap() == bot->FindMap() &&
+                    bot->getClass() == CLASS_WARRIOR && !PlayerBotSpec::IsTank(bot))
+                    warriorWithTank = true;
+                if (member->GetTarget())
+                    tankTargets.insert(member->GetTarget());
+            }
         }
         GuidVector const existing = AI_VALUE(GuidVector, "attackers");
         for (BotGuid guid : existing)
@@ -410,6 +418,8 @@ Unit* DpsTargetValue::Calculate()
                 unit->GetGUID() == group->GetTargetIcon(4) || CcDuty::IsControlledMark(group, unit) ||
                 exclusions.count(unit->GetGUID()) ||
                 !AttackersValue::IsValidTarget(unit, bot)) continue;
+            if (warriorWithTank && unit->GetGUID() != group->GetTargetIcon(DpsTargetPolicy::SkullIcon) &&
+                !tankTargets.count(unit->GetGUID())) continue;
             if (unit->GetGUID() == stickyGuid) sticky = unit;
             Player* victim = unit->GetVictim() ? unit->GetVictim()->ToPlayer() : nullptr;
             bool const memberVictim = victim && victim->GetGroup() == group && !PlayerBotSpec::IsTank(victim);
@@ -427,6 +437,9 @@ Unit* DpsTargetValue::Calculate()
             return best;
         }
         stickyGuid = 0;
+        // A warrior with a tank must not fall back to an unrelated attacker or mark.
+        if (warriorWithTank)
+            return nullptr;
     }
     else
         stickyGuid = 0;
