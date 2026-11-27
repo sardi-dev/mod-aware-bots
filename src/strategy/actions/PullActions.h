@@ -121,6 +121,17 @@ private:
     time_t loggedAt = 0;
 };
 
+class ReachStealthedMarkAction : public MovementAction
+{
+public:
+    ReachStealthedMarkAction(PlayerbotAI* botAI) : MovementAction(botAI, "reach stealthed mark") {}
+    bool Execute(Event event) override;
+    bool isUseful() override;
+
+private:
+    uint64 announcedMark = 0;
+};
+
 // BT-200 (MarkPullPolicy::WalksToLeader): the mark is out of reach and out of sight and the tank is far from the leader:
 // walk to the leader's side. Never toward the mark, never a pull.
 class WalkToLeaderForMarkAction : public MovementAction

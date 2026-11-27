@@ -143,6 +143,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Tanks approach undetected stealthed marks** (2026-11-27)
+  - Summary: A ready dungeon tank walks toward a hidden stealthed mark until it can detect and pull it.
+  - Why: In Uldaman, a stealthed Stonevault Cave Lurker held the marked pull indefinitely.
 - **Healers walk back to the tank sooner between pulls** (2026-11-27)
   - Summary: Out of combat a healer walks to the tank when it is more than 25 yards away; in a fight the heal distance
     still decides.

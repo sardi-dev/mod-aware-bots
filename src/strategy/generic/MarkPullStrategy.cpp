@@ -10,6 +10,8 @@ void MarkPullStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     // Above following: the tank leaves the master's side to pull.
     triggers.push_back(new TriggerNode("marked target ready", NextAction::array(0, new NextAction("pull rti target", 50.0f), nullptr)));
+    triggers.push_back(new TriggerNode("marked target stealthed",
+        NextAction::array(0, new NextAction("reach stealthed mark", 50.0f), nullptr)));
     // BT-200: below the pull and above following, like the pull: a mark out of reach and out of sight is no reason to stay
     // where the leader is not.
     triggers.push_back(new TriggerNode("marked target out of reach",

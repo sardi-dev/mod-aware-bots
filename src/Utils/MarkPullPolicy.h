@@ -8,6 +8,11 @@ constexpr float MEMBER_HEALTH_PERCENT = 60.0f;
 constexpr float MANA_PERCENT = 50.0f;
 constexpr float BOSS_HEALER_MANA_PERCENT = 70.0f;
 constexpr float HEALER_RANGE = 40.0f;
+constexpr float STEALTH_APPROACH_STOP_YARDS = 6.0f;
+constexpr bool ShouldApproachStealthed(bool stealthed, bool detected, bool groupReady, float distance)
+{
+    return stealthed && !detected && groupReady && distance > STEALTH_APPROACH_STOP_YARDS;
+}
 constexpr bool HealthReady(float health, bool tank)
 {
     return health >= (tank ? TANK_HEALTH_PERCENT : MEMBER_HEALTH_PERCENT);

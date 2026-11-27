@@ -195,3 +195,14 @@ TEST(mark_pull_a_mark_out_of_reach_for_five_minutes_is_dropped_when_no_player_is
     CHECK(MarkPullPolicy::StaleMark(1000, 1000 + MarkPullPolicy::STALE_MARK_SECONDS, false));
     CHECK(!MarkPullPolicy::StaleMark(1000, 1000 + 10 * MarkPullPolicy::STALE_MARK_SECONDS, true));
 }
+
+TEST(mark_pull_approaches_undetected_stealth_only_when_ready_and_outside_stop_distance)
+{
+    using namespace MarkPullPolicy;
+    CHECK(ShouldApproachStealthed(true, false, true, 6.01f));
+    CHECK(!ShouldApproachStealthed(false, false, true, 20.0f));
+    CHECK(!ShouldApproachStealthed(true, true, true, 20.0f));
+    CHECK(!ShouldApproachStealthed(true, false, false, 20.0f));
+    CHECK(!ShouldApproachStealthed(true, false, true, STEALTH_APPROACH_STOP_YARDS));
+    CHECK(!ShouldApproachStealthed(true, false, true, 5.0f));
+}

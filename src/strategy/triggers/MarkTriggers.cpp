@@ -119,6 +119,7 @@ bool MarkedTargetReadyTrigger::IsActive()
         unreachableSince = 0;
         waitingSince = 0;
         announced = false;
+        stealthWalkNoted = false;
         lastBlockerLog = 0;
         readySince = 0;
     }
@@ -128,7 +129,17 @@ bool MarkedTargetReadyTrigger::IsActive()
     // 41.4 yd, range 40, held the tank 62 s with nothing in the log).
     if (!bodyPull && !AttackersValue::IsPossibleTarget(target, bot))
     {
-        NoteBlocker(target, "the mark cannot be pulled", "", false);
+        if (MarkedTargetStealthedTrigger::CanApproach(botAI, target))
+        {
+            if (!stealthWalkNoted)
+            {
+                stealthWalkNoted = true;
+                SF_LOG_INFO("playerbots", "[MARKPULL] %s waits: walking to the stealthed mark blocker=mark mark=%u",
+                            bot->GetName().c_str(), target->GetEntry());
+            }
+        }
+        else if (!target->HasStealthAura() || bot->CanSeeOrDetect(target))
+            NoteBlocker(target, "the mark cannot be pulled", "", false);
         waitingSince = 0;
         readySince = 0;
         unreachableSince = 0;
@@ -205,6 +216,43 @@ bool MarkedTargetReadyTrigger::IsActive()
         announced = BotVoice::Say(botAI, "mark_pull_wait", reason, {}, BotVoice::Channel::PARTY, BotVoice::Priority::NOTICE);
     }
     return false;
+}
+
+bool MarkedTargetStealthedTrigger::CanApproach(PlayerbotAI* botAI, Unit* target)
+{
+    Player* tank = botAI->GetBot();
+    Group* group = tank->GetGroup();
+    Map* map = tank->FindMap();
+    if (!Enabled() || !tank->IsAlive() || tank->IsInCombat() || !group || !map ||
+        !map->IsDungeon() || map->IsRaid() || !PlayerBotSpec::IsTank(tank, true) ||
+        !target || !target->IsAlive() || target->GetMapId() != tank->GetMapId() || IsEngagedWithGroup(target, tank) ||
+        !target->HasStealthAura() || tank->CanSeeOrDetect(target))
+        return false;
+    unsigned const held = botAI->markWaitGuid == target->GetGUID() && botAI->markWaitSince
+        ? unsigned(time(nullptr) - botAI->markWaitSince) : 0;
+    return MarkPullPolicy::ShouldApproachStealthed(true, false,
+        !MarkedTargetReadyTrigger::GroupWaitReason(group, tank, target, held), tank->GetDistance(target));
+}
+
+bool MarkedTargetStealthedTrigger::IsActive()
+{
+    Unit* target = MarkedTargetReadyTrigger::CurrentMark(botAI);
+    Map* map = bot->FindMap();
+    if (Enabled() && bot->IsAlive() && !bot->IsInCombat() && bot->GetGroup() && map && map->IsDungeon() &&
+        !map->IsRaid() && PlayerBotSpec::IsTank(bot, true) && target && target->IsAlive() &&
+        target->GetMapId() == bot->GetMapId() && !IsEngagedWithGroup(target, bot) &&
+        target->HasStealthAura() && !bot->CanSeeOrDetect(target))
+    {
+        time_t const now = time(nullptr);
+        if (botAI->markWaitGuid != target->GetGUID() || !botAI->markWaitSince)
+        {
+            botAI->markWaitGuid = target->GetGUID();
+            botAI->markWaitSince = now;
+        }
+        Player* healer = bot->GetGroup() ? MarkedTargetReadyTrigger::HealerOutOfSight(bot->GetGroup(), bot) : nullptr;
+        MarkPullPolicy::NoteTankSight(botAI->markTankSight, target->GetGUID(), healer ? healer->GetGUID() : 0, long(now));
+    }
+    return CanApproach(botAI, target);
 }
 
 bool MarkedTargetOutOfReachTrigger::IsActive()

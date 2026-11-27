@@ -243,6 +243,7 @@ public:
         // PullAction's range prerequisite, "return to pull position" to PullBackStrategy's trigger.
         creators["pull my target"] = &ActionContext::pull_my_target;
         creators["pull rti target"] = &ActionContext::pull_rti_target;
+        creators["reach stealthed mark"] = &ActionContext::reach_stealthed_mark;
         creators["body pull mark"] = &ActionContext::body_pull_mark;  // BT-191
         creators["mark healer move into sight"] = &ActionContext::mark_healer_move_into_sight;  // BT-204
         creators["walk to leader for mark"] = &ActionContext::walk_to_leader_for_mark;  // BT-200
@@ -705,6 +706,7 @@ private:
     // #408 (AC ActionContext.h)
     static Action* pull_my_target(PlayerbotAI* botAI) { return new PullMyTargetAction(botAI); }
     static Action* pull_rti_target(PlayerbotAI* botAI) { return new PullRtiTargetAction(botAI); }
+    static Action* reach_stealthed_mark(PlayerbotAI* botAI) { return new ReachStealthedMarkAction(botAI); }
     static Action* body_pull_mark(PlayerbotAI* botAI) { return new BodyPullMarkAction(botAI); }
     static Action* mark_healer_move_into_sight(PlayerbotAI* botAI) { return new MarkHealerMoveIntoSightAction(botAI); }
     static Action* walk_to_leader_for_mark(PlayerbotAI* botAI) { return new WalkToLeaderForMarkAction(botAI); }

@@ -342,6 +342,26 @@ bool BodyPullMarkAction::Execute(Event /*event*/)
     return moved;
 }
 
+bool ReachStealthedMarkAction::isUseful()
+{
+    return !botAI->HasStrategy("stay", botAI->GetState()) && !bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL) &&
+        PlayerBotSpec::IsTank(bot, true);
+}
+
+bool ReachStealthedMarkAction::Execute(Event /*event*/)
+{
+    Unit* target = MarkedTargetReadyTrigger::CurrentMark(botAI);
+    if (!MarkedTargetStealthedTrigger::CanApproach(botAI, target))
+        return false;
+    if (announcedMark != target->GetGUID())
+    {
+        announcedMark = target->GetGUID();
+        SF_LOG_INFO("playerbots", "[MARKPULL] %s walks to the stealthed mark %s (%u) at %.1f yd",
+                    bot->GetName().c_str(), target->GetName().c_str(), target->GetEntry(), bot->GetDistance(target));
+    }
+    return MoveTo(target, MarkPullPolicy::STEALTH_APPROACH_STOP_YARDS);
+}
+
 bool WalkToLeaderForMarkAction::isUseful()
 {
     return !botAI->HasStrategy("stay", botAI->GetState()) && !bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL) &&

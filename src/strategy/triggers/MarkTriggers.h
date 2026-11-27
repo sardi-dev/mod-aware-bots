@@ -58,7 +58,16 @@ private:
     time_t readySince = 0;
     // Since when the current mark is out of reach and out of sight (MarkPullPolicy::StaleMark).
     time_t unreachableSince = 0;
+    bool stealthWalkNoted = false;
     bool const bodyPull;
+};
+
+class MarkedTargetStealthedTrigger : public Trigger
+{
+public:
+    MarkedTargetStealthedTrigger(PlayerbotAI* botAI) : Trigger(botAI, "marked target stealthed", 2) {}
+    bool IsActive() override;
+    static bool CanApproach(PlayerbotAI* botAI, Unit* target);
 };
 
 // BT-200 (MarkPullPolicy::WalksToLeader): a living mark that is out of reach and out of sight for a while, with the tank

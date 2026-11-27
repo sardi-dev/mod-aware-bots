@@ -157,6 +157,7 @@ public:
         creators["pvp talent set due"] = &TriggerContext::pvp_talent_set_due;  // BT-320
         creators["craftable upgrade"] = &TriggerContext::craftable_upgrade;
         creators["spells to train"] = &TriggerContext::spells_to_train;
+        creators["marked target stealthed"] = &TriggerContext::marked_target_stealthed;
         creators["marked target ready"] = &TriggerContext::marked_target_ready;
         creators["mark healer out of sight"] = &TriggerContext::mark_healer_out_of_sight;  // BT-204
         creators["marked target out of reach"] = &TriggerContext::marked_target_out_of_reach;  // BT-200
@@ -439,6 +440,7 @@ private:
     static Trigger* pvp_talent_set_due(PlayerbotAI* botAI) { return new PvpTalentSetDueTrigger(botAI); }
     static Trigger* craftable_upgrade(PlayerbotAI* botAI) { return new CraftableUpgradeTrigger(botAI); }
     static Trigger* spells_to_train(PlayerbotAI* botAI) { return new SpellsToTrainTrigger(botAI); }
+    static Trigger* marked_target_stealthed(PlayerbotAI* botAI) { return new MarkedTargetStealthedTrigger(botAI); }
     static Trigger* marked_target_ready(PlayerbotAI* botAI) { return new MarkedTargetReadyTrigger(botAI); }
     static Trigger* mark_healer_out_of_sight(PlayerbotAI* botAI) { return new MarkHealerOutOfSightTrigger(botAI); }
     static Trigger* marked_target_out_of_reach(PlayerbotAI* botAI) { return new MarkedTargetOutOfReachTrigger(botAI); }
