@@ -130,6 +130,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: The purchase was silent, so nobody could tell how often bots really buy and wear vendor gear.
 
 ### Changed
+- **A mark the tank cannot pull says why** (2026-11-27)
+  - Summary: "[MARKPULL] ... the mark cannot be pulled" now names the failed check (claimed by another player or group,
+    evading, not detected, friendly, not attackable and others); the target check itself is unchanged.
+  - Why: In Uldaman the tank waited minutes on Baelog with no reason in the log.
 - **README and FEATURES name the new group features** (2026-11-26)
   - Summary: Tank rescues that stay with the group, spreading in sight of the pull, walking to hidden fights, marks
     that fight friendly NPCs and the charge range of damage warriors are listed.

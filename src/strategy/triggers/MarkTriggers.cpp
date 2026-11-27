@@ -139,7 +139,11 @@ bool MarkedTargetReadyTrigger::IsActive()
             }
         }
         else if (!target->HasStealthAura() || bot->CanSeeOrDetect(target))
-            NoteBlocker(target, "the mark cannot be pulled", "", false);
+        {
+            std::string const why = std::string("the mark cannot be pulled (") +
+                (AttackersValue::ImpossibleReason(target, bot) ? AttackersValue::ImpossibleReason(target, bot) : "?") + ")";
+            NoteBlocker(target, why.c_str(), "", false);
+        }
         waitingSince = 0;
         readySince = 0;
         unreachableSince = 0;

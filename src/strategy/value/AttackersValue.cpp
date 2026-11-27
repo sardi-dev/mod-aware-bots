@@ -268,44 +268,46 @@ bool AttackersValue::hasRealThreat(Unit* attacker)
 // Behaviour follows AC: the "attack tagged" strategy is no longer gated by a bot-only group, a creature already in
 // combat with the bot counts as claimed, a creature fighting another player's pet/guardian is that player's, and a
 // unit immune to all damage is skipped. The #397 PvP-prohibited duel exemption is AC's own (AC :174-197).
-bool AttackersValue::IsPossibleTarget(Unit* attacker, Player* bot, float /*range*/)
+// Why a unit is not a possible target, or nullptr when it is one; the mark pull logs it (Uldaman 2026-11-27: Baelog
+// held the tank for minutes with no reason in the log).
+char const* AttackersValue::ImpossibleReason(Unit* attacker, Player* bot)
 {
     PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
     if (!botAI)
-        return false;
+        return "no bot AI";
 
     // Basic check
     if (!attacker)
-        return false;
+        return "no unit";
 
     // bool inCannon = botAI->IsInVehicle(false, true);
     // bool enemy = botAI->GetAiObjectContext()->GetValue<Unit*>("enemy player target")->Get();
 
     // Validity checks
     if (!attacker->IsVisible() || !attacker->IsInWorld() || attacker->GetMapId() != bot->GetMapId())
-        return false;
+        return "not visible or not in the world";
 
     if (attacker->isDead() || attacker->HasAuraType(SPELL_AURA_SPIRIT_OF_REDEMPTION))
-        return false;
+        return "dead";
 
     // Flag checks
     if (attacker->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NON_ATTACKABLE | UNIT_FLAG_UNK_16))
-        return false;
+        return "not attackable";
 
     if (attacker->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_IMMUNE_TO_PC) || attacker->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_NOT_SELECTABLE))
-        return false;
+        return "immune to players or not selectable";
 
     // Skip targets that are immune to all damage (e.g., Ice Block, Divine Shield)
     if (attacker->IsImmunedToDamage(SPELL_SCHOOL_MASK_NORMAL) && attacker->IsImmunedToDamage(SPELL_SCHOOL_MASK_MAGIC))
-        return false;
+        return "immune to all damage";
 
     // Relationship checks
     if (attacker->IsFriendlyTo(bot))
-        return false;
+        return "friendly";
 
     // Critter exception
     if (attacker->GetCreatureType() == CREATURE_TYPE_CRITTER && !attacker->IsInCombat())
-        return false;
+        return "critter";
 
     // BT-163: immortal training dummies only when the human leader picked one.
     if (Creature* creature = attacker->ToCreature())
@@ -315,12 +317,12 @@ bool AttackersValue::IsPossibleTarget(Unit* attacker, Player* bot, float /*range
         Player* master = botAI->GetMaster();
         bool const leaderTargetsIt = master && !GET_PLAYERBOT_AI(master) && master->GetTarget() == attacker->GetGUID();
         if (!TrainingDummyPolicy::Allowed(dummy, leaderTargetsIt))
-            return false;
+            return "training dummy";
     }
 
     // Visibility check
     if (!bot->CanSeeOrDetect(attacker))
-        return false;
+        return "not detected (stealth or invisibility)";
 
     // PvP prohibition checks (skip for duels)
     if ((BotGuid(attacker->GetGUID()).IsPlayer() || BotGuid(attacker->GetGUID()).IsPet()) &&
@@ -343,20 +345,20 @@ bool AttackersValue::IsPossibleTarget(Unit* attacker, Player* bot, float /*range
             }
         }
 
-        return false;
+        return "PvP not allowed here";
     }
 
     // Unflagged player check
     if ((attacker->GetTypeId() == TypeID::TYPEID_PLAYER) && !attacker->IsPvP() && !BotIsFFAPvP(attacker) &&
         (!bot->duel || bot->duel->opponent != attacker))
-        return false;
+        return "unflagged player";
 
     // Creature-specific checks
     Creature* c = attacker->ToCreature();
     if (c)
     {
         if (c->IsInEvadeMode())
-            return false;
+            return "evading";
 
         bool leaderHasThreat = false;
         if (bot->GetGroup() && botAI->GetMaster())
@@ -369,7 +371,7 @@ bool AttackersValue::IsPossibleTarget(Unit* attacker, Player* bot, float /*range
         //     holding nonzero threat on the creature, (b) has, or has a raid/group member that has,
         //     already tapped it, or (c) is already in combat with the creature.
         if (leaderHasThreat || c->isTappedBy(bot) || BotCombatManager(c).IsInCombatWith(bot))
-            return true;
+            return nullptr;
 
         // (2) Nobody has claimed the creature, so ask who it is attacking. If it is not attacking
         //     anything, or if it is attacking (a) something with no player behind it (e.g., a
@@ -382,15 +384,20 @@ bool AttackersValue::IsPossibleTarget(Unit* attacker, Player* bot, float /*range
             Player* victimOwner = victim ? victim->GetCharmerOrOwnerPlayerOrPlayerItself() : nullptr;
             if (!victim || !victimOwner || victimOwner == bot || victimOwner == botAI->GetMaster() ||
                 (bot->GetGroup() && bot->GetGroup() == victimOwner->GetGroup()))
-                return true;
+                return nullptr;
         }
 
         // (3) Last because it is applied automatically only in battlegrounds and arenas: the
         //     "attack tagged" strategy always allows for attacking of creatures.
-        return botAI->HasStrategy("attack tagged", BOT_STATE_NON_COMBAT);
+        return botAI->HasStrategy("attack tagged", BOT_STATE_NON_COMBAT) ? nullptr : "claimed by another player or group";
     }
 
-    return true;
+    return nullptr;
+}
+
+bool AttackersValue::IsPossibleTarget(Unit* attacker, Player* bot, float /*range*/)
+{
+    return !ImpossibleReason(attacker, bot);
 }
 
 bool AttackersValue::IsValidTarget(Unit* attacker, Player* bot)

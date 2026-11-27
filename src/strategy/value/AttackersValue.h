@@ -18,6 +18,7 @@ public:
 
     GuidVector Calculate();
     static bool IsPossibleTarget(Unit* attacker, Player* bot, float range = sPlayerbotAIConfig->sightDistance);
+    static char const* ImpossibleReason(Unit* attacker, Player* bot);
     static bool IsValidTarget(Unit* attacker, Player* bot);
     bool HasReleasedMark(uint64 guid) const { return heldMark == guid && heldMarkReleaseLogged; }
     // BT-187: `target` is this bot's stale combat target (BT-168), chosen less than 20 s ago: it stays the bot's target
