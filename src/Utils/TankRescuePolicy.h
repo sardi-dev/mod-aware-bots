@@ -18,7 +18,8 @@ inline bool NearGroupMember(float distance)
 
 inline WalkDecision WalkAllowed(bool nearLeader, bool nearHealer, bool clearPath)
 {
-    if (!nearLeader || !nearHealer) return WalkDecision::TOO_FAR;
+    // Too far only when the attacker is far from the leader and from every healer.
+    if (!nearLeader && !nearHealer) return WalkDecision::TOO_FAR;
     return clearPath ? WalkDecision::ALLOW : WalkDecision::HOSTILE_PATH;
 }
 

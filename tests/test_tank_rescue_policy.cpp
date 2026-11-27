@@ -180,8 +180,11 @@ TEST(tank_rescue_walk_leash_and_path)
     CHECK(NearGroupMember(25.0f));
     CHECK(!NearGroupMember(25.1f));
     CHECK(WalkAllowed(true, true, true) == WalkDecision::ALLOW);
-    CHECK(WalkAllowed(false, true, true) == WalkDecision::TOO_FAR);
-    CHECK(WalkAllowed(true, false, true) == WalkDecision::TOO_FAR);
+    // Stratholme build 61: the test character (leader) stood back at the route point; a fight next to the healer is
+    // still the group's fight, so only an attacker far from both is a chase.
+    CHECK(WalkAllowed(false, true, true) == WalkDecision::ALLOW);
+    CHECK(WalkAllowed(true, false, true) == WalkDecision::ALLOW);
+    CHECK(WalkAllowed(false, false, true) == WalkDecision::TOO_FAR);
     CHECK(WalkAllowed(true, true, false) == WalkDecision::HOSTILE_PATH);
     CHECK(HostileNearPath(0, 0, 30, 0, 15, 15));
     CHECK(!HostileNearPath(0, 0, 30, 0, 15, 15.1f));

@@ -143,6 +143,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **The tank rescue leash counts the healer as well as the leader** (2026-11-26)
+  - Summary: A tank skips a rescue walk only when the attacker is more than 25 yards from the leader and from every
+    healer, not when it is far from either one.
+  - Why: On build 61 the Stratholme tank skipped rescues of attackers next to the damage dealers and the healer,
+    because the leader (the test character) stood back at the route point.
 - **Damage dealers no longer break a sheep or hex on a moon mark** (2026-11-26)
   - Summary: The shared crowd-control duty check recognizes a damage-breakable control on a moon mark, as it already
     did for square and triangle marks.

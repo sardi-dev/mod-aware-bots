@@ -87,7 +87,9 @@ TankRescuePolicy::WalkDecision RescueWalkDecision(PlayerbotAI* ai, Player* tank,
     Group* group = tank->GetGroup();
     if (!group)
         return TankRescuePolicy::WalkDecision::ALLOW;
-    bool nearLeader = true, nearHealer = true;
+    // The leader may stand back (a human waiting at a corner, the proof run's test character), so an attacker near the
+    // leader or near any healer is still the group's fight; only one far from both is a chase away from the group.
+    bool nearLeader = false, nearHealer = false;
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {
         Player* member = ref->GetSource();
@@ -95,9 +97,9 @@ TankRescuePolicy::WalkDecision RescueWalkDecision(PlayerbotAI* ai, Player* tank,
             continue;
         bool const near = TankRescuePolicy::NearGroupMember(attacker->GetDistance(member));
         if (member->GetGUID() == group->GetLeaderGUID()) nearLeader = near;
-        if (PlayerBotSpec::IsHeal(member, true) && !near) nearHealer = false;
+        if (PlayerBotSpec::IsHeal(member, true) && near) nearHealer = true;
     }
-    if (!nearLeader || !nearHealer)
+    if (!nearLeader && !nearHealer)
         return TankRescuePolicy::WalkAllowed(nearLeader, nearHealer, true);
 
     GuidVector const targets = ai->GetAiObjectContext()->GetValue<GuidVector>("possible targets no los")->Get();
