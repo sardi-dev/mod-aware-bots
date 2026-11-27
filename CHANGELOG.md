@@ -143,6 +143,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Healers walk back to the tank sooner between pulls** (2026-11-27)
+  - Summary: Out of combat a healer walks to the tank when it is more than 25 yards away; in a fight the heal distance
+    still decides.
+  - Why: In Zul'Farrak a healer stood 35 yards from the tank for 45 seconds between pulls, inside the 38.5 yard heal
+    distance, and the group left her behind.
 - **Tanks and damage dealers leave a pacified mob for last** (2026-11-27)
   - Summary: Tank and damage target choice ranks a pacified mob (one that cannot attack) below every other attacker; it
     is still chosen when nothing else attacks.

@@ -8,6 +8,7 @@
 #include "BotGuid.h"
 #include "BotSkill.h"
 #include "Group.h"
+#include "HealerReachPolicy.h"
 #include "Log.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotSpec.h"
@@ -122,7 +123,8 @@ Unit* HealerTankToReachValue::Calculate()
         // fight that code never runs, so a flagged healer with no member in range is the rejoin walk's job (BT-202).
         float const distance = bot->GetDistance2d(tank);
         if (distance <= sPlayerbotAIConfig->sightDistance &&
-            (distance > sPlayerbotAIConfig->healDistance || !bot->IsWithinLOSInMap(tank)))
+            (distance > HealerReachPolicy::Reach(bot->IsInCombat(), sPlayerbotAIConfig->healDistance) ||
+             !bot->IsWithinLOSInMap(tank)))
             return tank;
     }
 
