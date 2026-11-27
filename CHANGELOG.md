@@ -143,6 +143,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Tanks and damage dealers leave a pacified mob for last** (2026-11-27)
+  - Summary: Tank and damage target choice ranks a pacified mob (one that cannot attack) below every other attacker; it
+    is still chosen when nothing else attacks.
+  - Why: In Scarlet Halls the bots chose a pacified, leashed Angry Hound while five Watchmen and hounds killed the group.
 - **The tank rescue leash counts the healer as well as the leader** (2026-11-26)
   - Summary: A tank skips a rescue walk only when the attacker is more than 25 yards from the leader and from every
     healer, not when it is far from either one.

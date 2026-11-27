@@ -2,6 +2,7 @@
 
 #include "AttackersValue.h"
 #include "CcDutyTargetValue.h"
+#include "DpsTargetPolicy.h"
 #include "ThreatManager.h"
 #include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
@@ -79,6 +80,9 @@ public:
     bool IsBetter(Unit* new_unit, Unit* old_unit)
     {
         Player* bot = botAI->GetBot();
+        if (int const pacified = DpsTargetPolicy::PacifiedOrder(new_unit->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PACIFIED),
+                                                                old_unit->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PACIFIED)))
+            return pacified > 0;
         // if group has multiple tanks, main tank just focus on the current target
         Unit* currentTarget = botAI->GetAiObjectContext()->GetValue<Unit*>("current target")->Get();
         if (currentTarget && PlayerBotSpec::IsMainTank(bot) && PlayerBotSpec::GetGroupTankNum(bot) > 1)

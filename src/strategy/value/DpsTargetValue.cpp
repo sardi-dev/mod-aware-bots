@@ -24,6 +24,12 @@ public:
     TargetValueExclusionType GetExclusionType() override { return TargetValueExclusionType::Dps; }
 
 protected:
+    static int PacifiedOrder(Unit* newUnit, Unit* oldUnit)
+    {
+        return DpsTargetPolicy::PacifiedOrder(newUnit->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PACIFIED),
+                                              oldUnit->HasFlag(UNIT_FIELD_FLAGS, UNIT_FLAG_PACIFIED));
+    }
+
     Unit* heldMark;
 };
 
@@ -109,6 +115,8 @@ public:
     }
     bool IsBetter(Unit* new_unit, Unit* old_unit)
     {
+        if (int const pacified = PacifiedOrder(new_unit, old_unit))
+            return pacified > 0;
         float new_time = new_unit->GetHealth() / dps_;
         float old_time = old_unit->GetHealth() / dps_;
         // [5-30] > (5-0] > (20-inf)
@@ -205,6 +213,8 @@ public:
     }
     bool IsBetter(Unit* new_unit, Unit* old_unit)
     {
+        if (int const pacified = PacifiedOrder(new_unit, old_unit))
+            return pacified > 0;
         float new_time = new_unit->GetHealth() / dps_;
         float old_time = old_unit->GetHealth() / dps_;
         // [5-20] > (5-0] > (20-inf)
@@ -285,6 +295,8 @@ public:
     }
     bool IsBetter(Unit* new_unit, Unit* old_unit)
     {
+        if (int const pacified = PacifiedOrder(new_unit, old_unit))
+            return pacified > 0;
         float new_time = new_unit->GetHealth() / dps_;
         float old_time = old_unit->GetHealth() / dps_;
         // [5-20] > (5-0] > (20-inf)
