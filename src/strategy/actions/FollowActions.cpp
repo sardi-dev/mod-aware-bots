@@ -11,6 +11,7 @@
 
 #include "Event.h"
 #include "Formations.h"
+#include "FoodRecovery.h"
 #include "GameObjectModel.h"
 #include "LastMovementValue.h"
 #include "Map.h"
@@ -658,7 +659,7 @@ bool FollowAction::Execute(Event event)
                 float const waitY = shaftY + dy / d * holdDist;
                 float const waitZ = bot->GetPositionZ();
 
-                if (IsMovingAllowed() && !IsDuplicateMove(mapId, waitX, waitY, waitZ))
+                if (!FoodRecovery::HoldPosition(botAI, bot) && IsMovingAllowed() && !IsDuplicateMove(mapId, waitX, waitY, waitZ))
                 {
                     if (bot->IsSitState())
                         bot->SetStandState(UNIT_STAND_STATE_STAND);
@@ -795,7 +796,7 @@ bool FollowAction::Execute(Event event)
                 // original distance test did.
                 bool const canBoardAssist = !isMoTransport ||
                     (IsDockedNow(transport) && hasBoardingPoint);
-                bool const movingAllowed = IsMovingAllowed();
+                bool const movingAllowed = !FoodRecovery::HoldPosition(botAI, bot) && IsMovingAllowed();
                 bool const dupMove = IsDuplicateMove(mapId, destX, destY, destZ);
                 bool const waiting = IsWaitingForLastMove(priority);
 

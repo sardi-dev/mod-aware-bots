@@ -6,7 +6,9 @@
 #include "NonCombatActions.h"
 
 #include "Event.h"
+#include "FoodRecovery.h"
 #include "Playerbots.h"
+#include "SpellMgr.h"
 
 namespace
 {
@@ -32,15 +34,55 @@ bool IsDisallowedShapeshiftForm(Player* bot)
     return false;
 }
 
+// Follow the item's spell triggers to a long-lived buff already on the bot. Recovery auras are
+// handled separately; ordinary food can still be used while a different Well Fed buff is active.
+bool HasFoodBuff(Player* bot, uint32 spellId, unsigned depth)
+{
+    if (!spellId || !depth)
+        return false;
+    if (Aura const* aura = bot->GetAura(spellId))
+        if (aura->GetMaxDuration() > 60000 || aura->IsPermanent())
+            return true;
+    SpellInfo const* info = sSpellMgr->GetSpellInfo(spellId);
+    if (!info)
+        return false;
+    for (uint8 i = 0; i < MAX_SPELL_EFFECTS; ++i)
+        if (HasFoodBuff(bot, info->Effects[i].TriggerSpell, depth - 1))
+            return true;
+    return false;
+}
+
+bool HasFoodBuff(Player* bot, Item* item)
+{
+    for (uint8 i = 0; i < MAX_ITEM_PROTO_SPELLS; ++i)
+        if (HasFoodBuff(bot, item->GetTemplate()->Spells[i].SpellId, 4))
+            return true;
+    return false;
+}
 }  // namespace
 
 // AC NonCombatActions.cpp:36-73 without the food cheat (design decision 0016): a bot drinks what it carries.
-bool DrinkAction::Execute(Event event) { return UseItemAction::Execute(event); }
+bool DrinkAction::Execute(Event event)
+{
+    if (!isUseful())
+        return false;
+    std::string const name = event.getParam().empty() ? getName() : event.getParam();
+    std::vector<Item*> items = AI_VALUE2(std::vector<Item*>, "inventory items", name);
+    for (Item* item : items)
+    {
+        bool const fallbackFood = item->GetTemplate()->Spells[0].SpellCategory == 11;
+        if (!FoodRecoveryPolicy::UseDrink(FoodRecovery::ReadAuras(bot), fallbackFood, HasFoodBuff(bot, item)))
+            continue;
+        bot->StopMoving();
+        return UseItem(item);
+    }
+    return false;
+}
 
 // AC NonCombatActions.cpp:75-79.
 bool DrinkAction::isUseful()
 {
-    return UseItemAction::isUseful() && AI_VALUE2(bool, "has mana", "self target") &&
+    return FoodRecoveryPolicy::UseDrink(FoodRecovery::ReadAuras(bot)) && UseItemAction::isUseful() && AI_VALUE2(bool, "has mana", "self target") &&
            AI_VALUE2(uint8, "mana", "self target") < 100;
 }
 
@@ -64,10 +106,24 @@ bool DrinkAction::isPossible()
 }
 
 // AC NonCombatActions.cpp:95-132 without the food cheat (design decision 0016): a bot eats what it carries.
-bool EatAction::Execute(Event event) { return UseItemAction::Execute(event); }
+bool EatAction::Execute(Event event)
+{
+    if (!isUseful())
+        return false;
+    std::string const name = event.getParam().empty() ? getName() : event.getParam();
+    std::vector<Item*> items = AI_VALUE2(std::vector<Item*>, "inventory items", name);
+    for (Item* item : items)
+    {
+        if (!FoodRecoveryPolicy::UseFood(FoodRecovery::ReadAuras(bot), HasFoodBuff(bot, item)))
+            continue;
+        bot->StopMoving();
+        return UseItem(item);
+    }
+    return false;
+}
 
 // AC NonCombatActions.cpp:134.
-bool EatAction::isUseful() { return UseItemAction::isUseful() && AI_VALUE2(uint8, "health", "self target") < 100; }
+bool EatAction::isUseful() { return FoodRecoveryPolicy::UseFood(FoodRecovery::ReadAuras(bot)) && UseItemAction::isUseful() && AI_VALUE2(uint8, "health", "self target") < 100; }
 
 // AC NonCombatActions.cpp:136-148.
 bool EatAction::isPossible()

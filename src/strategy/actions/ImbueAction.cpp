@@ -30,6 +30,7 @@
 
 #include "AiFactory.h"
 #include "Event.h"
+#include "FoodRecovery.h"
 #include "Playerbots.h"
 #include "ScriptMgr.h"
 #include "SpellDefines.h"
@@ -268,6 +269,8 @@ ImbueWithStoneAction::ImbueWithStoneAction(PlayerbotAI* botAI) : Action(botAI, "
 
 bool ImbueWithStoneAction::Execute(Event /*event*/)
 {
+    if (FoodRecovery::HoldPosition(botAI, bot))
+        return false;
     if (bot->IsInCombat())
         return false;
 
@@ -311,6 +314,8 @@ ImbueWithOilAction::ImbueWithOilAction(PlayerbotAI* botAI) : Action(botAI, "appl
 
 bool ImbueWithOilAction::Execute(Event /*event*/)
 {
+    if (FoodRecovery::HoldPosition(botAI, bot))
+        return false;
     if (bot->IsInCombat())
         return false;
 

@@ -15,6 +15,7 @@
 #include "DoorPathMath.h"
 #include "Event.h"
 #include "FleeManager.h"
+#include "FoodRecovery.h"
 #include "PositionValue.h"
 #include "G3D/Vector3.h"
 #include "GameObject.h"
@@ -457,6 +458,8 @@ float MovementAction::MoveDelay(float distance, bool backwards)
 
 bool MovementAction::JumpTo(uint32 mapId, float x, float y, float z, MovementPriority priority)
 {
+    if (priority < MovementPriority::MOVEMENT_COMBAT && FoodRecovery::HoldPosition(botAI, bot))
+        return false;
     UpdateMovementState();
 
     if (!IsMovingAllowed())
@@ -518,6 +521,8 @@ bool MovementAction::MoveTo(WorldObject* target, float distance, MovementPriorit
 bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, bool react, bool normal_only,
     bool exact_waypoint, MovementPriority priority, bool lessDelay, bool backwards)
 {
+    if (priority < MovementPriority::MOVEMENT_COMBAT && FoodRecovery::HoldPosition(botAI, bot))
+        return false;
     UpdateMovementState();
     if (!IsMovingAllowed(mapId, x, y, z))
     {
@@ -913,6 +918,8 @@ bool MoveRandomAction::isPossible()
 bool MovementAction::Follow(Unit* target, float distance) { return Follow(target, distance, GetFollowAngle()); }
 bool MovementAction::Follow(Unit* target, float distance, float angle)
 {
+    if (FoodRecovery::HoldPosition(botAI, bot))
+        return false;
     UpdateMovementState();
 
     if (!target)

@@ -147,6 +147,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Food and drink recovery** (2026-11-29)
+  - Summary: Bots wait for active food and drink recovery, stay seated while it helps, and avoid repeating a food buff already active.
+  - Why: Repeated item use and movement interrupted recovery and wasted supplies.
 - **Tanks approach undetected stealthed marks** (2026-11-27)
   - Summary: A ready dungeon tank walks toward a hidden stealthed mark until it can detect and pull it.
   - Why: In Uldaman, a stealthed Stonevault Cave Lurker held the marked pull indefinitely.
