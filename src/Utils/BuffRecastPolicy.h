@@ -39,11 +39,10 @@ constexpr bool RecastAllowed(bool sameTargetAsLast, time_t secondsSinceLast, std
     return !sameTargetAsLast || secondsSinceLast >= RecastDelaySeconds(missedCasts);
 }
 
-// The count after a cast that goes out now. A cast on another member starts over, and so does one that follows a gap as long
-// as the ceiling: the aura of a blessing lasts an hour, so a recast that late is an ordinary refresh, not a retry.
-constexpr std::uint32_t MissedCastsAfterCast(bool sameTargetAsLast, time_t secondsSinceLast, std::uint32_t missedCasts)
+// Keep retrying at the ceiling until the aura appears or the target changes.
+constexpr std::uint32_t MissedCastsAfterCast(bool sameTargetAsLast, time_t /*secondsSinceLast*/, std::uint32_t missedCasts)
 {
-    return sameTargetAsLast && secondsSinceLast < BLESSING_RECAST_CEILING_SECONDS ? missedCasts + 1 : 0;
+    return sameTargetAsLast ? (missedCasts < 5 ? missedCasts + 1 : 5) : 0;
 }
 
 constexpr bool ManaAllowsBlessing(std::uint32_t manaPercent) { return manaPercent >= BLESSING_MIN_MANA_PERCENT; }

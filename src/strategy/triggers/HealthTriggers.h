@@ -119,6 +119,7 @@ public:
             0)
     {
     }
+    bool IsActive() override;
 };
 
 class TargetLowHealthTrigger : public HealthInRangeTrigger

@@ -92,6 +92,7 @@ Unit* PartyMemberToHeal::Calculate()
         return (Unit*)calc.param;
     }
 
+    bool selectedCritical = false;
     for (GroupReference* gref = group->GetFirstMember(); gref; gref = gref->next())
     {
         Player* player = gref->GetSource();
@@ -119,17 +120,17 @@ Unit* PartyMemberToHeal::Calculate()
                 // hurt; a full-health carrier gets no head start. BT-156 (Arathi Basin playbook G7, good rule): the player
                 // in the middle of the capture cast, and the attacked player next to one of our banners. Each returns 0
                 // on the other map.
-                if (health < 95)
-                {
-                    uint32 const favour = WsgPlan::HealPriority(bot, player) + AbPlan::HealPriority(bot, player) +
-                        TbcOutlandPolicy::WoundHealPriority(bot->GetMapId() == SPShared::MAP_ID,
-                            PlayerBotSpec::IsTank(player), player->HasAura(SPShared::GRIEVOUS_WOUND) ||
-                            player->HasAura(SPShared::GRIEVOUS_WOUND_H), health);
-                    probeValue = probeValue > favour ? probeValue - favour : 0;
-                }
+                uint32 favour = health < 95 ? WsgPlan::HealPriority(bot, player) + AbPlan::HealPriority(bot, player) : 0;
+                favour += TbcOutlandPolicy::WoundHealPriority(bot->GetMapId() == SPShared::MAP_ID,
+                    PlayerBotSpec::IsTank(player), player->HasAura(SPShared::GRIEVOUS_WOUND) ||
+                    player->HasAura(SPShared::GRIEVOUS_WOUND_H), player->GetHealthPct(), sPlayerbotAIConfig->criticalHealth);
+                probeValue = probeValue > favour ? probeValue - favour : 0;
+                bool const critical = health < sPlayerbotAIConfig->criticalHealth;
                 // delay Check player to here for better performance
-                if (probeValue < calc.minValue && Check(player))
+                if (TbcOutlandPolicy::PreferHealCandidate(critical, selectedCritical, probeValue, calc.minValue) && Check(player))
                 {
+                    if (critical && !selectedCritical) calc.minValue = 100;
+                    selectedCritical = critical;
                     calc.probe(probeValue, player);
                 }
             }
@@ -143,7 +144,7 @@ Unit* PartyMemberToHeal::Calculate()
             if (isRaid || health < sPlayerbotAIConfig->mediumHealth)
                 probeValue = health + 30;
             // delay Check pet to here for better performance
-            if (probeValue < calc.minValue && Check(pet))
+            if (!selectedCritical && probeValue < calc.minValue && Check(pet))
             {
                 calc.probe(probeValue, pet);
             }
@@ -157,7 +158,7 @@ Unit* PartyMemberToHeal::Calculate()
             if (isRaid || health < sPlayerbotAIConfig->mediumHealth)
                 probeValue = health + 30;
             // delay Check charm to here for better performance
-            if (probeValue < calc.minValue && Check(charm))
+            if (!selectedCritical && probeValue < calc.minValue && Check(charm))
             {
                 calc.probe(probeValue, charm);
             }

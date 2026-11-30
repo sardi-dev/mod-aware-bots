@@ -8,7 +8,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 - **Outland dungeon encounter strategies** (2026-11-30)
-  - Summary: Added initial encounter handling for The Blood Furnace, The Slave Pens and Mana-Tombs, including Mennu totem priorities and Broggok poison cloud avoidance, with pure decision tests.
+  - Summary: Added initial encounter handling for The Blood Furnace, The Slave Pens and Mana-Tombs, including Mennu totem priorities, Broggok poison cloud avoidance, Keli'dan nova retreat for all roles, and Quagmirran spreading for clustered ranged damage dealers. Dark Shell and Domination block only actions aimed at the affected target.
   - Why: Bots need role-aware positioning and target choices in these dungeons.
 - **Targeted travel link calculation** (2026-11-26)
   - Summary: Administrators and the console can calculate, test and store individual directed navmesh walk links without regenerating the graph; each write is read back and only then used. Navmesh scope state is now kept per thread.
@@ -152,7 +152,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ### Fixed
 - **Healers and tanks stop spending the mana pool on blessings and overlapping heals** (2026-11-30)
   - Summary: A paladin's blessing on a member who never shows the aura now waits twice as long after each cast (30 s up
-    to 10 minutes) and is not started below 60 percent mana. The party heal target skips a member another healer is
+    to 10 minutes, remaining there until the aura is seen or the target changes) and is not started below 60 percent mana. Critical members take priority over the Grievous Wound bonus, and a wounded tank is healed to full. The party heal target skips a member another healer is
     already healing, from the critical threshold up (it was from 65 percent in a dungeon group), so two healers no longer
     cast on the same member together. A protection paladin keeps Flash of Light for a member about to die while a healer
     is within reach, and heals from the low threshold only when none is.

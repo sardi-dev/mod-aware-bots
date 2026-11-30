@@ -9,7 +9,7 @@
 bool BfNovaTrigger::IsActive()
 {
     Unit* boss = bot->FindNearestCreature(BFShared::KELIDAN, 100.0f, true);
-    return boss && TbcOutlandPolicy::RetreatNova(PlayerBotSpec::IsTank(bot), boss->HasAura(BFShared::BURNING_NOVA), bot->GetDistance2d(boss));
+    return boss && TbcOutlandPolicy::RetreatNova(boss->HasAura(BFShared::BURNING_NOVA), bot->GetDistance2d(boss));
 }
 
 bool BfDominationTrigger::IsActive()

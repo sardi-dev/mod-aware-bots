@@ -10,11 +10,10 @@
 
 float BfDominationMultiplier::GetValue(Action* action)
 {
-    Unit* target = AI_VALUE(Unit*, "current target");
-    if (!target || !TbcOutlandPolicy::AvoidDominatedAlly(target->GetTypeId() == TYPEID_PLAYER, target->HasAura(BFShared::DOMINATION)))
-        return 1.0f;
-    bool const attack = dynamic_cast<AttackAction*>(action) || (dynamic_cast<CastSpellAction*>(action) && !dynamic_cast<CastHealingSpellAction*>(action) && !dynamic_cast<CastBuffSpellAction*>(action));
-    return attack ? 0.0f : 1.0f;
+    bool const targetedAction = dynamic_cast<AttackAction*>(action) || dynamic_cast<CastSpellAction*>(action);
+    Unit* target = targetedAction ? action->GetTarget() : nullptr;
+    bool const protectedTarget = target && TbcOutlandPolicy::AvoidDominatedAlly(target->GetTypeId() == TYPEID_PLAYER, target->HasAura(BFShared::DOMINATION));
+    return TbcOutlandPolicy::BlockTargetedAction(protectedTarget, targetedAction) ? 0.0f : 1.0f;
 }
 
 float BfNovaMultiplier::GetValue(Action* action)
@@ -24,5 +23,5 @@ float BfNovaMultiplier::GetValue(Action* action)
     if (!dynamic_cast<MovementAction*>(action) && !dynamic_cast<CastReachTargetSpellAction*>(action))
         return 1.0f;
     Unit* boss = bot->FindNearestCreature(BFShared::KELIDAN, 100.0f, true);
-    return boss && TbcOutlandPolicy::RetreatNova(PlayerBotSpec::IsTank(bot), boss->HasAura(BFShared::BURNING_NOVA), 0.0f) ? 0.0f : 1.0f;
+    return boss && TbcOutlandPolicy::RetreatNova(boss->HasAura(BFShared::BURNING_NOVA), 0.0f) ? 0.0f : 1.0f;
 }

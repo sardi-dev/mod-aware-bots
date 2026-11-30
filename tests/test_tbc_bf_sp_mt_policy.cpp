@@ -4,10 +4,10 @@
 TEST(tbc_blood_furnace_nova_retreat)
 {
     using namespace TbcOutlandPolicy;
-    CHECK(RetreatNova(false, true, 15.0f));
-    CHECK(!RetreatNova(true, true, 2.0f));
-    CHECK(!RetreatNova(false, false, 2.0f));
-    CHECK(!RetreatNova(false, true, NovaSafeDistance));
+    CHECK(RetreatNova(true, 15.0f));
+    CHECK(RetreatNova(true, 2.0f));
+    CHECK(!RetreatNova(false, 2.0f));
+    CHECK(!RetreatNova(true, NovaSafeDistance));
     CHECK(NovaSafeDistance > 15.0f);
     CHECK(AvoidDominatedAlly(true, true));
     CHECK(!AvoidDominatedAlly(false, true));
@@ -22,15 +22,31 @@ TEST(tbc_slave_pens_positioning)
     CHECK(!Spread(true, false, true));
     CHECK(!Spread(true, true, false));
     CHECK(SpreadDistance == 10.0f);
-    CHECK(WoundHealPriority(true, true, true, 94) == 20);
-    CHECK(WoundHealPriority(true, true, true, 95) == 0);
-    CHECK(WoundHealPriority(false, true, true, 40) == 0);
-    CHECK(WoundHealPriority(true, false, true, 40) == 0);
-    CHECK(WoundHealPriority(true, true, false, 40) == 0);
-    CHECK(AvoidFrontal(false, true, true));
-    CHECK(!AvoidFrontal(true, true, true));
-    CHECK(!AvoidFrontal(false, false, true));
-    CHECK(!AvoidFrontal(false, true, false));
+    CHECK(CloseTrio(9.0f, 9.0f, 9.0f));
+    CHECK(!CloseTrio(9.0f, 9.0f, 10.0f));
+    CHECK(!CloseTrio(10.0f, 9.0f, 9.0f));
+    CHECK(SpreadQuagmirran(true, true, true, true));
+    CHECK(!SpreadQuagmirran(false, true, true, true));
+    CHECK(!SpreadQuagmirran(true, false, true, true));
+    CHECK(!SpreadQuagmirran(true, true, false, true));
+    CHECK(WoundHealPriority(true, true, true, 99.9f, 20) == 20);
+    CHECK(WoundHealPriority(true, true, true, 100, 20) == 0);
+    CHECK(WoundHealPriority(true, true, true, 19, 20) == 0);
+    CHECK(WoundHealPriority(true, true, true, 20, 20) == 20);
+    CHECK(!WoundNeedsHeal(false, true, true, 99));
+    CHECK(!WoundNeedsHeal(true, false, true, 99));
+    CHECK(!WoundNeedsHeal(true, true, false, 99));
+    CHECK(!SpreadQuagmirran(true, true, true, false));
+    unsigned const woundedTank = 35 - WoundHealPriority(true, true, true, 35, 20);
+    CHECK(PreferHealCandidate(true, false, 19, woundedTank));
+    CHECK(!PreferHealCandidate(false, true, woundedTank, 19));
+    CHECK(PreferHealCandidate(true, false, 25, 15));
+    CHECK(!PreferHealCandidate(false, true, 15, 25));
+    CHECK(PreferHealCandidate(false, false, 15, 30));
+    CHECK(BlockTargetedAction(true, true));
+    CHECK(!BlockTargetedAction(false, true));
+    CHECK(!BlockTargetedAction(true, false));
+    CHECK(!BlockTargetedAction(false, false));
 }
 
 TEST(tbc_mana_tombs_shell_and_beacons)

@@ -10,12 +10,6 @@ public:
     bool Execute(Event event) override;
 };
 
-class SpFrontalAction : public MovementAction
-{
-public:
-    SpFrontalAction(PlayerbotAI* botAI) : MovementAction(botAI, "sp frontal") {}
-    bool Execute(Event event) override;
-};
 
 
 class SpTotemAction : public AttackAction

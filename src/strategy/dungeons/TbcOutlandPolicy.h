@@ -35,24 +35,38 @@ inline bool LeavePoisonCloud(float distance, float radius)
     // Every player, including the tank, must leave the damaging aura.
     return distance < CloudSafeDistance(radius);
 }
-inline bool RetreatNova(bool tank, bool warning, float distance)
+inline bool RetreatNova(bool warning, float distance)
 {
-    // The tank holds Keli'dan in place; everyone else leaves while the Nova aura is up.
-    return !tank && warning && distance < NovaSafeDistance;
+    // Fire Nova hits the tank too, and normal movement resumes when the warning ends.
+    return warning && distance < NovaSafeDistance;
 }
 inline bool Spread(bool ranged, bool encounter, bool neighbor)
 {
     return ranged && encounter && neighbor;
 }
-inline unsigned WoundHealPriority(bool slavePens, bool tank, bool wound, unsigned health)
+inline bool CloseTrio(float first, float second, float between)
 {
-    // Rokmar's Grievous Wound bleeds until the target is healed to full, so a wounded tank goes first.
-    return slavePens && tank && wound && health < 95 ? 20u : 0u;
+    return first < SpreadDistance && second < SpreadDistance && between < SpreadDistance;
 }
-inline bool AvoidFrontal(bool tank, bool encounter, bool inFront)
+inline bool SpreadQuagmirran(bool ranged, bool dps, bool encounter, bool cluster)
 {
-    // Quagmirran's Acid Spray is a frontal cone: only the tank stands in front.
-    return !tank && encounter && inFront;
+    return ranged && dps && encounter && cluster;
+}
+inline bool WoundNeedsHeal(bool slavePens, bool tank, bool wound, float health)
+{
+    return slavePens && tank && wound && health < 100.0f;
+}
+inline unsigned WoundHealPriority(bool slavePens, bool tank, bool wound, float health, unsigned criticalHealth)
+{
+    return health >= criticalHealth && WoundNeedsHeal(slavePens, tank, wound, health) ? 20u : 0u;
+}
+inline bool PreferHealCandidate(bool critical, bool selectedCritical, unsigned score, unsigned selectedScore)
+{
+    return critical != selectedCritical ? critical : score < selectedScore;
+}
+inline bool BlockTargetedAction(bool protectedTarget, bool targetedAction)
+{
+    return protectedTarget && targetedAction;
 }
 inline bool RetreatFrost(bool ranged, bool encounter, float distance, float radius)
 {

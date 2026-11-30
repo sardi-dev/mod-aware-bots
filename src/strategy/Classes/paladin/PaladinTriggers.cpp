@@ -123,6 +123,12 @@ bool RetSealTrigger::IsActive()
 // who never showed the aura, so the wait grows with each cast that did not bring it (BuffRecastPolicy.h).
 bool BlessingOnPartyTrigger::IsActive()
 {
+    Unit* previous = lastTarget ? botAI->GetUnit(lastTarget) : nullptr;
+    if (previous && (botAI->GetAura("blessing of kings", previous) || botAI->GetAura("blessing of might", previous)))
+    {
+        lastTarget = 0;
+        missedCasts = 0;
+    }
     // A blessing is not worth the mana a healer needs for the next pull.
     if (!BuffRecastPolicy::ManaAllowsBlessing(AI_VALUE2(uint8, "mana", "self target")))
         return false;

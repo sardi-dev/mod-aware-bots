@@ -7,9 +7,8 @@
 
 float MtShellMultiplier::GetValue(Action* action)
 {
-    Unit* target = AI_VALUE(Unit*, "current target");
-    if (!target || !TbcOutlandPolicy::StopShell(target->GetEntry() == MTShared::PANDEMONIUS, target->HasAura(MTShared::DARK_SHELL) || target->HasAura(MTShared::DARK_SHELL_H)))
-        return 1.0f;
-    bool const attack = dynamic_cast<AttackAction*>(action) || (dynamic_cast<CastSpellAction*>(action) && !dynamic_cast<CastHealingSpellAction*>(action) && !dynamic_cast<CastBuffSpellAction*>(action));
-    return attack ? 0.0f : 1.0f;
+    bool const targetedAction = dynamic_cast<AttackAction*>(action) || dynamic_cast<CastSpellAction*>(action);
+    Unit* target = targetedAction ? action->GetTarget() : nullptr;
+    bool const protectedTarget = target && TbcOutlandPolicy::StopShell(target->GetEntry() == MTShared::PANDEMONIUS, target->HasAura(MTShared::DARK_SHELL) || target->HasAura(MTShared::DARK_SHELL_H));
+    return TbcOutlandPolicy::BlockTargetedAction(protectedTarget, targetedAction) ? 0.0f : 1.0f;
 }

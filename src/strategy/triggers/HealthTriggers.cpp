@@ -1,6 +1,9 @@
 #include "HealthTriggers.h"
 
 #include "Playerbots.h"
+#include "PlayerbotSpec.h"
+#include "TbcOutlandPolicy.h"
+#include "SPShared.h"
 
 bool HealthInRangeTrigger::IsActive()
 {
@@ -42,4 +45,15 @@ bool AoeInGroupTrigger::IsActive()
         threshold = std::min(threshold, 15);
 
     return AI_VALUE2(uint8, "aoe heal", type) >= threshold;
+}
+// Grievous Wound remains until the tank reaches full health.
+bool PartyMemberAlmostFullHealthTrigger::IsActive()
+{
+    if (PartyMemberLowHealthTrigger::IsActive())
+        return true;
+    Unit* target = GetTarget();
+    Player* player = target ? target->ToPlayer() : nullptr;
+    return player && player->IsAlive() && TbcOutlandPolicy::WoundNeedsHeal(
+        bot->GetMapId() == SPShared::MAP_ID, PlayerBotSpec::IsTank(player),
+        player->HasAura(SPShared::GRIEVOUS_WOUND) || player->HasAura(SPShared::GRIEVOUS_WOUND_H), player->GetHealthPct());
 }

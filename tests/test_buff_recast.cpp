@@ -49,11 +49,13 @@ TEST(buff_recast_casts_in_the_slave_pens_run_drop_from_17_to_5)
     }
     CHECK(casts == 5);
 }
-TEST(buff_recast_gap_as_long_as_the_ceiling_starts_over)
+TEST(buff_recast_retries_remain_at_ceiling)
 {
     CHECK(BuffRecastPolicy::MissedCastsAfterCast(true, 30, 0) == 1u);
     CHECK(BuffRecastPolicy::MissedCastsAfterCast(true, 90, 3) == 4u);
-    CHECK(BuffRecastPolicy::MissedCastsAfterCast(true, 600, 5) == 0u);
+    CHECK(BuffRecastPolicy::MissedCastsAfterCast(true, 600, 5) == 5u);
+    CHECK(BuffRecastPolicy::MissedCastsAfterCast(true, 1200, 50) == 5u);
+    CHECK(BuffRecastPolicy::RecastDelaySeconds(BuffRecastPolicy::MissedCastsAfterCast(true, 600, 5)) == 600);
     CHECK(BuffRecastPolicy::MissedCastsAfterCast(false, 5, 5) == 0u);
 }
 // 5 percent of an 880 mana pool is 44: a paladin under 60 percent keeps the mana for heals.

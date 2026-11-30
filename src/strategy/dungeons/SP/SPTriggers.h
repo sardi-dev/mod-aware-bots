@@ -8,12 +8,6 @@ public:
     bool IsActive() override;
 };
 
-class SpFrontalTrigger : public Trigger
-{
-public:
-    SpFrontalTrigger(PlayerbotAI* botAI) : Trigger(botAI, "sp frontal") {}
-    bool IsActive() override;
-};
 
 
 class SpTotemTrigger : public Trigger
