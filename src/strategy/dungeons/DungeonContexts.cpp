@@ -94,6 +94,8 @@
 #include "OCTriggerContext.h"
 #include "PoSActionContext.h"
 #include "PoSTriggerContext.h"
+#include "Outland70ActionContext.h"
+#include "Outland70TriggerContext.h"
 #include "ACotActionContext.h"
 #include "ACotTriggerContext.h"
 #include "BFActionContext.h"
@@ -128,6 +130,7 @@ void DungeonContexts::AddStrategyContexts(NamedObjectContextList<Strategy>& stra
 void DungeonContexts::AddActionContexts(NamedObjectContextList<Action>& actionContexts)
 {
     actionContexts.Add(new MaraudonActionContext());
+    actionContexts.Add(new Outland70ActionContext());
     actionContexts.Add(new ACotActionContext());
     actionContexts.Add(new TbcDungeonBloodFurnaceActionContext());
     actionContexts.Add(new TbcDungeonSlavePensActionContext());
@@ -183,6 +186,7 @@ void DungeonContexts::AddActionContexts(NamedObjectContextList<Action>& actionCo
 void DungeonContexts::AddTriggerContexts(NamedObjectContextList<Trigger>& triggerContexts)
 {
     triggerContexts.Add(new MaraudonTriggerContext());
+    triggerContexts.Add(new Outland70TriggerContext());
     triggerContexts.Add(new ACotTriggerContext());
     triggerContexts.Add(new TbcDungeonBloodFurnaceTriggerContext());
     triggerContexts.Add(new TbcDungeonSlavePensTriggerContext());

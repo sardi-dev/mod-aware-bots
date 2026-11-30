@@ -585,6 +585,7 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
 {
     static const std::vector<std::string> allInstanceStrategies =
     {
+        "tbc-shattered-halls", "tbc-steamvault", "tbc-botanica", "tbc-arcatraz", "tbc-black-morass",
         "tbc-blood-furnace", "tbc-slave-pens", "tbc-mana-tombs", "tbc-shadow-labyrinth", "tbc-old-hillsbrad",
         "maraudon", "aq20", "blacktemple", "bwl", "gruulslair", "hyjal", "icc", "karazhan", "magtheridon",
         "moltencore", "naxx", "onyxia", "rs", "ssc", "tbc-ac", "tbc-mech", "tbc-mgt", "tbc-ramp",
@@ -619,6 +620,11 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
         case 532: strategyName = "karazhan"; break;      // Karazhan
         case 533: strategyName = "naxx"; break;          // Naxxramas
         case 534: strategyName = "hyjal"; break;         // The Battle for Mount Hyjal (Hyjal Summit)
+        case 269: strategyName = "tbc-black-morass"; break;
+        case 540: strategyName = "tbc-shattered-halls"; break;
+        case 545: strategyName = "tbc-steamvault"; break;
+        case 552: strategyName = "tbc-arcatraz"; break;
+        case 553: strategyName = "tbc-botanica"; break;
         case 542: strategyName = "tbc-blood-furnace"; break; // Hellfire Citadel: The Blood Furnace
         case 547: strategyName = "tbc-slave-pens"; break;    // Coilfang Reservoir: The Slave Pens
         case 555: strategyName = "tbc-shadow-labyrinth"; break; // Auchindoun: Shadow Labyrinth

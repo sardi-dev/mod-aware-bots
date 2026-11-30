@@ -48,6 +48,7 @@
 #include "OCStrategy.h"
 #include "PoSStrategy.h"
 #include "ACotStrategy.h"
+#include "Outland70Strategy.h"
 #include "BFStrategy.h"
 #include "SPStrategy.h"
 #include "MTStrategy.h"
@@ -72,6 +73,11 @@ public:
 
         creators["tbc-shadow-labyrinth"] = &DungeonStrategyContext::tbc_sl;
         creators["tbc-old-hillsbrad"] = &DungeonStrategyContext::tbc_oh;
+        creators["tbc-shattered-halls"] = &DungeonStrategyContext::shattered_halls;
+        creators["tbc-steamvault"] = &DungeonStrategyContext::steamvault;
+        creators["tbc-botanica"] = &DungeonStrategyContext::botanica;
+        creators["tbc-arcatraz"] = &DungeonStrategyContext::arcatraz;
+        creators["tbc-black-morass"] = &DungeonStrategyContext::black_morass;
         creators["tbc-blood-furnace"] = &DungeonStrategyContext::tbc_bf;
         creators["tbc-slave-pens"] = &DungeonStrategyContext::tbc_sp;
         creators["tbc-mana-tombs"] = &DungeonStrategyContext::tbc_mt;
@@ -134,6 +140,11 @@ private:
     // #569 wave C (AC Ai/Dungeon/DungeonStrategyContext.h)
     static Strategy* tbc_sl(PlayerbotAI* botAI) { return new TbcShadowLabyrinthStrategy(botAI); }
     static Strategy* tbc_oh(PlayerbotAI* botAI) { return new TbcOldHillsbradStrategy(botAI); }
+    static Strategy* shattered_halls(PlayerbotAI* botAI) { return new TbcShatteredHallsStrategy(botAI); }
+    static Strategy* steamvault(PlayerbotAI* botAI) { return new TbcSteamvaultStrategy(botAI); }
+    static Strategy* botanica(PlayerbotAI* botAI) { return new TbcBotanicaStrategy(botAI); }
+    static Strategy* arcatraz(PlayerbotAI* botAI) { return new TbcArcatrazStrategy(botAI); }
+    static Strategy* black_morass(PlayerbotAI* botAI) { return new TbcBlackMorassStrategy(botAI); }
     static Strategy* tbc_bf(PlayerbotAI* botAI) { return new TbcDungeonBloodFurnaceStrategy(botAI); }
     static Strategy* tbc_sp(PlayerbotAI* botAI) { return new TbcDungeonSlavePensStrategy(botAI); }
     static Strategy* tbc_mt(PlayerbotAI* botAI) { return new TbcDungeonManaTombsStrategy(botAI); }
