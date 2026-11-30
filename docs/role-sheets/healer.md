@@ -76,6 +76,7 @@ the bot uses, so the pre-pull line is silent there (class sheet BT-135).
 | Rejoin walk: no member within, then for | 40 yd, 30 s (beyond sight distance, or still 20 s) | `Utils/GroupRejoinPolicy.h`, `StuckMemberPolicy.h` |
 | Rejoin drop of a stale combat flag | two 10 s windows in which the bot moved under 5 yd and gained under 5 yd on the tank, no damage (core hook) for 30 s, no attacker within 6 yd, no player or player pet attacking; then `CombatStop` plus `deleteReferences` | `GroupRejoinPolicy.h` `NextStep`, `FlagIsStale` |
 | In-combat "low on mana" line at or below | 30 percent | `DungeonChat.cpp` `WatchMana` via `ShouldAskToDrink` |
+| Skip a member another group member is already healing, from | the critical threshold (20 percent) up | `Utils/HealOverlapPolicy.h`, used in `PartyMemberToHealValue.cpp` (2026-11-30: two healers both cast Flash of Light on one member; was 65 percent) |
 
 ## 4. What the bots do today (before BT-157) and the gap list
 

@@ -287,6 +287,13 @@ the Righteous, Judgment (28 and up) build it, Shield of the Righteous (40) and W
 Guarded by the Light returns a share of maximum mana at intervals (spell text), so a Protection paladin is not expected
 to drink between pulls. Divine Plea is a Holy spell, not Protection's.
 
+## Off-healing (2026-11-30)
+
+With a living healer within heal distance and in sight, the tank casts Flash of Light only on a member under the
+critical threshold (20 percent); with no healer in reach it heals from 45 percent as before (`Utils/TankOffhealPolicy.h`,
+trigger `paladin tank offheal`). A Slave Pens run at level 60 had the tank spend its mana on 11 Flash of Light casts, most
+of it overheal, while the healer was healing the same members.
+
 ## Differences from the guide (5.4.8 against MoP Classic)
 
 - The guides are level 90. Seal of Insight (32), Consecration (34), Rebuke (36), Shield of the Righteous (40), Eternal

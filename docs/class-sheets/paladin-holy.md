@@ -265,6 +265,12 @@ Dawn (70), Avenging Wrath (72).
 | 33 | expert | on cooldown with a pull, from 75 with the talent | Holy Avenger (105809) | missing in the Holy set |
 | 34 | expert | level 90, in melee reach of an enemy | Crusader Strike on cooldown (Method), Light's Hammer on cooldown | missing, and derived to stay missing for dungeons (see Melee range) |
 
+## Blessings and mana (2026-11-30)
+
+A blessing on a member who never shows the aura is retried after 30, 60, 120, 240, 480 and then every 600 s, and no
+blessing is started below 60 percent mana (`Utils/BuffRecastPolicy.h`). Flash of Light costs 37.8 percent of base mana at
+level 60 against 12.6 percent for Holy Light, so the critical band is where it belongs.
+
 ## Cooldowns and defensives
 
 Order from wowtbc (raid and defensive): Divine Favor, Avenging Wrath, Holy Avenger, Guardian of Ancient Kings, Lay on Hands,
