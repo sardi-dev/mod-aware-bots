@@ -6,6 +6,7 @@
 #ifndef MOD_AWARE_BOTS_MARKTRIGGERS_H
 #define MOD_AWARE_BOTS_MARKTRIGGERS_H
 
+#include "PatrolPullHold.h"
 #include "Trigger.h"
 
 #include <ctime>
@@ -59,6 +60,8 @@ private:
     // Since when the current mark is out of reach and out of sight (MarkPullPolicy::StaleMark).
     time_t unreachableSince = 0;
     bool stealthWalkNoted = false;
+    // PatrolPullPolicy: the pull waits while a patrol is near.
+    PatrolPullHold patrolHold;
     bool const bodyPull;
 };
 

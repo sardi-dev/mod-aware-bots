@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Tank waits for patrols before a marked pull** (2026-11-30)
+  - Summary: Before pulling a ready mark, the tank looks at hostile creatures that walk a waypoint path or move and are not fighting. If one is, or within a few seconds will be, inside its aggro radius plus a margin (wider for a boss) of the mark or of the tank, the pull waits until it is beyond that zone. The wait ends after 25 seconds and the tank pulls anyway. Pack members next to the mark and creatures that stand still do not count. Each wait writes one `[PULL] ... action=patrol hold` line at its start and one at its end.
+  - Why: In The Slave Pens a pull of a Coilfang Collaborator was joined by Mennu the Betrayer, walking his waypoint path 33 yards away, with Technicians and a Tempest: 15 creatures and a wipe. A player tank waits for the patrol to walk away first.
 - **Shadow Labyrinth and Old Hillsbrad strategies** (2026-11-30)
   - Summary: Added initial encounter targeting, positioning, interrupt and escort protection for both dungeons.
   - Why: Bots need to respond to boss mechanics and defend the escort.

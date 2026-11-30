@@ -70,6 +70,19 @@
 - **Never pull through another pack** (good, **inference**: not read, no path check is in the pull code): refuse a pull whose
   straight line to the mark passes within the aggro radius of another living hostile that is not part of the mark's pack.
   Not done; needs a `possible targets` scan at pull time only (once per attempt, not per tick).
+- **Waits for a patrol to walk away** (good, 2026-11-30, gap 22; compile checked, not run live yet): before the pull of a
+  ready mark the tank looks at the hostile creatures that are not fighting and walk a waypoint path or move at all. One
+  that is inside its aggro radius plus 10 yd (20 for a boss) of the mark or of the tank's stand, or comes inside it
+  within 6 s (10 for a boss) at the speed measured over the last two readings, holds the pull. The hold ends when it
+  is beyond that zone or after 25 s from the first hold of the mark, and the tank then pulls anyway, so a route's
+  180 s step never runs out. Creatures within 10 yd of the mark are its pack and do not count (a boss always does), and a
+  creature that stands without a path does not. One `[PULL] ... action=patrol hold result=holding` line at the start
+  and one `result=released reason=...` at the end; no party line. Evidence: Slave Pens proof run 2026-11-30 13:04, Mennu's
+  two-point patrol (33 yd from the pull) joined a Collaborator pull with Technicians and a Tempest, a wipe at +11:51.
+  Where: `Utils/PatrolPullPolicy.h` (tests `test_patrol_pull_policy.cpp`), `triggers/PatrolPullHold.cpp`, hook in
+  `MarkTriggers.cpp` `MarkedTargetReadyTrigger::IsActive` after the group's own wait. Limits: it reads the cached
+  "possible targets no los" list (100 yd round the tank), does not step the tank out of a patrol's aggro range, and a
+  creature that is neither on a waypoint path nor moving at the moment is not seen coming.
 - **A mark that fights friendly NPCs is still the tank's pull** (2026-11-26, B-0395): the mark checks count a creature as
   engaged only when it is in combat with a member of the group (`GroupEngagement.h`), so Stratholme's street undead, which
   fight the Argent Crusaders all the time, are pulled by the tank and held for it. Not run live yet.
@@ -201,6 +214,7 @@ Notes:
 | Pull only marks, after the group is ready | done | `MarkTriggers.cpp`, `MarkPullStrategy.cpp`, `AiFactory.cpp:840` and `:903` |
 | Others wait for the pull, with a 45 s fallback | done | `AttackersValue.cpp` `HoldMarkForTank`, `DpsTargetValue.cpp` `IsTanksPull` |
 | Pull with line of sight, walk to range | done (BT-143) | `PullActions.cpp` |
+| Hold a ready pull while a patrol is near | done 2026-11-30, not run live | `PatrolPullPolicy.h`, `PatrolPullHold.cpp`, `MarkTriggers.cpp` |
 | Walk back to the pull spot | done, not sight-aware | `PullTriggers.cpp`, `PullActions.cpp` `ReturnToPullPositionAction` |
 | Defend any member, from the non-combat engine, with a taunt | done (BT-155) | `AttackedMemberRescue.cpp` |
 | Pick up loose mobs by target order and taunt | done | `TankTargetValue.cpp`, `GenericTriggers.cpp` |
@@ -257,6 +271,7 @@ on another floor" and the rows below.
 | 19 | **Tank mana and resource waits.** The ready test checks mana only; a tank on rage, energy or runes is never held for resources, and a tank pulled into a fight with its stance not yet up is covered by the class sheets only for the out-of-combat line. | S | good | read |
 | 20 | **A mob on another floor held the group for minutes** (Stockade Hogger 7 minutes, Shadowfang Keep Frantic Geist 165 s). Fixed by BT-377: the tank and the member under attack step 12 to 16 yd away along a whole path after a give-up, the rescue taunts when the mob is in sight (`FloorAttackerPolicy.h`, `AttackedMemberRescue.cpp`). Open follow-ups: stop the walk's spline at a give-up (the tank rose 8 yd onto a ledge after one) and a ranged variant (a caster on a ledge more than 6 yd from its victim is left to the old give-up rules). | S | core | log (A1 runs), fix compile pending |
 | 21 | **A bot stuck on a ledge in a player's view stayed there 9 to 11 minutes** (Ashbury wall walk). Fixed by BT-388: after 60 s one party line, then up to 3 bounded jumps to the nearest landing with a whole path to the player (`DungeonUnstuck.cpp`, `LedgeWalkOffPolicy.h`); the teleport rule is unchanged. Why bots get onto the ledge is not shown yet: the new `gave up` and `[UNSTUCK]` fields (`at`, `moving`, `rose`, `path_end_gap`, `path_end_dz`) answer it on the next run. | S | core | log (A1 runs), fix compile pending |
+| 22 | **Pull timing around patrols** (a human tank waits for a patrol to walk away). Done 2026-11-30 as `PatrolPullPolicy` and `PatrolPullHold` (section 2, "The pull"). Open: the tank does not step out of a patrol's aggro range while it waits, and a pull route that is crossed by a patrol on the way to the mark is not checked (gap 13). | S | good | read (Slave Pens proof run 2026-11-30) |
 
 ## 6. Top five to do first
 

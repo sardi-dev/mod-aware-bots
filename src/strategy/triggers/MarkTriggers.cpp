@@ -90,6 +90,7 @@ bool MarkedTargetReadyTrigger::IsActive()
 {
     if (!Enabled() || !bot->IsAlive() || bot->IsInCombat())
     {
+        patrolHold.Release(bot, "the fight started");
         waitingSince = 0;
         readySince = 0;
         return false;
@@ -98,6 +99,7 @@ bool MarkedTargetReadyTrigger::IsActive()
     Group* group = bot->GetGroup();
     if (!group)
     {
+        patrolHold.Release(bot, "the group is gone");
         waitingSince = 0;
         readySince = 0;
         unreachableSince = 0;
@@ -107,6 +109,7 @@ bool MarkedTargetReadyTrigger::IsActive()
     Unit* target = CurrentMark(botAI);
     if (!target || !target->IsAlive() || IsEngagedWithGroup(target, bot) || IsBodyPullMark(bot, target) != bodyPull)
     {
+        patrolHold.Release(bot, "the mark is gone or fighting");
         waitingSince = 0;
         readySince = 0;
         unreachableSince = 0;
@@ -193,6 +196,13 @@ bool MarkedTargetReadyTrigger::IsActive()
         botAI->markWaitGuid = 0;
         botAI->markWaitSince = 0;
         waitingSince = 0;
+        // A patrol that is, or soon will be, within its aggro radius of the pull holds it: the group is ready, so the
+        // hold sits after the group's own wait and before the stuck-pull clock, which a hold must not run down.
+        if (patrolHold.Holds(botAI, target))
+        {
+            readySince = 0;
+            return false;
+        }
         // BT-181: ready, yet the mark is still not fighting after a while and the tank stands: the pull cannot reach it
         // (the [PULL] result=reach-failed line says why). Deadmines run 4 held three such marks 45 s with no line.
         if (!readySince)
@@ -205,6 +215,7 @@ bool MarkedTargetReadyTrigger::IsActive()
         return true;
     }
     readySince = 0;
+    patrolHold.Release(bot, "the group is not ready");
 
     if (!waitingSince)
         waitingSince = now;
