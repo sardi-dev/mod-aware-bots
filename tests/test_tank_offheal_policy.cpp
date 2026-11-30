@@ -29,3 +29,23 @@ TEST(tank_offheal_never_heals_above_the_low_threshold)
         CHECK(!TankOffhealPolicy::MayHeal(true, health, LOW, CRITICAL));
     }
 }
+
+namespace
+{
+constexpr std::uint32_t MEDIUM = 65;
+}
+
+// BT-731: the out-of-combat top-up of a Retribution or Protection paladin uses the same rule with the medium threshold.
+TEST(paladin_top_up_without_a_healer_starts_at_the_medium_threshold)
+{
+    CHECK(TankOffhealPolicy::MayHeal(false, 64, MEDIUM, CRITICAL));
+    CHECK(TankOffhealPolicy::MayHeal(false, 51, MEDIUM, CRITICAL));
+    CHECK(!TankOffhealPolicy::MayHeal(false, 65, MEDIUM, CRITICAL));
+    CHECK(!TankOffhealPolicy::MayHeal(false, 85, MEDIUM, CRITICAL));
+}
+TEST(paladin_top_up_with_a_healer_in_reach_leaves_a_member_at_51_percent_alone)
+{
+    CHECK(!TankOffhealPolicy::MayHeal(true, 51, MEDIUM, CRITICAL));
+    CHECK(!TankOffhealPolicy::MayHeal(true, 20, MEDIUM, CRITICAL));
+    CHECK(TankOffhealPolicy::MayHeal(true, 19, MEDIUM, CRITICAL));
+}

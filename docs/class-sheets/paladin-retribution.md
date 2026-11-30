@@ -349,7 +349,11 @@ Kings came from another paladin" (`bkings` plus `bmight2`, BT-132); the Retribut
 
 Healing that exists: Word of Glory and Flash of Light on a party member under 45 percent in combat (`GPS:64-66`), the same plus
 Redemption out of combat (`NC:30`, `:47-54`). Out of combat a non-Holy paladin casts Flash of Light (37.8 percent mana) on any
-member under 85 percent (`NC:47`); for Retribution that is an expensive top-up (gap 15).
+member under 85 percent (`NC:47`); for Retribution that is an expensive top-up (gap 15). Since 2026-11-30 (BT-731) the
+out-of-combat line is one trigger, `paladin top up`: with a healer in reach it answers only a member under the critical
+threshold, with none a member under the medium threshold (65 percent). Underbog, 13:18:19 to 13:24:19: both non-Holy paladins
+of the group (a Protection and a Retribution paladin, no healer) cast Flash of Light on members at 51 and 52 percent, out of
+combat, right after the revive; a Retribution paladin knows no Holy Light, so there is no cheaper spell to give.
 
 ## Spell names the Retribution strategies ask for that a Retribution paladin does not know
 

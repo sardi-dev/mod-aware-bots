@@ -67,10 +67,10 @@ void GenericPaladinNonCombatStrategy::InitTriggers(std::vector<TriggerNode*>& tr
     else
     {
         // Retribution sheet: expensive Flash of Light starts at medium health.
-
-        triggers.push_back(new TriggerNode("party member medium health", NextAction::array(0, new NextAction("flash of light on party", 26.0f), nullptr)));
-        triggers.push_back(new TriggerNode("party member low health", NextAction::array(0, new NextAction("flash of light on party", 26.0f), nullptr)));
-        triggers.push_back(new TriggerNode("party member critical health", NextAction::array(0, new NextAction("flash of light on party", 26.0f), nullptr)));
+        // BT-731: one top-up line instead of three (medium, low and critical each fired it). With a healer in reach it answers a
+        // member about to die only, with none a member under the medium threshold (TankOffhealPolicy.h): Underbog and Slave Pens
+        // runs of 2026-11-30 show this paladin casting it on members at 51 percent just after a revive.
+        triggers.push_back(new TriggerNode("paladin top up", NextAction::array(0, new NextAction("flash of light on party", 26.0f), nullptr)));
         // #735: Word of Glory (85673) costs 1-3 Holy Power - gated by the "holy power 1 available" trigger (AC's
         // TwoTriggers pattern, AC TriggerContext.h:125,375) instead of in the action.
         triggers.push_back(new TriggerNode("paladin word of glory on party", NextAction::array(0, new NextAction("word of glory on party", 27.0f), nullptr)));

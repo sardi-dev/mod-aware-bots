@@ -1,6 +1,6 @@
 # Role sheet: healer (all six healing specialisations)
 
-- **Status:** draft of 2026-11-12, written with the first implementation (BT-157, compile pending, not tested live, not
+- **Status:** draft of 2026-11-12, mana plan section 9 added 2026-11-30, written with the first implementation (BT-157, compile pending, not tested live, not
   merged). Facts about the code were checked by reading the call sites at `main` (commit b518acb) unless a line says
   "inference". Levels and costs are from the class sheets (`docs/class-sheets/`), which carry the 5.4.8 data.
 - **Owner direction (2026-11-12):** bot healers are too passive: "they do a little of actions only, sometimes just
@@ -77,6 +77,11 @@ the bot uses, so the pre-pull line is silent there (class sheet BT-135).
 | Rejoin drop of a stale combat flag | two 10 s windows in which the bot moved under 5 yd and gained under 5 yd on the tank, no damage (core hook) for 30 s, no attacker within 6 yd, no player or player pet attacking; then `CombatStop` plus `deleteReferences` | `GroupRejoinPolicy.h` `NextStep`, `FlagIsStale` |
 | In-combat "low on mana" line at or below | 30 percent | `DungeonChat.cpp` `WatchMana` via `ShouldAskToDrink` |
 | Skip a member another group member is already healing, from | the critical threshold (20 percent) up | `Utils/HealOverlapPolicy.h`, used in `PartyMemberToHealValue.cpp` (2026-11-30: two healers both cast Flash of Light on one member; was 65 percent) |
+| Cheapest covering heal in a fight below | 40 percent mana, for a member at or above the critical threshold | `Utils/HealChoicePolicy.h` `CHEAP_HEAL_MANA_PCT`, glue `HealPartyMemberAction::Execute` (BT-730) |
+| A heal covers a deficit when it restores at least | 60 percent of the missing health | `COVER_SHARE_PCT` |
+| With mana to spare a heal is wasteful above | twice the missing health, when a cheaper one covers | `WASTE_SHARE_PCT` |
+| Out-of-combat Flash of Light top-up of a non-Holy paladin | with a healer in reach only under the critical threshold, with none under the medium threshold (65) | `TankOffhealPolicy::MayHeal`, trigger `paladin top up` (BT-731) |
+| Dungeon drink starts below, and the tank's ready test needs | 50 percent mana (healer before a boss: 70 for the ready test) | `AiPlayerbot.DungeonDrinkMana` (`GenericTriggers.cpp` `DungeonDrinkTrigger`), `Utils/MarkPullPolicy.h` `MANA_PERCENT`, `BOSS_HEALER_MANA_PERCENT`; the proof harness holds at 60 (`tools/bots-bench/proof/pullsync.py` `READY_MANA`) |
 
 ## 4. What the bots do today (before BT-157) and the gap list
 
@@ -101,6 +106,12 @@ State at `main`, with file and function. "Done" means implemented in the scratch
 | 14 | Group mana cooldowns used for the group, not only for self (Hymn of Hope, Mana Tide Totem, Innervate on another healer) | M | expert | open |
 | 15 | Pre-pull waits for a bot tank's group-ready test, but a human tank's pull is read from his selected target only | S | core | known limit |
 | 16 | A healer far from the group in a stale fight had no owner: the heal code skips a tank beyond sight distance, the follow code does not run while flagged (Shadowfang Keep run 7, 20 min at one spot, tank died 108 yd away) | M | core | done on `fix/healer-far-from-group` (BT-201 names the state, BT-202 walks to the tank and drops a stale flag; `strategy/generic/RejoinGroup.cpp`, `Utils/GroupRejoinPolicy.h`). Live test pending |
+| 18 | A direct heal chosen by band cost three times the mana of an equal one: Flash of Light on a member 9 to 12 percent short (Slave Pens 13:02:06, 13:04:44) | M | core | done as BT-730 (2026-11-30, compile pending): scored cheap-heal swap for paladin, priest, shaman, druid (section 9); monk has one direct heal |
+| 19 | Out-of-combat Flash of Light top-ups by a non-Holy paladin with a healer in the group (Underbog 13:18:19 to 13:24:19, Slave Pens 12:53:36 and 12:53:42) | S | core | done as BT-731: `paladin top up` |
+| 20 | Critical band at low mana: the fast heal (Flash of Light 37.8 percent) wins over Holy Light for any member under 25 percent, even at 40 percent mana and a slow damage rate | S | expert | open: needs the member's damage rate (time to die) to choose, the swap keeps the chain's choice there |
+| 21 | A healer enters the next pull at 50 to 60 percent mana: it drinks below 50 and the tank pulls at 50 (70 for a healer before a boss), so a drink that ends a little above 50 is enough for both | S | good | open, owner question 1 below (recommend raising the healer's bar to 70) |
+| 22 | Two in-combat Flash of Light casts by a Holy paladin at 91 and 88 percent (Slave Pens 13:02:06, 13:04:44) were not traced to a trigger | S | core | open, inference only: no line of the Holy chain fires above 85 percent; the swap's waste guard now catches them whatever their source. Re-measure with the `[HEAL]` line |
+| 23 | The proof harness holds a mark at a 60 percent mana bar while the bot's own bar is 50, and prints the holder's name without its role ("casterrino mana 52 percent" was a Protection paladin; the Underbog group had no healer) | S | tool | open: lower `READY_MANA` to the bot's bar or print the role |
 
 ## 5. Resurrection (owner report 2026-11-12)
 
@@ -161,7 +172,7 @@ not checked. A range check for corpse targets in the core.
 
 ## 7. Tests
 `tests/test_healer_guardrails.cpp` (mana bands, pull imminence, pre-pull window, damage window) and
-`tests/test_resurrect_policy.cpp` (eligibility and order). `tests/test_stuck_member.cpp` and `tests/test_group_rejoin.cpp` (far clocks, walk windows, stale flag). `bash tests/run.sh`: 395 tests, 0 failed. Game-side code is
+`tests/test_resurrect_policy.cpp` (eligibility and order), `tests/test_heal_choice_policy.cpp` (cheap-heal swap, 20 tests) and `tests/test_tank_offheal_policy.cpp` (off-heal and top-up thresholds). `tests/test_stuck_member.cpp` and `tests/test_group_rejoin.cpp` (far clocks, walk windows, stale flag). `bash tests/run.sh`: 1920 tests, 0 failed (2026-11-30). Game-side code is
 syntax-checked only (g++ `-fsyntax-only`), not built or run.
 
 ## 8. Live test plan (Deadmines, priest healer)
@@ -171,3 +182,67 @@ drinks; (2) shield re-cast every 15 s in the fight; (3) at 40 percent mana the s
 unless a member was hit; (4) at 28 percent the "low on mana" line appears and only reactive heals run; (5) the healer
 steps back into sight when the tank goes around a corner; (6) the owner dies out of sight: the priest walks to the body and
 raises him once; (7) no second cast while the request is open.
+
+## 9. Mana plan (2026-11-30, BT-730 to BT-732)
+
+**What a good healer does with mana.** Heals over time and shields on the tank first (section 1); a direct heal sized to the
+deficit: the cheap cast for a small or medium deficit, the fast expensive cast only for a member about to die; out of combat
+the cheapest heal that covers, then the drink. Below 40 percent mana in a fight every non-critical heal is the cheapest one that
+covers (**core**); with mana to spare an expensive heal is not cast on a deficit it would waste (**core**); a member under the
+critical threshold gets the fast heal whatever the mana (**core**), with the damage-rate refinement left to the **expert** tier
+(gap 20).
+
+**The Flash of Light finding (the lead's open item 1).** Facts from `logs/proof/outland-slave_pens.headless.probe3.client.log`
+and `outland-underbog.headless.probe3.client.log` (the client log carries `HEAL`, `POWER` and `EVT unit ... hp_pct` lines; the
+health before a heal is maximum health minus the health that landed):
+- Slave Pens, guid 148 (Casterrino, Holy after the `randomize` at 12:53:47): four Flash of Light casts. 12:53:36 on itself
+  (52 percent health, mana 56 to 19 percent) and 12:53:42 on Lavinia (52 percent, mana 43 to 10 percent) happened before its
+  randomize and out of combat (`combat=0`), right after the `.revive` that leaves a member at 50 percent. 13:02:06 landed 496
+  of 5729 on Asca (91 percent) and 13:04:44 landed 655 of 10758 on itself (88 percent), both in combat with mana at 98 percent
+  (the probe run gives the healer a 22000 mana pool, so no mana rule could act).
+- Underbog: Casterrino (guid 148) is the **Protection** paladin of the group ([TANK] lines, Avenger's Shield, Consecration) and
+  Asca (170) the **Retribution** paladin (Templar's Verdict, Crusader Strike, Divine Storm); the group had **no healer**. Of the 12
+  Flash of Light casts in the run, the four at 51 to 56 percent (13:18:19 to 13:18:24, before the finder queue at 13:18:38) are
+  theirs, out of combat in the city right after the revive; 13:24:19 (52 percent, Casterrino on Asca) is the same shape.
+- Cause for the 51 percent casts: `GenericPaladinNonCombatStrategy.cpp` gave every non-Holy paladin three Flash of Light lines
+  ("party member medium, low, critical health", rank 26) with no look at a healer, and a Retribution or Protection paladin
+  knows no Holy Light (class sheet retribution), so Flash of Light was its only heal. Not a Holy chain fault: `HealPaladinStrategy.cpp`
+  puts Holy Light above Flash of Light in every band under 85 percent (rank LIGHT_HEAL + 9 over + 8 at 51 percent), and the
+  critical-band Flash of Light (rank + 4.5) needs a member under 25 percent. Checked against the code: no other trigger of the
+  Holy set, the shared paladin set or the dps offheal set (Retribution and other hybrids only) casts Flash of Light above 85 percent.
+- Not explained (inference, gap 22): the two in-combat casts at 91 and 88 percent. Candidates: a trigger result and the target
+  value read at different moments (the party heal target is cached for a tick) after a heal landed; the Selfless Healer free
+  Flash of Light (the aura 114250 is on the Retribution paladin in the log, not on the healer). The waste guard catches both
+  shapes whatever the source, and the `[HEAL]` line says which spell replaced which.
+- The brief's "healer mana 52 percent between pulls" (`holding for ready: casterrino mana 52 percent`) is the proof harness
+  (`pullsync.py`, bar 60) waiting for the Protection paladin, not a healer.
+
+**The swap (BT-730).** `Utils/HealChoicePolicy.h` (pure, 20 tests in `tests/test_heal_choice_policy.cpp`): options are the
+class's direct heals the bot can cast now, each with its cost (SpellPower.dbc, percent of base mana) and its heal on this target
+(the core's own bonus pipeline, `GenericSpellActions.cpp` `EstimateHeal`). Order: an option that covers at least 60 percent of
+the missing health beats one that does not; among covering options the cheapest, then the bigger heal, then the faster cast;
+when none covers, the most health per mana. A swap only goes to a cheaper spell, only for a chain heal that is in the class table,
+and a free Flash of Light (three Selfless Healer stacks) stays. Tier core, no skill gating.
+
+| Class | Spells in the table (percent of base mana) | Same mistake before? |
+|-------|---------------------------------------------|----------------------|
+| Paladin | Holy Shock 8.0, Holy Light 12.6, Divine Light 36.0, Flash of Light 37.8 | yes: Flash of Light at every band for a member of 91 percent (Holy), and in the out-of-combat lines (non-Holy) |
+| Priest | Heal 1.9, Flash Heal 5.9, Greater Heal 5.9 | partly: the chains already put Heal first (BT-128), the out-of-combat lines start with Flash Heal and Greater Heal (gap 13) |
+| Shaman | Healing Wave 9.9, Greater Healing Wave 26.9, Healing Surge 34.3 | partly: Healing Wave already ranks above Healing Surge in the chains; Greater Healing Wave stands alone in the low and medium bands (`HealShamanStrategy.cpp:73`, `:75`) |
+| Druid | Nourish 10.2, Healing Touch 28.9, Regrowth 29.7 | yes: Regrowth ranks above Nourish in the low and critical bands (`HealDruidStrategy.cpp`) and Healing Touch ends the low chain; a Healing Touch with Nature's Swiftness up is never swapped |
+| Monk | Surging Mist 8.8 (the only direct heal) | no choice to make |
+
+**Between pulls (open item 3).** Checked in the code: `DungeonDrinkTrigger` (`GenericTriggers.cpp`) sits a healer or caster down
+below `AiPlayerbot.DungeonDrinkMana` (50) in a dungeon group, when nobody in the group is in a real fight, within 25 yd of the
+leader, with a drink in the bags, and `FoodRecoveryPolicy::HoldPosition` keeps it seated until the mana is full; a drink
+restores more than a whole pool at levels 58 to 70, so one drink fills it. The tank's ready test (`MarkTriggers.cpp`
+`WaitReason`, `MarkPullPolicy::ManaWaits`) holds a marked pull until every member is at 50 percent mana (the healer 70 before a
+boss, a damage dealer for at most 20 s), so the tank waits for the drink. This is what section 1 says. The weak point is the
+margin: a healer at 50 to 59 percent does not drink and the tank pulls (gap 21).
+
+**Owner questions.**
+1. Raise the healer's ready bar and drink start to 70 percent in dungeons (`AiPlayerbot.DungeonDrinkMana` for healers,
+   `MarkPullPolicy::MANA_PERCENT` for a healer)? Recommended: yes, 70, healers only; a player healer drinks to full before a pull.
+   Cost: about 10 to 20 s more per pull.
+2. Keep Flash of Light in the critical band at any mana (recommended), or let the swap pick Holy Light for a member at 15 to 25
+   percent when the healer is under 40 percent mana?

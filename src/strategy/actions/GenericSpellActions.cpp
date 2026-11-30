@@ -17,6 +17,7 @@
 
 #include "GenericSpellActions.h"
 #include "CheckMountStateAction.h"
+#include "HealChoicePolicy.h"
 
 #include "BgTacticsIC.h"  // #675: IocBeyondAc::RamTarget
 #include "BgTacticsSA.h"  // #765: SotaBeyondAc::RamTarget
@@ -246,6 +247,97 @@ CastHealingSpellAction::CastHealingSpellAction(PlayerbotAI* botAI, std::string c
 }
 
 bool CastHealingSpellAction::isUseful() { return CastAuraSpellAction::isUseful(); }
+
+namespace
+{
+// A swap is said at most this often per healer, so a long fight writes a few lines, not one per cast.
+constexpr time_t HEAL_SWAP_LOG_GAP_SECONDS = 15;
+
+// What a spell would restore on this target now: the first direct heal effect through the core's own bonus pipeline (spell
+// power, talents, auras), so the number follows the healer's gear and level. 0 when the spell has no direct heal.
+uint32 EstimateHeal(Player* bot, Unit* target, SpellInfo const* info)
+{
+    for (uint8 i = 0; i < MAX_SPELL_EFFECTS; ++i)
+    {
+        if (info->Effects[i].Effect != SPELL_EFFECT_HEAL)
+            continue;
+        int32 const base = info->Effects[i].CalcValue(bot);
+        return bot->SpellHealingBonusDone(target, info, i, uint32(base > 0 ? base : 0), HEAL);
+    }
+    return 0;
+}
+}  // namespace
+
+uint32 HealPartyMemberAction::CheaperHeal(Unit* target)
+{
+    std::size_t count = 0;
+    HealChoicePolicy::SpellCost const* costs = HealChoicePolicy::HealsOf(bot->getClass(), count);
+    if (!costs)
+        return 0;
+
+    // The spell this action casts, by the id the bot knows it under; one that is not in the class table (a heal over time,
+    // a Holy Power heal, an area heal) is left alone before anything is measured.
+    uint32 const plannedId = AI_VALUE2(uint32, "spell id", spell);
+    bool listed = false;
+    for (std::size_t i = 0; i < count; ++i)
+        listed = listed || costs[i].spellId == plannedId;
+    if (!listed)
+        return 0;
+
+    if (bot->HasAura(HealChoicePolicy::NATURES_SWIFTNESS_AURA))
+        return 0;
+
+    uint32 const maxHealth = target->GetMaxHealth();
+    uint32 const health = target->GetHealth();
+    HealChoicePolicy::Situation const situation = { maxHealth > health ? maxHealth - health : 0, uint32(target->GetHealthPct()),
+        sPlayerbotAIConfig->criticalHealth, uint32(BotGetPowerPct(bot, POWER_MANA)), bot->IsInCombat() };
+    if (HealChoicePolicy::ModeFor(situation) == HealChoicePolicy::Mode::Keep)
+        return 0;
+
+    HealChoicePolicy::Option options[HealChoicePolicy::MAX_OPTIONS];
+    std::size_t used = 0;
+    for (std::size_t i = 0; i < count && used < HealChoicePolicy::MAX_OPTIONS; ++i)
+    {
+        SpellInfo const* info = sSpellMgr->GetSpellInfo(costs[i].spellId);
+        // The planned spell already passed the action's own tests; the others must be castable on this target right now.
+        if (!info || (costs[i].spellId != plannedId && !botAI->CanCastSpell(costs[i].spellId, target)))
+            continue;
+        uint32 const heal = EstimateHeal(bot, target, info);
+        if (!heal)
+            continue;
+        uint32 cost = costs[i].costTenths;
+        if (costs[i].spellId == HealChoicePolicy::FLASH_OF_LIGHT)
+            if (Aura const* stacks = bot->GetAura(HealChoicePolicy::SELFLESS_HEALER_STACKS_AURA))
+                cost = HealChoicePolicy::FlashOfLightCost(cost, stacks->GetStackAmount());
+        options[used++] = { costs[i].spellId, cost, heal, info->CalcCastTime(bot->getLevel()) };
+    }
+
+    uint32 const chosen = HealChoicePolicy::Choose(options, used, plannedId, situation);
+    return chosen == plannedId ? 0 : chosen;
+}
+
+bool HealPartyMemberAction::Execute(Event event)
+{
+    Unit* target = GetTarget();
+    if (target)
+    {
+        if (uint32 const cheaper = CheaperHeal(target))
+        {
+            time_t const now = time(nullptr);
+            if (!swapLoggedAt || now - swapLoggedAt >= HEAL_SWAP_LOG_GAP_SECONDS)
+            {
+                swapLoggedAt = now;
+                SF_LOG_INFO("playerbots", "[HEAL] %s casts spell %u instead of %s on %s at %u percent, mana %u percent",
+                            bot->GetName().c_str(), cheaper, spell.c_str(), target->GetName().c_str(), unsigned(target->GetHealthPct()),
+                            unsigned(BotGetPowerPct(bot, POWER_MANA)));
+            }
+            // A cast that does not start leaves the chain's own heal to try, so the member is never left unhealed.
+            if (botAI->CastSpell(cheaper, target))
+                return true;
+        }
+    }
+    return CastHealingSpellAction::Execute(event);
+}
 
 bool CastAoeHealSpellAction::isUseful() { return CastSpellAction::isUseful(); }
 

@@ -192,6 +192,16 @@ public:
 
     std::string const GetTargetName() override { return "party member to heal"; }
     std::string const getName() override { return PartyMemberActionNameSupport::getName(); }
+
+    // BT-730: the heal the chain chose is swapped for a cheaper direct heal of the same class when it would waste mana
+    // (Utils/HealChoicePolicy.h); every other action keeps its cast.
+    bool Execute(Event event) override;
+
+private:
+    // The spell id of a cheaper heal for this target, or 0 to cast the chosen one.
+    uint32 CheaperHeal(Unit* target);
+
+    time_t swapLoggedAt = 0;
 };
 
 class ResurrectPartyMemberAction : public CastSpellAction

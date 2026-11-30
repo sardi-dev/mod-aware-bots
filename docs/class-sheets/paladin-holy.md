@@ -271,6 +271,18 @@ A blessing on a member who never shows the aura is retried after 30, 60, 120, 24
 blessing is started below 60 percent mana (`Utils/BuffRecastPolicy.h`). Flash of Light costs 37.8 percent of base mana at
 level 60 against 12.6 percent for Holy Light, so the critical band is where it belongs.
 
+## Cheap-heal swap (2026-11-30, BT-730)
+
+Holy Shock 8.0 percent, Holy Light 12.6, Divine Light 36.0, Flash of Light 37.8 (data). When the chain's heal is about to be
+cast, `Utils/HealChoicePolicy.h` may swap it for a cheaper one of these that covers at least 60 percent of the missing health:
+always out of combat; in a fight under 40 percent mana for a member at or above the critical threshold; in a fight with mana
+to spare only when the chosen heal would land more than twice the missing health. Slave Pens, 13:02:06: Flash of Light on a
+member at 91 percent landed 496 of 5729; the swap turns that into Holy Shock or Holy Light. A member under the critical
+threshold in a fight keeps Flash of Light, the fast cast. The Flash of Light casts at 51 percent in the Underbog and Slave
+Pens runs were not this specialisation: they came from a Protection and a Retribution paladin (see their sheets), which know
+no Holy Light. Heals over time, Eternal Flame and Word of Glory are never swapped. Open (expert): inside the critical band a
+member at 15 to 25 percent could still take Holy Light when the damage rate allows the 2.5 s cast.
+
 ## Cooldowns and defensives
 
 Order from wowtbc (raid and defensive): Divine Favor, Avenging Wrath, Holy Avenger, Guardian of Ancient Kings, Lay on Hands,

@@ -326,6 +326,15 @@ heal is needed and only adds the cheap healing-by-damage when nobody is hurt bad
   exception); in the open world "healer dps" casts Shadow Word: Pain, Penance, Holy Fire, Smite when every member is at
   85% or more and mana is above a threshold (`GenericTriggers.cpp:HealerShouldAttackTrigger`, `GenericPriestStrategy.cpp:119-139`).
 
+## Cheap-heal swap (2026-11-30, BT-730)
+
+The direct heals of this class cost Heal 1.9 percent of base mana, Flash Heal 5.9, Greater Heal 5.9 (data). When the chain's heal is about to be cast, `Utils/HealChoicePolicy.h` may swap it
+for a cheaper direct heal that covers at least 60 percent of the missing health: always out of combat; in a fight under 40
+percent mana for a member at or above the critical threshold; in a fight with mana to spare only when the chosen heal would
+land more than twice the missing health. Heal is the cheap cast; Flash Heal and Greater Heal give way to it for a deficit it covers. A member under the critical threshold in a fight keeps the chain's choice.
+Heals over time, absorbs and area heals are never swapped. The swap is said as a `[HEAL] ... casts spell N instead of ...`
+line, at most once every 15 seconds per healer.
+
 ## Differences from the guide (5.4.8 against MoP Classic)
 
 - Both guides are level 90. Heal is level 28, Greater Heal 34, Renew 26, Prayer of Healing 46, Binding Heal 48,

@@ -292,7 +292,9 @@ to drink between pulls. Divine Plea is a Holy spell, not Protection's.
 With a living healer within heal distance and in sight, the tank casts Flash of Light only on a member under the
 critical threshold (20 percent); with no healer in reach it heals from 45 percent as before (`Utils/TankOffhealPolicy.h`,
 trigger `paladin tank offheal`). A Slave Pens run at level 60 had the tank spend its mana on 11 Flash of Light casts, most
-of it overheal, while the healer was healing the same members.
+of it overheal, while the healer was healing the same members. Out of combat the same rule applies to the top-up line
+(`paladin top up`, BT-731): with a healer in reach only a member under the critical threshold, with none a member under the
+medium threshold.
 
 ## Differences from the guide (5.4.8 against MoP Classic)
 

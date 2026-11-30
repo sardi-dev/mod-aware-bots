@@ -93,6 +93,17 @@ bool PaladinTankOffhealTrigger::IsActive()
                                       sPlayerbotAIConfig->lowHealth, sPlayerbotAIConfig->criticalHealth);
 }
 
+bool PaladinTopUpTrigger::IsActive()
+{
+    // The base trigger fires for the lowest member under the medium threshold; with a healer in reach the policy narrows it to
+    // a member about to die. Out of combat the old lines cast Flash of Light (37.8 percent of base mana) from the almost full
+    // threshold, for a deficit the food and the drink repair for free.
+    if (!PartyMemberLowHealthTrigger::IsActive())
+        return false;
+    return TankOffhealPolicy::MayHeal(HealerInReach(bot), AI_VALUE2(uint8, "health", GetTargetName()),
+                                      sPlayerbotAIConfig->mediumHealth, sPlayerbotAIConfig->criticalHealth);
+}
+
 bool RetHurtDevotionTrigger::IsActive()
 {
     return BotSkill::Uses(bot, BotSkillMath::Tier::GOOD) && !bot->HasSpellCooldown(31821) &&

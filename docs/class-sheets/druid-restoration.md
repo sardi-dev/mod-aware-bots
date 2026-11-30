@@ -175,6 +175,15 @@ As above, plus:
 - **Nothing to heal:** in a dungeon nothing (healer dps is off on dungeon maps); in the open world Moonfire and Wrath when
   every member is at 85% or more and mana is above the threshold (`GenericTriggers.cpp:434`).
 
+## Cheap-heal swap (2026-11-30, BT-730)
+
+The direct heals of this class cost Nourish 10.2 percent of base mana, Healing Touch 28.9, Regrowth 29.7 (data). When the chain's heal is about to be cast, `Utils/HealChoicePolicy.h` may swap it
+for a cheaper direct heal that covers at least 60 percent of the missing health: always out of combat; in a fight under 40
+percent mana for a member at or above the critical threshold; in a fight with mana to spare only when the chosen heal would
+land more than twice the missing health. Nourish is the cheap cast; Healing Touch and Regrowth give way to it for a deficit it covers. A member under the critical threshold in a fight keeps the chain's choice.
+Heals over time, absorbs and area heals are never swapped. The swap is said as a `[HEAL] ... casts spell N instead of ...`
+line, at most once every 15 seconds per healer.
+
 ## Differences from the guide (5.4.8 against MoP Classic)
 
 - Both guides are level 90. Efflorescence, Wild Mushroom, Genesis and Wild Growth are levels 82 to 88 or 76; below those

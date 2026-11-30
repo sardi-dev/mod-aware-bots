@@ -43,6 +43,18 @@ public:
     bool IsActive() override;
 };
 
+// BT-731: the Flash of Light top-up of a Retribution or Protection paladin out of combat (TankOffhealPolicy.h): with a healer
+// in reach only for a member about to die, with none below the medium health threshold.
+class PaladinTopUpTrigger : public PartyMemberLowHealthTrigger
+{
+public:
+    PaladinTopUpTrigger(PlayerbotAI* botAI)
+        : PartyMemberLowHealthTrigger(botAI, "paladin top up", sPlayerbotAIConfig->mediumHealth)
+    {
+    }
+    bool IsActive() override;
+};
+
 class RetExpertApproachTrigger : public EnemyOutOfMeleeTrigger
 {
 public:

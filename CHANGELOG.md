@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Cheaper heal when the chosen one would waste mana** (2026-11-30)
+  - Summary: When a healer's chain has chosen a direct heal, a scored list of the class's direct heals (paladin Holy Shock, Holy Light, Divine Light, Flash of Light; priest Heal, Flash Heal, Greater Heal; shaman Healing Wave, Greater Healing Wave, Healing Surge; druid Nourish, Healing Touch, Regrowth) may swap it for a cheaper one that covers at least 60 percent of the missing health. Out of combat the cheapest covering heal always wins; in a fight it wins under 40 percent mana, and with mana to spare it wins when the chosen heal would land more than twice the missing health. A member under the critical threshold in a fight keeps the chain's choice, a free Flash of Light (three Selfless Healer stacks) is never swapped, and heals over time, absorbs and area heals are left alone. The estimate comes from the core's own heal numbers, so it follows gear and level. A swap writes a `[HEAL] ... casts spell N instead of ...` line at most every 15 seconds per healer.
+  - Why: In the Slave Pens run a Holy paladin cast Flash of Light (37.8 percent of base mana) on members at 91 and 88 percent, which landed 496 and 655 health; Holy Light costs 12.6 percent and Holy Shock 8.
 - **Members do not walk back to a corpse while the group moves on** (2026-11-30)
   - Summary: Out of combat in a five-player dungeon behind a player leader, a bot picks and walks to a loot target only while the corpse is within 25 yards of it and the bot is within 30 yards of the leader; a corpse within 6 yards is still taken. A target the group has left behind is dropped without a skip and the bot follows; the drop writes one `[LOOT]` line. Raids, groups led by a bot and bots alone are unchanged.
   - Why: In The Slave Pens proof run three of four bots spent a minute 30 to 107 yards from the leader because they kept a loot target after the group walked on, the leader waited 126 seconds for stragglers on the patrol routes, and the tank's group was strung out along 100 yards of corridor when a pack met the leader.
@@ -169,6 +172,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Retribution and Protection paladins no longer top up members with Flash of Light while a healer is there** (2026-11-30)
+  - Summary: The out-of-combat Flash of Light lines of paladins that are not Holy (three triggers: medium, low, critical health) are one trigger, `paladin top up`. With a living healer in reach it answers only a member under the critical threshold; with none it answers a member under the medium threshold, as before.
+  - Why: Underbog and Slave Pens runs showed non-Holy paladins casting Flash of Light (37.8 percent of base mana) on members at 51 percent right after a revive, spending the mana the group then waited for.
 - **Healers and tanks stop spending the mana pool on blessings and overlapping heals** (2026-11-30)
   - Summary: A paladin's blessing on a member who never shows the aura now waits twice as long after each cast (30 s up
     to 10 minutes, remaining there until the aura is seen or the target changes) and is not started below 60 percent mana. Critical members take priority over the Grievous Wound bonus, and a wounded tank is healed to full. The party heal target skips a member another healer is
