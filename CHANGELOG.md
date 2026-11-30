@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Shadow Labyrinth and Old Hillsbrad strategies** (2026-11-30)
+  - Summary: Added initial encounter targeting, positioning, interrupt and escort protection for both dungeons.
+  - Why: Bots need to respond to boss mechanics and defend the escort.
 - **One-way dungeon drops** (2026-11-30)
   - Summary: Group followers use the shaft to Anub'arak when the navmesh cannot connect them to their leader, walking to the edge and jumping to the lower floor.
   - Why: The shaft is a one-way drop with no navmesh link, leaving followers stranded above their group.

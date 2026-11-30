@@ -64,7 +64,7 @@ The module builds on mod-playerbots for AzerothCore and the Legends of Azeroth 5
 | One-way dungeon drops | Followers walk to the edge and jump down the shaft to Anub'arak when the navmesh cannot reach their group below | `src/Utils/DropLinkPolicy.h` | In development |
 | Ledge recovery | A bot stranded on a ledge above its leader searches up to 30 yd for a way down to the leader's floor and walks off in view, never vanishing | `src/Utils/LedgeWalkOffPolicy.h` | beta |
 | Water | Bots swim at the surface and dive to a target deep under it | `AiPlayerbot.SurfaceSwimAllMaps` | beta |
-| Dungeon strategies | Boss mechanics for 50 dungeons from the original game through the 5.4.8 dungeons, including The Blood Furnace, The Slave Pens and Mana-Tombs (in development) | `src/strategy/dungeons/` | beta (mostly inherited) |
+| Dungeon strategies | Boss mechanics for 52 dungeons from the original game through the 5.4.8 dungeons, including The Blood Furnace, The Slave Pens, Mana-Tombs, Shadow Labyrinth and Old Hillsbrad Foothills (In development) | `src/strategy/dungeons/` | beta (mostly inherited) |
 
 ## Raids
 

@@ -47,6 +47,7 @@
 #include "NexStrategy.h"
 #include "OCStrategy.h"
 #include "PoSStrategy.h"
+#include "ACotStrategy.h"
 #include "BFStrategy.h"
 #include "SPStrategy.h"
 #include "MTStrategy.h"
@@ -69,6 +70,8 @@ public:
         creators["maraudon"] = &DungeonStrategyContext::maraudon;
         // ...
 
+        creators["tbc-shadow-labyrinth"] = &DungeonStrategyContext::tbc_sl;
+        creators["tbc-old-hillsbrad"] = &DungeonStrategyContext::tbc_oh;
         creators["tbc-blood-furnace"] = &DungeonStrategyContext::tbc_bf;
         creators["tbc-slave-pens"] = &DungeonStrategyContext::tbc_sp;
         creators["tbc-mana-tombs"] = &DungeonStrategyContext::tbc_mt;
@@ -129,6 +132,8 @@ public:
 private:
     static Strategy* maraudon(PlayerbotAI* ai) { return new MaraudonStrategy(ai); }
     // #569 wave C (AC Ai/Dungeon/DungeonStrategyContext.h)
+    static Strategy* tbc_sl(PlayerbotAI* botAI) { return new TbcShadowLabyrinthStrategy(botAI); }
+    static Strategy* tbc_oh(PlayerbotAI* botAI) { return new TbcOldHillsbradStrategy(botAI); }
     static Strategy* tbc_bf(PlayerbotAI* botAI) { return new TbcDungeonBloodFurnaceStrategy(botAI); }
     static Strategy* tbc_sp(PlayerbotAI* botAI) { return new TbcDungeonSlavePensStrategy(botAI); }
     static Strategy* tbc_mt(PlayerbotAI* botAI) { return new TbcDungeonManaTombsStrategy(botAI); }
