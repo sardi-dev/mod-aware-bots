@@ -37,6 +37,7 @@
 #include "PlayerbotSpec.h"
 #include "Playerbots.h"
 #include "PositionValue.h"
+#include "PullOpen.h"
 #include "PvpInterrupt.h"
 #include "ServerFacade.h"
 #include "SharedDefines.h"
@@ -138,6 +139,12 @@ bool PetAttackTrigger::IsActive()
         return false;
     }
     if (bot->GetMap()->IsDungeon() && bot->GetGroup() && !target->IsInCombat())
+    {
+        return false;
+    }
+    // BT-740: the pet charged the marked mob in the second of the mark, ahead of the tank's first hit, and held it with
+    // Growl; it opens after the tank like the damage dealers.
+    if (PullOpen::WaitsForTank(bot, target))
     {
         return false;
     }
@@ -469,6 +476,12 @@ bool HealerShouldAttackTrigger::IsActive()
     // nobody can help me
     if (botAI->GetNearGroupMemberCount(sPlayerbotAIConfig->sightDistance) <= 1)
         return true;
+
+    // BT-740: a healer's damage spell (Holy Shock) opened four of twelve Slave Pens pulls ahead of the tank, and the
+    // mob then went for the healer. The healer waits for the tank's first hits like the damage dealers.
+    Unit* attackTarget = AI_VALUE(Unit*, "current target");
+    if (attackTarget && PullOpen::WaitsForTank(bot, attackTarget))
+        return false;
 
     if (AI_VALUE2(uint8, "health", "party member to heal") < sPlayerbotAIConfig->almostFullHealth)
         return false;

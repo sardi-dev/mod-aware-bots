@@ -4,6 +4,9 @@
 #include "DpsThreatPolicy.h"
 #include "DpsOffhealPolicy.h"
 #include "DpsCooldownPolicy.h"
+#include "GenericActions.h"
+#include "PullOpen.h"
+#include "PullOpenPolicy.h"
 #include "PvpBurst.h"
 #include "Creature.h"
 #include <set>
@@ -19,7 +22,7 @@ float ThreatMultiplier::GetValue(Action* action)
         return 1.0f;
     }
 
-    if (!action || action->getThreatType() == Action::ActionThreatType::None)
+    if (!action)
         return 1.0f;
 
     if (!AI_VALUE(bool, "group"))
@@ -32,9 +35,26 @@ float ThreatMultiplier::GetValue(Action* action)
         (spell && DpsThreatPolicy::IsInterruptOrControl(spell->getSpell()));
     if (exempt)
         return 1.0f;
-    Unit* target = action->GetTarget();
-    bool const victimIsBot = target && target->GetVictim() == botAI->GetBot();
+
+    // BT-740: nobody opens on a mob the tank has not touched. The auto attacks and the melee swing carry no threat type,
+    // so they are named here; the engaged test of the marked pull is not enough, the tank's first hit comes later.
     bool const area = action->getThreatType() == Action::ActionThreatType::Aoe;
+    bool const opens = dynamic_cast<MeleeAction*>(action) || area ||
+        action->getThreatType() == Action::ActionThreatType::Single ||
+        (spell && PullOpenPolicy::IsAutoAttackSpell(spell->getSpell()));
+    if (!opens)
+        return 1.0f;
+
+    Unit* target = action->GetTarget();
+    if (target && PullOpen::WaitsForTank(botAI->GetBot(), target))
+        return 0.0f;
+    if (area && target && PullOpen::AreaWakesBystanders(botAI, target))
+        return 0.0f;
+
+    if (action->getThreatType() == Action::ActionThreatType::None)
+        return 1.0f;
+
+    bool const victimIsBot = target && target->GetVictim() == botAI->GetBot();
     uint8 const areaThreat = area ? AI_VALUE2(uint8, "threat", "aoe") : 0;
     uint8 const singleThreat = AI_VALUE2(uint8, "threat", "current target");
     if (DpsThreatPolicy::Block(false, victimIsBot, area, singleThreat, areaThreat))

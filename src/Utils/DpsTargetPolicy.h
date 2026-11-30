@@ -17,6 +17,25 @@ inline Priority Rank(bool healerVictim, bool otherNonTankVictim, bool skull, boo
     if (tankTarget) return TankTarget;
     return Existing;
 }
+
+// BT-741: what the pick compares. The candidates came out of a std::set of pointers, so two units of the same rank were
+// chosen by their memory address: a bot could swap between mobs of a pack from one tick to the next, and two bots
+// picked differently. Within one rank the weakest dies first (a pack on the healer loses an attacker soonest), then the
+// nearest (no walking), then the lower guid, so that the same group in the same fight picks the same mob every time.
+struct Candidate
+{
+    Priority rank;
+    std::uint64_t health;
+    float distance;
+    std::uint64_t guid;
+};
+inline bool PreferOver(Candidate const& a, Candidate const& b)
+{
+    if (a.rank != b.rank) return a.rank < b.rank;
+    if (a.health != b.health) return a.health < b.health;
+    if (a.distance != b.distance) return a.distance < b.distance;
+    return a.guid < b.guid;
+}
 inline bool Keep(bool valid, std::uint32_t now, std::uint32_t since)
 { return valid && std::uint32_t(now - since) < StickinessMs; }
 

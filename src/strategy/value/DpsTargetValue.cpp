@@ -423,7 +423,7 @@ Unit* DpsTargetValue::Calculate()
         GuidSet const exclusions = GatherStrategyTargetExclusions(botAI, TargetValueExclusionType::Dps);
         Unit* best = nullptr;
         Unit* sticky = nullptr;
-        DpsTargetPolicy::Priority bestRank = DpsTargetPolicy::Existing;
+        DpsTargetPolicy::Candidate bestCandidate{ DpsTargetPolicy::Existing, 0, 0.0f, 0 };
         for (Unit* unit : candidates)
         {
             if (!unit || !unit->ToCreature() || unit == held || !unit->IsAlive() || !unit->IsInCombat() ||
@@ -439,7 +439,9 @@ Unit* DpsTargetValue::Calculate()
                 unit->GetGUID() == group->GetTargetIcon(DpsTargetPolicy::SkullIcon),
                 unit->GetGUID() == group->GetTargetIcon(DpsTargetPolicy::CrossIcon),
                 tankTargets.count(unit->GetGUID()) != 0);
-            if (rank < bestRank) { bestRank = rank; best = unit; }
+            if (rank == DpsTargetPolicy::Existing) continue;
+            DpsTargetPolicy::Candidate const candidate{ rank, unit->GetHealth(), bot->GetDistance(unit), unit->GetGUID() };
+            if (!best || DpsTargetPolicy::PreferOver(candidate, bestCandidate)) { bestCandidate = candidate; best = unit; }
         }
         uint32 const now = getMSTime();
         if (DpsTargetPolicy::Keep(sticky != nullptr, now, stickySince)) return sticky;

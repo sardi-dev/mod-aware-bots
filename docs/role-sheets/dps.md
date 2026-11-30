@@ -1,6 +1,6 @@
 # Role sheet: damage dealer (all damage specialisations)
 
-- **Status:** draft of 2026-11-12, first version, written from reading the code at `main` (commit b518acb, with BT-155
+- **Status:** draft of 2026-11-12, state tables updated 2026-11-17 and 2026-11-30 (section 15); first version written from reading the code at `main` (commit b518acb, with BT-155
   `77fb012` in it). Nothing here was run and no log of a damage dealer fight was available beyond the Deadmines diagnosis.
   A line is **read** when a call site was read, **inference** when it follows from the code but no log shows it, **to check
   live** when only a test can tell. Levels, ids and costs come from the class sheets (`docs/class-sheets/`, 5.4.8 data); this
@@ -42,6 +42,10 @@ branch), with the ledger row:
 | 11 | pets follow the bot's target | open, mitigated by the target order of gap 3 |
 | 12 | positioning (spread, walk to the tank, cone avoidance) | partly: avoid aoe for group damage dealers (BT-161, BT-294); no spreading |
 | 13 | dispels by damage dealers | not read |
+| 14 | nobody opens before the tank's first hit (damage dealers, healer damage, hunter pet) | done in code 2026-11-30, BT-740 (`PullOpenPolicy.h`, `PullOpen.cpp`); not run live |
+| 15 | an area spell does not reach a creature nobody pulled | done in code 2026-11-30, BT-742 (`PullOpenPolicy::AreaWakesBystanders`); not run live |
+| 16 | same pick for equal ranks (was set order by pointer) | done in code 2026-11-30, BT-741 (`DpsTargetPolicy::PreferOver`) |
+| 17 | hunter pet Growl keeps firing in a group; damage over time on far attackers pulls them | open, BT-743, BT-744 (section 15) |
 
 Measured since 2026-11-17: every fight of a damage dealer in a group writes a `[DPSFIGHT]` line (damage per second, casts,
 cooldowns by fight weight, skill tier); `tools/dps_by_spec.py` reads them. Per specialisation status:
@@ -73,9 +77,14 @@ cooldowns by fight weight, skill tier); `tools/dps_by_spec.py` reads them. Per s
 - The damage dealer opens when the mob has the tank on its threat list (the mob enters the attackers of the group) and then
   limits itself by threat (core): single target actions stop at 80 percent of the highest tank threat on the current target,
   area actions at 50 percent of the highest over all attackers (`ThreatStrategy.cpp` `ThreatMultiplier`, `ThreatValues.cpp`).
-  A tank with no threat on a mob that is already fighting reads as 100 percent, so nobody starts on a mob the tank has not
-  touched. This is the waiting rule. It exists only when a human is the master (gap 2) and it also stops things it should not
-  (gap 1).
+  With no tank threat on the target the value reads 0 (BT-161, so that an untouched mob cannot hold a group for good), and
+  the threat limit alone therefore never makes anyone wait. The waiting rule is `PullOpenPolicy` (BT-740, 2026-11-30): in a
+  five-player dungeon group with a living tank, a damage dealer's damage spell, auto attack and melee swing, a healer's
+  damage spell ("healer should attack") and a hunter pet's attack wait while the tank has no threat on the target and no
+  group member is being hit by it, for at most 5 s from the bot's first look at the target (`PullOpen.cpp`,
+  `ThreatMultiplier`, `PetAttackTrigger`, `HealerShouldAttackTrigger`). Interrupts, crowd control, heals and buffs never
+  wait. The marked pull's own hold (`HoldMarkForTank`) ends when the mob is engaged, which the tank's attack start already
+  causes; the tank's first hit comes 2 to 9 s later, and this rule covers that gap.
 - Expert: burst cooldowns are held until the tank has threat and then used at once on a boss or elite pack (section 5).
 - Ranged damage dealers stand at spell range (28.5 yd, `AiPlayerbot.SpellDistance`) from their target or closer to the
   group; melee stand behind the mob (`behind` strategy, `AiFactory.cpp:574`).
@@ -366,3 +375,31 @@ syntax-checked only until the maintainer builds.
    exemptions are in. Alternative: leave bot-led groups without it.
 5. **Cooldown rule.** Recommended: 3 minute cooldowns on elite packs and bosses only, including Bloodlust and Heroism.
    Alternative: keep today's "outmatched" test (a level based guess).
+
+## 15. Measured on 2026-11-30 (Slave Pens and Underbog proof runs, build 65d, level 60 and 61 test group)
+
+Source: `logs/proof/outland-slave_pens.headless.probe3.*` and `outland-underbog.headless.probe3.*` (client log lines `DMG`,
+`MELEE`, `AURA`, `SMSG_ATTACKSTART`; the world log of these runs holds no `[DPSFIGHT]`, `[PULL]` or `[MARKPULL]` lines).
+Guids: 83 Otherion (arcane mage), 148 Casterrino (holy paladin), 160 Lavinia (marksmanship hunter), 170 Asca (protection
+paladin), the hunter pet is the creature `0xF14000D500000004` (low guid 4). A creature's "first touch" is the first damage,
+melee hit or non-removal aura of a group member or the pet on it; "mob first" means it hit the group before that.
+
+| Measure | Slave Pens (12 pulls, 5 marked) | Underbog (7 pulls, 2 marked) |
+|---------|---------------------------------|------------------------------|
+| Marked pulls where a non-tank touched the mark before the tank's first hit | 5 of 5 (Lavinia's Hunter's Mark at mark +1 s in 4, Casterrino's Holy Shock at +1 s in 3; tank first hit at +1, +2, +2, +5, +9 s) | 0 of 2 (Casterrino acted as the tank here, first hit at +4 and +6 s; the others followed at +5 to +8 s) |
+| Fights with no fight open that a non-tank started (first touch) | 5 of 10 (healer Holy Shock x4, hunter x1) | 2 of 7 (Judgement, Nether Tempest) |
+| Same second as the mark | `SMSG_ATTACKSTART` of the tank and of the hunter pet on the marked mob at the mark second in 5 of 5 | not seen |
+| Hunter pet as the first victim of a mob | 9 of about 45 creatures; Growl (2649) cast by the pet 63 times in 10 min, every 3 s in each fight | pet Growl not seen |
+| Area spells that first touched an unpulled creature | Frost Nova x3 and Blizzard x1 on Wastewalkers (entries 17963 and 17964), they hit the group 1 to 6 s later; Explosive Trap on Technicians | Flamestrike and Arcane Explosion on a pack member, 1 to 2 s before it hit |
+| Damage over time on attackers far from the fight | Nether Tempest on Collaborators at 13:04:39 and 13:04:41, which hit the group 11 and 22 s later (the 15 creature pull) | none |
+| Damage on a breakable crowd control target | not measurable: no polymorph, sap, trap or repentance was cast in either run (only stuns and Ring of Frost) | same |
+
+The 13:04 pull (Collaborator, Technicians, Mennu on patrol): the mark at 13:04:10, the tank's first Judgement at 13:04:12 (2 s
+after the mark, 1 s after Holy Shock), Technicians first touched by the tank's Exorcism at :14, the hunter's Explosive Trap and
+Hunter's Mark on more Technicians at :34 to :35, Mennu as the hunter's current target at :36 with 21 hostiles near; the patrol
+itself is the tank's separate fix, the damage dealers' share is the chain above.
+
+Inference, not shown by the logs: the cause of the pet's charge at the mark second is the "pet attack" trigger (the mob is
+in combat as soon as the tank attacks, which satisfies its dungeon check); the pet's Growl keeps firing although
+`TogglePetSpellAutoCastAction` turns it off for a group with a tank, so the toggle probably does not run or does not stick
+(to check live: `.pet` autocast list of the hunter bot, with `[DEFEND]` lines).
