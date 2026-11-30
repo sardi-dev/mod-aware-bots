@@ -107,7 +107,12 @@ public:
     bool isUseful() override;
 };
 
-DEBUFF_CHECKISOWNER_ACTION(CastSerpentStingAction, "serpent sting");
+class CastSerpentStingAction : public CastDebuffSpellAction
+{
+public:
+    CastSerpentStingAction(PlayerbotAI* ai) : CastDebuffSpellAction(ai, "serpent sting", true) {}
+    bool isUseful() override;
+};
 
 BEGIN_RANGED_SPELL_ACTION(CastWyvernStingAction, "wyvern sting")
 END_SPELL_ACTION()
@@ -274,6 +279,7 @@ class CastExplosiveTrapAction : public CastSpellAction
 {
 public:
     CastExplosiveTrapAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "explosive trap") {}
+    bool isUseful() override;
 };
 
 class CastSerpentStingOnAttackerAction : public CastDebuffSpellOnAttackerAction

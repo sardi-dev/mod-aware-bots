@@ -9,6 +9,7 @@
 #include "DBCStores.h"
 #include "GenericSpellActions.h"
 #include "HunterTriggers.h"
+#include "FightSafety.h"
 #include "Playerbots.h"
 
 bool CastAspectOfTheHawkAction::isUseful()
@@ -16,7 +17,32 @@ bool CastAspectOfTheHawkAction::isUseful()
     return !bot->HasSpell(109260) && !bot->HasAura(5118) && !bot->HasAura(13159) && CastBuffSpellAction::isUseful();
 }
 
-bool CastHuntersMarkAction::isUseful() { return CastDebuffSpellAction::isUseful(); }
+bool CastHuntersMarkAction::isUseful()
+{
+    return FightSafety::SpreadTarget(bot, GetTarget(), AI_VALUE(Unit*, "current target")) && CastDebuffSpellAction::isUseful();
+}
+
+bool CastSerpentStingAction::isUseful()
+{
+    return FightSafety::SpreadTarget(bot, GetTarget(), AI_VALUE(Unit*, "current target")) && CastDebuffSpellAction::isUseful();
+}
+
+bool CastExplosiveTrapAction::isUseful()
+{
+    Unit* target = GetTarget();
+    if (!FightSafety::SpreadTarget(bot, target, AI_VALUE(Unit*, "current target")))
+        return false;
+    // Cover both the selected destination and the hunter when the launcher is off.
+    bool const launched = botAI->HasAura("trap launcher", bot);
+    if (bot->GetDistance(target) + 10.0f > sPlayerbotAIConfig->sightDistance)
+        return false;
+    for (BotGuid guid : AI_VALUE(GuidVector, "nearest npcs"))
+        if (Unit* unit = botAI->GetUnit(guid))
+            if (unit->IsAlive() && bot->IsValidAttackTarget(unit) && (target->IsWithinDistInMap(unit, 10.0f) ||
+                (!launched && bot->IsWithinDistInMap(unit, 10.0f))) && !FightSafety::Engaged(bot, unit))
+                return false;
+    return CastSpellAction::isUseful();
+}
 
 // #380: 5.4.8 Kill Command 34026 "The pet must be within 25 yards of the target to Kill Command" (Wowhead mop-classic
 // tooltip spell 34026, 2026-10-05). AC has no such gate (WotLK), but the BM trail showed 34026 BAD_TARGETS (13) x16.

@@ -97,6 +97,7 @@ public:
     }
 
     Value<Unit*>* GetTargetValue() override;
+    bool isUseful() override;
     std::string const getName() override { return spell + " on attacker"; }
     // ActionThreatType getThreatType() override { return ActionThreatType::Aoe; }
 };
@@ -111,6 +112,7 @@ public:
     }
 
     Value<Unit*>* GetTargetValue() override;
+    bool isUseful() override;
     std::string const getName() override { return spell + " on attacker"; }
     // ActionThreatType getThreatType() override { return ActionThreatType::Aoe; }
 };

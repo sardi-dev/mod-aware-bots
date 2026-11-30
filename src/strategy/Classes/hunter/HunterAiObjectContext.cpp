@@ -71,6 +71,7 @@ public:
         // The 7 the #149 port already had: "hunters pet dead" (:68), "hunters pet medium health" (:70),
         // "no stings" (:67), "no track" (:79), "concussive shot on snare target" (:82),
         // "tranquilizing shot enrage" (:90), "tranquilizing shot magic" (:91).
+        creators["hunter has pet"] = &HunterTriggerFactoryInternal::hunter_has_pet;
         creators["black arrow"] = &HunterTriggerFactoryInternal::black_arrow;                        // AC :66
         creators["no stings"] = &HunterTriggerFactoryInternal::no_stings;                              // AC :67
         creators["hunters pet dead"] = &HunterTriggerFactoryInternal::hunters_pet_dead;              // AC :68
@@ -140,6 +141,7 @@ private:
     static Trigger* aspect_of_the_hawk(PlayerbotAI* botAI) { return new BuffTrigger(botAI, "aspect of the hawk"); }
     static Trigger* trueshot_aura(PlayerbotAI* botAI) { return new TrueshotAuraTrigger(botAI); }
     static Trigger* no_track(PlayerbotAI* botAI) { return new NoTrackTrigger(botAI); }
+    static Trigger* hunter_has_pet(PlayerbotAI* botAI) { return new HunterHasPetTrigger(botAI); }
     static Trigger* serpent_sting_on_attacker(PlayerbotAI* botAI) { return new SerpentStingOnAttackerTrigger(botAI); }
     static Trigger* pet_not_happy(PlayerbotAI* botAI) { return new HunterPetNotHappy(botAI); }
     static Trigger* concussive_shot_on_snare_target(PlayerbotAI* botAI) { return new ConcussiveShotOnSnareTargetTrigger(botAI); }

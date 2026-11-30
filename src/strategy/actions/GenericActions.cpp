@@ -6,6 +6,8 @@
 #include "GenericActions.h"
 
 #include "CreatureAI.h"
+#include "FightSafetyPolicy.h"
+#include "PlayerbotSpec.h"
 #include "Playerbots.h"
 
 bool MeleeAction::isUseful()
@@ -52,12 +54,18 @@ bool TogglePetSpellAutoCastAction::Execute(Event event)
             continue;
 
         bool shouldApply = true;
-        // Hunter sheet: a tank holds aggro in a group; solo pets should Growl.
-        if (bot->getClass() == CLASS_HUNTER && sSpellMgr->GetFirstSpellInChain(spellId) == 2649 && bot->GetGroup())
+        // Check every living group tank, including one outside the main tank value's sight and LOS limits.
+        if (bot->getClass() == CLASS_HUNTER && sSpellMgr->GetFirstSpellInChain(spellId) == 2649)
         {
-            Unit* tank = AI_VALUE(Unit*, "main tank");
-            if (tank && tank != bot)
-                shouldApply = false;
+            bool hasLivingOtherTank = false;
+            if (Group* group = bot->GetGroup())
+                for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+                {
+                    Player* member = ref->GetSource();
+                    if (member && FightSafetyPolicy::IsLivingOtherTank(PlayerBotSpec::IsTank(member), member->IsAlive(), member == bot))
+                        hasLivingOtherTank = true;
+                }
+            shouldApply = FightSafetyPolicy::PetTauntEnabled(hasLivingOtherTank);
         }
         // spellId == 4511 || spellId == 54424 || spellId == 57564 || spellId == 57565 ||
         // spellId == 57566 || spellId == 57567 ||

@@ -45,7 +45,7 @@ branch), with the ledger row:
 | 14 | nobody opens before the tank's first hit (damage dealers, healer damage, hunter pet) | done in code 2026-11-30, BT-740 (`PullOpenPolicy.h`, `PullOpen.cpp`); not run live |
 | 15 | an area spell does not reach a creature nobody pulled | done in code 2026-11-30, BT-742 (`PullOpenPolicy::AreaWakesBystanders`); not run live |
 | 16 | same pick for equal ranks (was set order by pointer) | done in code 2026-11-30, BT-741 (`DpsTargetPolicy::PreferOver`) |
-| 17 | hunter pet Growl keeps firing in a group; damage over time on far attackers pulls them | open, BT-743, BT-744 (section 15) |
+| 17 | hunter pet Growl and damage over time on far attackers | addressed, BT-743, BT-744 (section 15) |
 
 Measured since 2026-11-17: every fight of a damage dealer in a group writes a `[DPSFIGHT]` line (damage per second, casts,
 cooldowns by fight weight, skill tier); `tools/dps_by_spec.py` reads them. Per specialisation status:
@@ -400,6 +400,8 @@ Hunter's Mark on more Technicians at :34 to :35, Mennu as the hunter's current t
 itself is the tank's separate fix, the damage dealers' share is the chain above.
 
 Inference, not shown by the logs: the cause of the pet's charge at the mark second is the "pet attack" trigger (the mob is
-in combat as soon as the tank attacks, which satisfies its dungeon check); the pet's Growl keeps firing although
-`TogglePetSpellAutoCastAction` turns it off for a group with a tank, so the toggle probably does not run or does not stick
-(to check live: `.pet` autocast list of the hunter bot, with `[DEFEND]` lines).
+in combat as soon as the tank attacks, which satisfies its dungeon check). The precise reason Growl stayed enabled in this
+run is not established; the old toggle depended on a sight- and line-of-sight-limited main tank value and was not scheduled
+by the ordinary noncombat hunter strategy.
+
+Hunter pets disable Growl while another living group member is a tank and enable it when no such tank remains. Spread debuffs require a creature to be in combat with the group and within 30 yd of a living tank or the engaged current target. Hunter's Mark follows the same rule. Explosive Trap also checks for unengaged hostile creatures near its landing point.

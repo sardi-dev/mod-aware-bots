@@ -49,6 +49,8 @@ void GenericHunterNonCombatStrategy::InitTriggers(std::vector<TriggerNode*>& tri
     triggers.push_back(new TriggerNode("hunter duel retarget",
                                        NextAction::array(0, new NextAction("attack duel opponent", 70.0f), nullptr)));
 
+    triggers.push_back(new TriggerNode("hunter has pet", NextAction::array(0, new NextAction("toggle pet spell", 60.0f), nullptr)));
+
     // BT-146: Trueshot Aura is passive in 5.4.8 and cannot be cast.
     // #434 (AC GenericHunterNonCombatStrategy.cpp:20-21): stones and oils still exist in 5.4.8 (capped by
     // weapon item level), so this edge is ported 1:1 (ImbueAction.cpp).
@@ -65,7 +67,7 @@ void GenericHunterNonCombatStrategy::InitTriggers(std::vector<TriggerNode*>& tri
 void HunterPetStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     triggers.push_back(new TriggerNode("no pet", NextAction::array(0, new NextAction("call pet 1", 60.0f), nullptr)));
-    triggers.push_back(new TriggerNode("has pet", NextAction::array(0, new NextAction("toggle pet spell", 60.0f), nullptr)));
+    triggers.push_back(new TriggerNode("hunter has pet", NextAction::array(0, new NextAction("toggle pet spell", 60.0f), nullptr)));
     triggers.push_back(new TriggerNode("hunters pet medium health", NextAction::array(0, new NextAction("mend pet", 60.0f), nullptr)));
     triggers.push_back(new TriggerNode("hunters pet dead", NextAction::array(0, new NextAction("revive pet", 60.0f), nullptr)));
 }

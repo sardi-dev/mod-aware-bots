@@ -171,6 +171,13 @@ public:
     bool IsActive() override;
 };
 
+// Reconcile a newly summoned pet before combat actions can leave Growl running.
+class HunterHasPetTrigger : public HasPetTrigger
+{
+public:
+    HunterHasPetTrigger(PlayerbotAI* ai) : HasPetTrigger(ai) { checkInterval = 1000; }
+};
+
 class SerpentStingOnAttackerTrigger : public DebuffOnAttackerTrigger
 {
 public:

@@ -1,6 +1,7 @@
 #include "AttackerWithoutAuraTargetValue.h"
 
 #include "Playerbots.h"
+#include "FightSafety.h"
 #include "Strategy.h"
 #include "TargetValue.h"
 
@@ -16,6 +17,9 @@ Unit* AttackerWithoutAuraTargetValue::Calculate()
     {
         Unit* unit = botAI->GetUnit(guid);
         if (!unit || !unit->IsAlive() || dynamicExclusions.find(guid) != dynamicExclusions.end())
+            continue;
+
+        if (!FightSafety::SpreadTarget(bot, unit, AI_VALUE(Unit*, "current target")))
             continue;
 
         // A damage over time would break a fear, polymorph or sap held on the unit.
@@ -52,6 +56,9 @@ Unit* MeleeAttackerWithoutAuraTargetValue::Calculate()
     {
         Unit* unit = botAI->GetUnit(guid);
         if (!unit || !unit->IsAlive() || dynamicExclusions.find(guid) != dynamicExclusions.end())
+            continue;
+
+        if (!FightSafety::SpreadTarget(bot, unit, AI_VALUE(Unit*, "current target")))
             continue;
 
         // A damage over time would break a fear, polymorph or sap held on the unit.

@@ -18,6 +18,7 @@
 #include "GenericSpellActions.h"
 #include "CheckMountStateAction.h"
 #include "HealChoicePolicy.h"
+#include "FightSafety.h"
 
 #include "BgTacticsIC.h"  // #675: IocBeyondAc::RamTarget
 #include "BgTacticsSA.h"  // #765: SotaBeyondAc::RamTarget
@@ -461,6 +462,16 @@ bool ResurrectPartyMemberAction::Execute(Event event)
     }
 
     return true;
+}
+
+bool CastDebuffSpellOnAttackerAction::isUseful()
+{
+    return FightSafety::SpreadTarget(bot, GetTarget(), AI_VALUE(Unit*, "current target")) && CastDebuffSpellAction::isUseful();
+}
+
+bool CastDebuffSpellOnMeleeAttackerAction::isUseful()
+{
+    return FightSafety::SpreadTarget(bot, GetTarget(), AI_VALUE(Unit*, "current target")) && CastDebuffSpellAction::isUseful();
 }
 
 Value<Unit*>* CastDebuffSpellOnAttackerAction::GetTargetValue()

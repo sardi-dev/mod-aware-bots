@@ -48,7 +48,7 @@ void GenericHunterStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 
     // Drop travel speed immediately when combat or a pull starts.
     triggers.push_back(new TriggerNode("hunter cancel travel aspect", NextAction::array(0, new NextAction("cancel hunter travel aspect", 80.0f), nullptr)));
-    triggers.push_back(new TriggerNode("has pet", NextAction::array(0, new NextAction("toggle pet spell", 24.0f), nullptr)));
+    triggers.push_back(new TriggerNode("hunter has pet", NextAction::array(0, new NextAction("toggle pet spell", 60.0f), nullptr)));
     triggers.push_back(new TriggerNode("often", NextAction::array(0, new NextAction("hunter rabid", 19.1f), nullptr)));
     // Hunter sheets: cooldowns for substantial pulls and the selected talent.
     triggers.push_back(new TriggerNode("hunter rapid fire pack", NextAction::array(0, new NextAction("rapid fire", 29.0f), nullptr)));

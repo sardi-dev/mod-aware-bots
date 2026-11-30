@@ -326,18 +326,21 @@ class CastLivingBombAction : public CastDebuffSpellAction
 {
 public:
     CastLivingBombAction(PlayerbotAI* botAI) : CastDebuffSpellAction(botAI, "living bomb", true) {}
+    bool isUseful() override;
 };
 
 class CastFrostBombAction : public CastDebuffSpellAction
 {
 public:
     CastFrostBombAction(PlayerbotAI* botAI) : CastDebuffSpellAction(botAI, "frost bomb", true) {}
+    bool isUseful() override;
 };
 
 class CastNetherTempestAction : public CastDebuffSpellAction
 {
 public:
     CastNetherTempestAction(PlayerbotAI* botAI) : CastDebuffSpellAction(botAI, "nether tempest", true) {}
+    bool isUseful() override;
 };
 
 class CastLivingBombOnAttackersAction : public CastDebuffSpellOnAttackerAction

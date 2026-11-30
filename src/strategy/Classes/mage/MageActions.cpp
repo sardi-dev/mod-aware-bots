@@ -4,6 +4,7 @@
  */
 
 #include "MageActions.h"
+#include "FightSafety.h"
 
 #include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
@@ -11,6 +12,21 @@
 #include "PvpFrostMage.h"
 #include "ServerFacade.h"
 #include "SharedDefines.h"
+
+bool CastLivingBombAction::isUseful()
+{
+    return FightSafety::SpreadTarget(bot, GetTarget(), AI_VALUE(Unit*, "current target")) && CastDebuffSpellAction::isUseful();
+}
+
+bool CastFrostBombAction::isUseful()
+{
+    return FightSafety::SpreadTarget(bot, GetTarget(), AI_VALUE(Unit*, "current target")) && CastDebuffSpellAction::isUseful();
+}
+
+bool CastNetherTempestAction::isUseful()
+{
+    return FightSafety::SpreadTarget(bot, GetTarget(), AI_VALUE(Unit*, "current target")) && CastDebuffSpellAction::isUseful();
+}
 
 // #385 (AC MageActions.cpp:32-36): only in combat, only when the gem is in the bags. Item 36799 = Mana Gem
 // (the single 5.4.8 conjured gem, Wowhead mop-classic tooltip item 36799, 2026-10-04).

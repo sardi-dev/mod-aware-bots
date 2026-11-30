@@ -172,6 +172,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Hunter pet taunt and fight-local damage** (2026-11-30)
+  - Summary: Hunter pets disable Growl while another living group tank is present. Spread debuffs and Hunter's Mark require engaged targets near the fight, and Explosive Trap avoids nearby unengaged hostiles.
+  - Why: Pet taunts competed with the tank, and distant or unpulled creatures joined Outland dungeon fights early.
+
 - **Retribution and Protection paladins no longer top up members with Flash of Light while a healer is there** (2026-11-30)
   - Summary: The out-of-combat Flash of Light lines of paladins that are not Holy (three triggers: medium, low, critical health) are one trigger, `paladin top up`. With a living healer in reach it answers only a member under the critical threshold; with none it answers a member under the medium threshold, as before.
   - Why: Underbog and Slave Pens runs showed non-Holy paladins casting Flash of Light (37.8 percent of base mana) on members at 51 percent right after a revive, spending the mana the group then waited for.
