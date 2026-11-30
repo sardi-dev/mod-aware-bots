@@ -33,3 +33,9 @@ bool BfSpreadTrigger::IsActive()
     Unit* boss = bot->FindNearestCreature(BFShared::BROGGOK, 80.0f, true);
     return TbcOutlandPolicy::Spread(PlayerBotSpec::IsRanged(bot), boss && boss->IsInCombat(), EncounterHelpers::GetNearestPlayerInRadius(bot, TbcOutlandPolicy::SpreadDistance));
 }
+
+bool BfCloudTrigger::IsActive()
+{
+    Unit* cloud = BFShared::NearbyCloud(bot);
+    return cloud && TbcOutlandPolicy::LeavePoisonCloud(bot->GetExactDist2d(cloud), BFShared::CloudRadius());
+}

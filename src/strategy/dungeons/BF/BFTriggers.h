@@ -20,3 +20,10 @@ public:
     BfSpreadTrigger(PlayerbotAI* botAI) : Trigger(botAI, "bf spread") {}
     bool IsActive() override;
 };
+
+class BfCloudTrigger : public Trigger
+{
+public:
+    BfCloudTrigger(PlayerbotAI* botAI) : Trigger(botAI, "bf cloud") {}
+    bool IsActive() override;
+};

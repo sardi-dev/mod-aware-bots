@@ -50,3 +50,24 @@ TEST(tbc_mana_tombs_shell_and_beacons)
     CHECK(!FocusBeacon(true, false, false, true));
     CHECK(!FocusBeacon(true, false, true, false));
 }
+
+TEST(tbc_mennu_totems_and_broggok_clouds)
+{
+    using namespace TbcOutlandPolicy;
+    CHECK(MennuTotemPriority(18179) > MennuTotemPriority(20208));
+    CHECK(MennuTotemPriority(20208) > MennuTotemPriority(18176));
+    CHECK(MennuTotemPriority(18176) > MennuTotemPriority(18177));
+    CHECK(MennuTotemPriority(18177) > MennuTotemPriority(17941));
+    CHECK(FocusMennuTotem(true, false, true, 4, 1));
+    CHECK(!FocusMennuTotem(false, false, true, 4, 1));
+    CHECK(!FocusMennuTotem(true, true, true, 4, 1));
+    CHECK(!FocusMennuTotem(true, false, false, 4, 1));
+    CHECK(!FocusMennuTotem(true, false, true, 1, 4));
+    CHECK(!FocusMennuTotem(true, false, true, 4, 4));
+    CHECK(CloudSafeDistance(0.0f) == 10.0f);
+    CHECK(CloudSafeDistance(12.0f) == 14.0f);
+    CHECK(LeavePoisonCloud(9.9f, 0.0f));
+    CHECK(!LeavePoisonCloud(10.0f, 0.0f));
+    CHECK(LeavePoisonCloud(13.0f, 12.0f));
+    CHECK(!LeavePoisonCloud(14.0f, 12.0f));
+}

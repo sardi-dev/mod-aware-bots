@@ -15,3 +15,10 @@ public:
     bool IsActive() override;
 };
 
+
+class SpTotemTrigger : public Trigger
+{
+public:
+    SpTotemTrigger(PlayerbotAI* botAI) : Trigger(botAI, "sp totem") {}
+    bool IsActive() override;
+};

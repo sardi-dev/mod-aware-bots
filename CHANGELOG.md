@@ -8,7 +8,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 - **Outland dungeon encounter strategies** (2026-11-30)
-  - Summary: Added initial encounter handling for The Blood Furnace, The Slave Pens and Mana-Tombs, with pure decision tests.
+  - Summary: Added initial encounter handling for The Blood Furnace, The Slave Pens and Mana-Tombs, including Mennu totem priorities and Broggok poison cloud avoidance, with pure decision tests.
   - Why: Bots need role-aware positioning and target choices in these dungeons.
 - **Targeted travel link calculation** (2026-11-26)
   - Summary: Administrators and the console can calculate, test and store individual directed navmesh walk links without regenerating the graph; each write is read back and only then used. Navmesh scope state is now kept per thread.

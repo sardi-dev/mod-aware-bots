@@ -17,3 +17,10 @@ public:
     bool Execute(Event event) override;
 };
 
+
+class SpTotemAction : public AttackAction
+{
+public:
+    SpTotemAction(PlayerbotAI* botAI) : AttackAction(botAI, "sp totem") {}
+    bool Execute(Event event) override;
+};

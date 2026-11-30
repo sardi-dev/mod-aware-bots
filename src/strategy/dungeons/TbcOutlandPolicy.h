@@ -8,6 +8,33 @@ constexpr float NovaSafeDistance = 17.0f;
 // Broggok's poison and Quagmirran's Poison Bolt Volley punish stacked ranged players.
 constexpr float SpreadDistance = 10.0f;
 
+inline unsigned MennuTotemPriority(unsigned entry)
+{
+    // The nova threatens the group first, followed by healing, roots and damage reduction.
+    switch (entry)
+    {
+        case 18179: return 4;
+        case 20208: return 3;
+        case 18176: return 2;
+        case 18177: return 1;
+        default: return 0;
+    }
+}
+inline bool FocusMennuTotem(bool dps, bool tank, bool encounter, unsigned priority, unsigned currentPriority)
+{
+    // Damage dealers switch only to a higher priority totem; the tank holds Mennu.
+    return dps && !tank && encounter && priority > currentPriority;
+}
+inline float CloudSafeDistance(float radius)
+{
+    // Fall back to 8 yd when spell data has no radius, with movement slack in either case.
+    return (radius > 0.0f ? radius : 8.0f) + 2.0f;
+}
+inline bool LeavePoisonCloud(float distance, float radius)
+{
+    // Every player, including the tank, must leave the damaging aura.
+    return distance < CloudSafeDistance(radius);
+}
 inline bool RetreatNova(bool tank, bool warning, float distance)
 {
     // The tank holds Keli'dan in place; everyone else leaves while the Nova aura is up.

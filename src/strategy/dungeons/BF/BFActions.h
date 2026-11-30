@@ -22,3 +22,10 @@ public:
     BfSpreadAction(PlayerbotAI* botAI) : MovementAction(botAI, "bf spread") {}
     bool Execute(Event event) override;
 };
+
+class BfCloudAction : public MovementAction
+{
+public:
+    BfCloudAction(PlayerbotAI* botAI) : MovementAction(botAI, "bf cloud") {}
+    bool Execute(Event event) override;
+};
