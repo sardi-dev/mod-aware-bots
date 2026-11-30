@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Members do not walk back to a corpse while the group moves on** (2026-11-30)
+  - Summary: Out of combat in a five-player dungeon behind a player leader, a bot picks and walks to a loot target only while the corpse is within 25 yards of it and the bot is within 30 yards of the leader; a corpse within 6 yards is still taken. A target the group has left behind is dropped without a skip and the bot follows; the drop writes one `[LOOT]` line. Raids, groups led by a bot and bots alone are unchanged.
+  - Why: In The Slave Pens proof run three of four bots spent a minute 30 to 107 yards from the leader because they kept a loot target after the group walked on, the leader waited 126 seconds for stragglers on the patrol routes, and the tank's group was strung out along 100 yards of corridor when a pack met the leader.
 - **Five Outland dungeon strategies** (2026-11-30)
   - Summary: Added initial boss add targeting, active danger movement and Medivh protection in The Shattered Halls, The Steamvault, The Botanica, The Arcatraz and The Black Morass.
   - Why: Groups need to handle dangerous adds and protect the tank and escort during these encounters.

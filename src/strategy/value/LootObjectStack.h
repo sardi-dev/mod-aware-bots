@@ -95,6 +95,10 @@ public:
     void Clear();
     bool CanLoot(float maxDistance);
     LootObject GetLoot(float maxDistance = 0);
+    // A bot out of combat behind a player leader in a five-player dungeon does not walk to a corpse while the group
+    // moves on (LootLeashPolicy.h). botFromLeader, when given, gets the distance read for the decision (0 when the rule
+    // does not apply).
+    static bool LeashAllows(Player* bot, WorldObject* target, float* botFromLeader = nullptr);
 
 private:
     LootObject GetNearest(float maxDistance = 0);

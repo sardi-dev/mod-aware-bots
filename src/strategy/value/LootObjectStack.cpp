@@ -11,6 +11,7 @@
 #include "DBCStores.h"
 #include "GameObject.h"
 #include "LootMgr.h"
+#include "LootLeashPolicy.h"
 #include "LootWalkPolicy.h"
 #include "ObjectAccessor.h"
 #include "Playerbots.h"
@@ -402,6 +403,26 @@ LootObject LootObjectStack::GetLoot(float maxDistance)
     return nearest.IsEmpty() ? LootObject() : nearest;
 }
 
+bool LootObjectStack::LeashAllows(Player* bot, WorldObject* target, float* botFromLeader)
+{
+    if (botFromLeader)
+        *botFromLeader = 0.0f;
+
+    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    Player* leader = botAI && botAI->HasRealPlayerMaster() ? botAI->GetMaster() : nullptr;
+    Map* map = bot->FindMap();
+    // Same test as the dungeon trail follow (Formations.cpp): out of combat, leader on the bot's map, a dungeon but no raid.
+    bool const led = leader && leader != bot && !bot->IsInCombat() && map && map == leader->FindMap() &&
+                     map->IsDungeon() && !map->IsRaid();
+    if (!led)
+        return true;
+
+    float const leaderDistance = bot->GetDistance(leader);
+    if (botFromLeader)
+        *botFromLeader = leaderDistance;
+    return LootLeashPolicy::MayWalkToLoot(true, bot->GetDistance(target), leaderDistance);
+}
+
 LootObject LootObjectStack::GetNearest(float maxDistance)
 {
     availableLoot.shrink(time(nullptr) - 30);
@@ -421,6 +442,10 @@ LootObject LootObjectStack::GetNearest(float maxDistance)
         float distance = bot->GetDistance(worldObj);
 
         if (distance >= nearestDistance || (maxDistance && distance > maxDistance))
+            continue;
+
+        // Only a candidate that beats the nearest so far is asked: one distance to the leader per pick, not per corpse.
+        if (!LeashAllows(bot, worldObj))
             continue;
 
         LootObject lootObject(bot, guid);

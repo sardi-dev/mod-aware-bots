@@ -83,6 +83,20 @@
   `MarkTriggers.cpp` `MarkedTargetReadyTrigger::IsActive` after the group's own wait. Limits: it reads the cached
   "possible targets no los" list (100 yd round the tank), does not step the tank out of a patrol's aggro range, and a
   creature that is neither on a waypoint path nor moving at the moment is not seen coming.
+- **Members keep with the leader between pulls: no walk back to a corpse while the group moves on** (core, 2026-11-30,
+  gap 23; compile checked, not run live yet): out of combat in a five-player dungeon behind a player leader, a bot walks to
+  a loot target only while the corpse is within 25 yd of it and the bot is within 30 yd of the leader (a corpse within 6 yd is
+  taken from where it stands). A target the group has left behind is dropped without a skip, with one
+  `[LOOT] ... drops the walk to loot entry=... at ... yd: ... yd from the leader` line, and the bot follows. Evidence:
+  Slave Pens proof run 2026-11-30 (`outland-slave_pens.headless.probe3`): from +4:30 to +5:30 the healer, the mage and
+  the hunter were 30 to 107 yd from the leader out of combat while it walked 100 yd of the main corridor (100 of 650
+  out of combat follower readings over 28 yd; Underbog, with nothing to loot behind the group, 0 of 289); `[LOOT]` give-ups
+  at 40 yd for the healer and the mage; the leader's waits for stragglers added up to 126 s (up to 31.5 s each, 48 yd), spent
+  on the patrol routes. The wake itself came from a patrol or an aggro range the leader met first (section 5, gap 23),
+  so this rule removes the strung-out group, not the first contact. Where: `Utils/LootLeashPolicy.h` (tests
+  `test_loot_leash.cpp`), `value/LootObjectStack.cpp` `LeashAllows` (the pick of a target) and
+  `triggers/LootTriggers.cpp` `FarFromCurrentLootTrigger` (the walk). Raids, groups led by a bot and questing alone keep the
+  old behaviour.
 - **A mark that fights friendly NPCs is still the tank's pull** (2026-11-26, B-0395): the mark checks count a creature as
   engaged only when it is in combat with a member of the group (`GroupEngagement.h`), so Stratholme's street undead, which
   fight the Argent Crusaders all the time, are pulled by the tank and held for it. Not run live yet.
@@ -215,6 +229,7 @@ Notes:
 | Others wait for the pull, with a 45 s fallback | done | `AttackersValue.cpp` `HoldMarkForTank`, `DpsTargetValue.cpp` `IsTanksPull` |
 | Pull with line of sight, walk to range | done (BT-143) | `PullActions.cpp` |
 | Hold a ready pull while a patrol is near | done 2026-11-30, not run live | `PatrolPullPolicy.h`, `PatrolPullHold.cpp`, `MarkTriggers.cpp` |
+| Members do not walk back to a corpse while the group moves on | done 2026-11-30, not run live | `LootLeashPolicy.h`, `LootObjectStack.cpp`, `LootTriggers.cpp` |
 | Walk back to the pull spot | done, not sight-aware | `PullTriggers.cpp`, `PullActions.cpp` `ReturnToPullPositionAction` |
 | Defend any member, from the non-combat engine, with a taunt | done (BT-155) | `AttackedMemberRescue.cpp` |
 | Pick up loose mobs by target order and taunt | done | `TankTargetValue.cpp`, `GenericTriggers.cpp` |
@@ -272,6 +287,8 @@ on another floor" and the rows below.
 | 20 | **A mob on another floor held the group for minutes** (Stockade Hogger 7 minutes, Shadowfang Keep Frantic Geist 165 s). Fixed by BT-377: the tank and the member under attack step 12 to 16 yd away along a whole path after a give-up, the rescue taunts when the mob is in sight (`FloorAttackerPolicy.h`, `AttackedMemberRescue.cpp`). Open follow-ups: stop the walk's spline at a give-up (the tank rose 8 yd onto a ledge after one) and a ranged variant (a caster on a ledge more than 6 yd from its victim is left to the old give-up rules). | S | core | log (A1 runs), fix compile pending |
 | 21 | **A bot stuck on a ledge in a player's view stayed there 9 to 11 minutes** (Ashbury wall walk). Fixed by BT-388: after 60 s one party line, then up to 3 bounded jumps to the nearest landing with a whole path to the player (`DungeonUnstuck.cpp`, `LedgeWalkOffPolicy.h`); the teleport rule is unchanged. Why bots get onto the ledge is not shown yet: the new `gave up` and `[UNSTUCK]` fields (`at`, `moving`, `rose`, `path_end_gap`, `path_end_dz`) answer it on the next run. | S | core | log (A1 runs), fix compile pending |
 | 22 | **Pull timing around patrols** (a human tank waits for a patrol to walk away). Done 2026-11-30 as `PatrolPullPolicy` and `PatrolPullHold` (section 2, "The pull"). Open: the tank does not step out of a patrol's aggro range while it waits, and a pull route that is crossed by a patrol on the way to the mark is not checked (gap 13). | S | good | read (Slave Pens proof run 2026-11-30) |
+| 23 | **What woke the packs between pulls (Slave Pens and Underbog proof runs, 2026-11-30, build 65d).** Read from the client logs (every `SMSG_ATTACKSTART` decoded to attacker and victim, combat flags, group positions) and, for patrol paths, the spawn and waypoint rows of the world backup of 2026-11-25; the creatures' own positions are not in the logs, so where a pack stood is **inference**. **No member opened a pack**: in the 7 Slave Pens clusters checked, no member damage or aura on a creature in the 5 s before the first aggro (the healer's spell fell in the same millisecond once, after it). First victim of a pack's first attack (14 Slave Pens, 8 Underbog clusters): the leader 3 and 1 times, a stale Rune of Power creature 4 and 7 times, the healer 3 and 0, the tank 2 and 0, the hunter 1, her pet 1. A waypoint path of a patrol passes within 10 yd of a member in 12 of the 14 Slave Pens clusters and 3 of 8 Underbog ones (the Bogstroks of the first hall walk from 28,-79 to 100,-85 across the entrance route). The tank's first hit came 0 to 3.9 s after the pack's first attack (Slave Pens 2.0, 0.9, 1.3, 3.9, 0.7, 0.7, 3.7 s; Underbog 2.8, 3.4, 1.3 s) and not at all within 4 s in 10 of the 22 clusters (mostly a single creature). Not the cause: followers cutting corners (the dungeon trail follow holds: median 14 yd behind the leader in Slave Pens, 10 yd in Underbog; of 25 times a member came within 22 yd of a sleeping creature that the leader's walk never came within 24 yd of, 19 were in combat and 6 out of it, 5 of those the hunter and the healer in the Slave Pens loot walk). Open: (a) the tank does not meet a patrol that walks toward the group before it reaches the leader (an intercept: open on it from range when its closing line enters any member's aggro radius within a few seconds, reusing `PatrolPullPolicy::Threatens` and the scan of `PatrolPullHold`) - M, good, inference that it changes the first victim; (b) the tank's first hit 2 to 4 s after the pack's in 5 clusters (check that the BT-155 rescue fires for the leader and is not held by the engine tick) - S/M, core; (c) a Rune of Power left at the last fight spot is the first thing a wandering pack attacks in 11 of 22 clusters (inference: it stays up 60 s and draws patrols; the mage sheet owns it) - S; (d) the hunter's pet is in combat 0.1 s after the first aggro in 3 clusters (the pet specialist owns it). | M | good | read (logs); (a) to (d) inference |
+| 24 | **Loot walk and follow fought each other** (the walk to a stale loot target has priority 7, the follow is lower). Fixed 2026-11-30 as `LootLeashPolicy` (section 2). Open: the same stale-target walk exists for gathering nodes outside the leash; not checked. | S | core | read (call sites), logs
 
 ## 6. Top five to do first
 
