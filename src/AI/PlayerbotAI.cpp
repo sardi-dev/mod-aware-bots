@@ -585,6 +585,7 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
 {
     static const std::vector<std::string> allInstanceStrategies =
     {
+        "tbc-blood-furnace", "tbc-slave-pens", "tbc-mana-tombs",
         "maraudon", "aq20", "blacktemple", "bwl", "gruulslair", "hyjal", "icc", "karazhan", "magtheridon",
         "moltencore", "naxx", "onyxia", "rs", "ssc", "tbc-ac", "tbc-mech", "tbc-mgt", "tbc-ramp",
         "tbc-seth", "tbc-ub", "tempestkeep", "totc", "ulduar", "voa", "wotlk-an", "wotlk-cos", "wotlk-dtk",
@@ -618,6 +619,9 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
         case 532: strategyName = "karazhan"; break;      // Karazhan
         case 533: strategyName = "naxx"; break;          // Naxxramas
         case 534: strategyName = "hyjal"; break;         // The Battle for Mount Hyjal (Hyjal Summit)
+        case 542: strategyName = "tbc-blood-furnace"; break; // Hellfire Citadel: The Blood Furnace
+        case 547: strategyName = "tbc-slave-pens"; break;    // Coilfang Reservoir: The Slave Pens
+        case 557: strategyName = "tbc-mana-tombs"; break;    // Auchindoun: Mana-Tombs
         case 543: strategyName = "tbc-ramp"; break;      // Hellfire Citadel: Hellfire Ramparts
         case 544: strategyName = "magtheridon"; break;   // Magtheridon's Lair
         case 546: strategyName = "tbc-ub"; break;        // Coilfang Reservoir: The Underbog

@@ -14,6 +14,8 @@
 #include "ServerFacade.h"
 #include "WsgPlan.h"
 #include "AbPlan.h"
+#include "TbcOutlandPolicy.h"
+#include "SPShared.h"
 
 class IsTargetOfHealingSpell : public SpellEntryPredicate
 {
@@ -114,7 +116,10 @@ Unit* PartyMemberToHeal::Calculate()
                 // on the other map.
                 if (health < 95)
                 {
-                    uint32 const favour = WsgPlan::HealPriority(bot, player) + AbPlan::HealPriority(bot, player);
+                    uint32 const favour = WsgPlan::HealPriority(bot, player) + AbPlan::HealPriority(bot, player) +
+                        TbcOutlandPolicy::WoundHealPriority(bot->GetMapId() == SPShared::MAP_ID,
+                            PlayerBotSpec::IsTank(player), player->HasAura(SPShared::GRIEVOUS_WOUND) ||
+                            player->HasAura(SPShared::GRIEVOUS_WOUND_H), health);
                     probeValue = probeValue > favour ? probeValue - favour : 0;
                 }
                 // delay Check player to here for better performance

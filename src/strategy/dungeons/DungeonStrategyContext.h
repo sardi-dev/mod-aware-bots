@@ -47,6 +47,9 @@
 #include "NexStrategy.h"
 #include "OCStrategy.h"
 #include "PoSStrategy.h"
+#include "BFStrategy.h"
+#include "SPStrategy.h"
+#include "MTStrategy.h"
 #include "RampStrategy.h"
 #include "SethStrategy.h"
 #include "MaraudonStrategy.h"
@@ -65,6 +68,10 @@ public:
         // Vanilla
         creators["maraudon"] = &DungeonStrategyContext::maraudon;
         // ...
+
+        creators["tbc-blood-furnace"] = &DungeonStrategyContext::tbc_bf;
+        creators["tbc-slave-pens"] = &DungeonStrategyContext::tbc_sp;
+        creators["tbc-mana-tombs"] = &DungeonStrategyContext::tbc_mt;
 
         // Burning Crusade
         creators["tbc-ramp"] = &DungeonStrategyContext::tbc_ramp;       // Hellfire Citadel: Hellfire Ramparts
@@ -122,6 +129,9 @@ public:
 private:
     static Strategy* maraudon(PlayerbotAI* ai) { return new MaraudonStrategy(ai); }
     // #569 wave C (AC Ai/Dungeon/DungeonStrategyContext.h)
+    static Strategy* tbc_bf(PlayerbotAI* botAI) { return new TbcDungeonBloodFurnaceStrategy(botAI); }
+    static Strategy* tbc_sp(PlayerbotAI* botAI) { return new TbcDungeonSlavePensStrategy(botAI); }
+    static Strategy* tbc_mt(PlayerbotAI* botAI) { return new TbcDungeonManaTombsStrategy(botAI); }
     static Strategy* tbc_ramp(PlayerbotAI* botAI) { return new TbcDungeonHellfireRampartsStrategy(botAI); }
     static Strategy* tbc_ac(PlayerbotAI* botAI) { return new TbcDungeonAuchenaiCryptsStrategy(botAI); }
     static Strategy* tbc_seth(PlayerbotAI* botAI) { return new TbcDungeonSethekkHallsStrategy(botAI); }

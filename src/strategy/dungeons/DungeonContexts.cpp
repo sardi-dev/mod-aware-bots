@@ -94,6 +94,12 @@
 #include "OCTriggerContext.h"
 #include "PoSActionContext.h"
 #include "PoSTriggerContext.h"
+#include "BFActionContext.h"
+#include "BFTriggerContext.h"
+#include "SPActionContext.h"
+#include "SPTriggerContext.h"
+#include "MTActionContext.h"
+#include "MTTriggerContext.h"
 #include "RampActionContext.h"
 #include "RampTriggerContext.h"
 #include "SethActionContext.h"
@@ -120,6 +126,9 @@ void DungeonContexts::AddStrategyContexts(NamedObjectContextList<Strategy>& stra
 void DungeonContexts::AddActionContexts(NamedObjectContextList<Action>& actionContexts)
 {
     actionContexts.Add(new MaraudonActionContext());
+    actionContexts.Add(new TbcDungeonBloodFurnaceActionContext());
+    actionContexts.Add(new TbcDungeonSlavePensActionContext());
+    actionContexts.Add(new TbcDungeonManaTombsActionContext());
     actionContexts.Add(new TbcDungeonHellfireRampartsActionContext());
     actionContexts.Add(new TbcDungeonAuchenaiCryptsActionContext());
     actionContexts.Add(new TbcDungeonSethekkHallsActionContext());
@@ -171,6 +180,9 @@ void DungeonContexts::AddActionContexts(NamedObjectContextList<Action>& actionCo
 void DungeonContexts::AddTriggerContexts(NamedObjectContextList<Trigger>& triggerContexts)
 {
     triggerContexts.Add(new MaraudonTriggerContext());
+    triggerContexts.Add(new TbcDungeonBloodFurnaceTriggerContext());
+    triggerContexts.Add(new TbcDungeonSlavePensTriggerContext());
+    triggerContexts.Add(new TbcDungeonManaTombsTriggerContext());
     triggerContexts.Add(new TbcDungeonHellfireRampartsTriggerContext());
     triggerContexts.Add(new TbcDungeonAuchenaiCryptsTriggerContext());
     triggerContexts.Add(new TbcDungeonSethekkHallsTriggerContext());

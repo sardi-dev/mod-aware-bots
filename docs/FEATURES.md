@@ -63,7 +63,7 @@ The module builds on mod-playerbots for AzerothCore and the Legends of Azeroth 5
 | Leftover bot groups | A bot-only group whose leader has been away (offline, another map, far off) for minutes breaks up, and a tank drops a mark it cannot reach | `AiPlayerbot.StaleGroups.*` | beta |
 | Ledge recovery | A bot stranded on a ledge above its leader searches up to 30 yd for a way down to the leader's floor and walks off in view, never vanishing | `src/Utils/LedgeWalkOffPolicy.h` | beta |
 | Water | Bots swim at the surface and dive to a target deep under it | `AiPlayerbot.SurfaceSwimAllMaps` | beta |
-| Dungeon strategies | Boss mechanics for 47 dungeons from the original game through the 5.4.8 dungeons | `src/strategy/dungeons/` | beta (mostly inherited) |
+| Dungeon strategies | Boss mechanics for 50 dungeons from the original game through the 5.4.8 dungeons, including The Blood Furnace, The Slave Pens and Mana-Tombs (in development) | `src/strategy/dungeons/` | beta (mostly inherited) |
 
 ## Raids
 
