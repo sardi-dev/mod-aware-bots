@@ -28,3 +28,17 @@ TEST(food_recovery_holds_until_full_or_interrupted)
     CHECK(!HoldPosition({ true, true }, false, false, true, false));
     CHECK(!HoldPosition({ true, true }, false, false, false, true));
 }
+
+TEST(dungeon_drink_thresholds_follow_role_and_dungeon)
+{
+    CHECK(DungeonDrinkThreshold(true, true, 50, 70) == 70);
+    CHECK(DungeonDrinkThreshold(true, false, 50, 70) == 50);
+    CHECK(DungeonDrinkThreshold(false, true, 50, 70) == 50);
+    CHECK(DungeonDrinkThreshold(true, true, 50, 80) == 80);
+    CHECK(DungeonDrinkDue(69.99f, true, false, 70));
+    CHECK(!DungeonDrinkDue(70.0f, true, false, 70));
+    CHECK(DungeonDrinkDue(49.99f, false, true, 50));
+    CHECK(!DungeonDrinkDue(50.0f, false, true, 50));
+    CHECK(!DungeonDrinkDue(10.0f, false, false, 70));
+    CHECK(!DungeonDrinkDue(0.0f, true, false, 0));
+}

@@ -75,6 +75,7 @@
 #include "PointMovementGenerator.h"
 #include "Playerbots.h"
 #include "PlayerbotAIConfig.h"
+#include "FoodRecoveryPolicy.h"
 #include "PlayerbotSpec.h"
 #include "PerformanceMonitor.h"
 #include "RandomPlayerbotMgr.h"
@@ -2503,7 +2504,8 @@ bool PlayerbotAI::DungeonRegroupDue()
     if (!leader || leader == bot || leader != GetMaster() || !leader->IsInWorld() || leader->FindMap() != bot->FindMap())
         return false;
 
-    static uint32 const manaThreshold = uint32(sConfigMgr->GetIntDefault("AiPlayerbot.DungeonDrinkMana", 50));
+    unsigned const manaThreshold = FoodRecoveryPolicy::DungeonDrinkThreshold(PlayerBotSpec::IsHeal(bot), true,
+        sPlayerbotAIConfig->dungeonDrinkMana, sPlayerbotAIConfig->dungeonHealerDrinkMana);
     uint32 const maxMana = bot->GetMaxPower(POWER_MANA);
     bool const lowMana = maxMana && bot->GetPower(POWER_MANA) * 100.0f / maxMana < manaThreshold;
     return DungeonRegroupPolicy::Due(true, bot->GetDistance(leader),

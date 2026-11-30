@@ -105,6 +105,7 @@ public:
         targetPosRecalcDistance, farDistance, healDistance, aggroDistance;
     uint32 criticalHealth, lowHealth, mediumHealth, almostFullHealth;
     uint32 lowMana, mediumMana, highMana;
+    uint32 dungeonDrinkMana, dungeonHealerDrinkMana;
     bool autoSaveMana;
     uint32 saveManaThreshold;
     // #173 (AC PlayerbotAIConfig.h:189): TellMasterNoFacing's masterless-bot fallback.

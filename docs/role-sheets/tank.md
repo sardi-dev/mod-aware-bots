@@ -9,8 +9,7 @@
   `monk-brewmaster.md`. This sheet owns what the five share in a group: owning the fight, keeping every mob off the
   others, reading the group.
 - **Owner direction (2026-11-10 and 2026-11-12):** the bot tank pulls marks only (skull) or what attacks the group; it
-  waits for the leader, never pulls while a member is far, dead, low on health or low on mana; healers and casters drink
-  below 50 percent between pulls; a mob on any member is taken at once (BT-155). Pains named by the owner: tank and pulls,
+  waits for the leader, never pulls while a member is far, dead, low on health or low on mana; healers drink below 70 percent and casters below 50 percent between pulls in five-player dungeons (BT-734, 2026-11-30); a mob on any member is taken at once (BT-155). Pains named by the owner: tank and pulls,
   stacking on the leader, bad paths, robotic chat and timing, no initiative.
 - **Skill tiers (design decision 0017, 10 percent expert, 60 good, 30 casual):** every rule is marked **core** (all tiers), **good**
   (good and expert) or **expert**. PvE stays deterministic (design decision 0014): none of these rules rolls dice or asks a model.
@@ -31,7 +30,7 @@
 
 ### Before the pull
 - **Waits for the group** (core). A mark is pulled only when every member is alive, out of combat, within the mark pull
-  range of the tank (40 yd), above 60 percent health, and (mana users) above 50 percent mana. Today:
+  range of the tank (40 yd), at least 60 percent health (80 for the tank), and at least 50 percent mana (healers: the configured 70 percent by default; 70 before bosses). Damage dealers hold for at most 20 s. Today:
   `triggers/MarkTriggers.cpp` `MarkedTargetReadyTrigger::IsActive`, `MemberReady`; strategy `MarkPullStrategy.cpp` (relevance 50);
   config `AiPlayerbot.TankPullsMarks`, `AiPlayerbot.MarkPullRange`. Done.
 - **The tank is ready itself** (core): health at 80 percent or more (the first hits land on it, and 60 is the number the
@@ -40,7 +39,7 @@
   `GenericDruidNonCombatStrategy.cpp` "tank bear form", `MonkStrategies.cpp` "stance of the sturdy ox", paladin seal and
   Righteous Fury). Health at 80 is **not done** (gap 4).
 - **The healer is able** (core): alive, in range, mana at or above the drink threshold; (**good**) in line of sight of the
-  tank, and mana at 70 percent or more before a boss mark. Range and mana are done, sight and the boss rule are not.
+  tank. The default mana bar is 70 percent for trash and bosses; the trash bar follows `AiPlayerbot.DungeonHealerDrinkMana`. Range, sight and mana are implemented.
 - **The leader is not in the way** (good): the leader is not closer to the mark than the aggro radius (about 10 yd for
   trash). Not done; the Deadmines death came from the leader walking onto an unmarked pack, which no tank rule can undo.
 - **Says why it waits** (good): after about 10 s of holding a ready mark, one party line naming the reason ("waiting for
@@ -268,7 +267,7 @@ on another floor" and the rows below.
 | 1 | **A pull blocks every action not on its short list, up to 15 s** (`PullMultiplier::GetValue`, `PullStrategy.cpp:186-203`, `GetMaxPullTime` 15 in `PullStrategy.h:41`; the list is the pull actions, `follow` and `set facing`). That zeroes `reach attacked member`, `lose aggro` taunts, the defensives and the interrupts while the tank walks to range, pulls and walks back. A member hit by a patrol or a second pack during a pull is left alone until the pull ends. The `[DEFEND]` log would show `decision` for it. Fix: end the pull (`OnPullEnded`) when `AttackedMemberRescue::FindAttacker` finds an attacker, or let the rescue and the emergency defensives through the multiplier. | S | core | read |
 | 2 | **No reason is logged when a ready mark is not pulled.** In the Deadmines run 3 of 4 stalled marks have no `[PULL]` line, so either `MarkedTargetReadyTrigger` was false (which member, distance, `IsPossibleTarget`?) or the pull never started. Add one rate limited `[MARKPULL] bot mark blocker=` line (blocker: member name and reason, mark out of range, mark not a possible target, no tank strategy). No behaviour change; it is also the data source for gap 3. | S | core | read (the missing log), cause not shown |
 | 3 | **The tank never says why it waits.** After about 10 s holding a ready mark, one party line naming the blocker from gap 2, once per mark, with the existing voice and cooldown rules (`BotVoice`). Owner pain: robotic, no initiative. | S | good | read |
-| 4 | **Readiness is blind for the tank and the healer's sight.** `MemberReady` (`MarkTriggers.cpp`) uses 60 percent health for everyone including the tank, and 50 percent mana for everyone including the healer before a boss; it never asks that the healer sees the tank. Fix: the tank itself at 80 percent or more (named constant), the healer at 70 percent mana before a dungeon boss mark, the healer in sight of the tank (use the heal distance `AiPlayerbot.HealDistance` and `IsWithinLOSInMap`). | S | core (tank health), good (rest) | read |
+| 4 | **Tank and healer readiness.** The tank needs 80 percent health; healers need sight of the tank and 70 percent mana by default for trash and bosses. The trash bar follows `AiPlayerbot.DungeonHealerDrinkMana` (BT-734). | S | core | implemented |
 | 5 | **The rescue takes the nearest mob, on foot, not the one that matters.** `FindAttacker` returns the nearest attacker of any non-tank member and `ReachAttackedMemberAction` walks to it (`Attack` then taunt). Improvements: (a) take it from range at once with the class pull or grab (Reckoning, Growl, Provoke, Dark Command, Taunt and Heroic Throw, Death Grip, Avenger's Shield) before walking; (b) rank attackers by the victim: the healer, then the weakest member, then the leader, then the rest; (c) skip an attacker that a taunt cannot change (a mob already on the other tank). | M | good | read |
 | 6 | **Many loose mobs are taken one by one.** Two or more mobs on members, with only a single target taunt on an 8 s cooldown, leave the third and fourth on the member for 16 s or more. Rule: once the tank stands in reach of the group of attackers, fire the class area threat move (section 3, "Area threat") before the next single taunt; for the warrior add Mocking Banner (87) when four or more hang on members. Needs the attacker count of `FindAttacker` exposed as a value (once per call, no new scan). | M | good | inference (numbers) |
 | 7 | **Loose mob order ignores casters and healers.** `IsBetter` ranks a no-aggro mob by distance only; `MarkRtiAction` marks the lowest health. A caster that stands back is reached last. Add a caster-first tiebreak using the existing "is caster" helpers, and let the tank mark a caster before a melee mob when both attack. | S | good | read |
@@ -312,7 +311,7 @@ walking in during a pull, a stalled mark with the blocker line, the healer at 45
 
 ## 8. Live test plan (Deadmines or Shadowfang Keep, finder group)
 
-1. Leader marks skull on a pack; the healer drinks below 50 percent; the tank does not pull; after about 10 s the tank says who
+1. Leader marks skull on a pack; the healer drinks below 70 percent; the tank does not pull; after about 10 s the tank says who
    it waits for (gap 3). The `[MARKPULL]` line names the same member.
 2. The tank at 70 percent health after a pull: it does not pull the next mark until 80 (gap 4).
 3. During a pull walk, the leader pulls a second pack: the tank ends the pull and takes the nearest mobs, taunt first (gap 1).

@@ -553,7 +553,7 @@ public:
     bool IsActive() override;
 };
 
-// BT-109: healers and casters of a dungeon group drink between pulls below AiPlayerbot.DungeonDrinkMana.
+// BT-109: healers and casters of a dungeon group drink between pulls at their configured thresholds.
 class DungeonDrinkTrigger : public Trigger
 {
 public:

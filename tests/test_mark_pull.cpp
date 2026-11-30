@@ -10,12 +10,16 @@ TEST(mark_pull_health_thresholds)
 }
 TEST(mark_pull_mana_thresholds)
 {
-    CHECK(!MarkPullPolicy::ManaReady(69.99f, true, true));
-    CHECK(MarkPullPolicy::ManaReady(70.0f, true, true));
-    CHECK(!MarkPullPolicy::ManaReady(49.99f, true, false));
-    CHECK(MarkPullPolicy::ManaReady(50.0f, true, false));
-    CHECK(MarkPullPolicy::ManaReady(50.0f, false, true));
-    CHECK(!MarkPullPolicy::ManaReady(49.99f, false, false));
+    using namespace MarkPullPolicy;
+    CHECK(!ManaReady(69.99f, true, false, true, 70));
+    CHECK(ManaReady(70.0f, true, false, true, 70));
+    CHECK(!ManaReady(69.99f, true, true, true, 40));
+    CHECK(ManaReady(70.0f, true, true, true, 90));
+    CHECK(!ManaReady(79.99f, true, false, true, 80));
+    CHECK(ManaReady(80.0f, true, false, true, 80));
+    CHECK(ManaReady(50.0f, true, false, false, 70));
+    CHECK(ManaReady(50.0f, false, true, true, 70));
+    CHECK(!ManaReady(49.99f, false, false, true, 70));
 }
 TEST(mark_pull_defence_ends_active_pull)
 {
@@ -27,16 +31,18 @@ TEST(mark_pull_defence_ends_active_pull)
 
 TEST(mark_pull_damage_mana_hold_is_capped)
 {
-    CHECK(MarkPullPolicy::ManaWaits(10.0f, false, false, true, 19));
-    CHECK(!MarkPullPolicy::ManaWaits(10.0f, false, false, true, 20));
-    CHECK(!MarkPullPolicy::ManaWaits(50.0f, false, false, true, 0));
+    CHECK(MarkPullPolicy::ManaWaits(10.0f, false, false, true, 19, true, 70));
+    CHECK(!MarkPullPolicy::ManaWaits(10.0f, false, false, true, 20, true, 70));
+    CHECK(!MarkPullPolicy::ManaWaits(50.0f, false, false, true, 0, true, 70));
 }
 TEST(mark_pull_healer_and_tank_mana_stay_strict)
 {
-    CHECK(MarkPullPolicy::ManaWaits(40.0f, true, false, false, 600));
-    CHECK(MarkPullPolicy::ManaWaits(60.0f, true, true, false, 600));
-    CHECK(!MarkPullPolicy::ManaWaits(70.0f, true, true, false, 0));
-    CHECK(MarkPullPolicy::ManaWaits(30.0f, false, false, false, 600));
+    CHECK(MarkPullPolicy::ManaWaits(69.99f, true, false, false, 600, true, 70));
+    CHECK(!MarkPullPolicy::ManaWaits(70.0f, true, false, false, 600, true, 70));
+    CHECK(MarkPullPolicy::ManaWaits(74.0f, true, false, false, 600, true, 75));
+    CHECK(MarkPullPolicy::ManaWaits(60.0f, true, true, false, 600, true, 70));
+    CHECK(!MarkPullPolicy::ManaWaits(70.0f, true, true, false, 0, true, 70));
+    CHECK(MarkPullPolicy::ManaWaits(30.0f, false, false, false, 600, true, 70));
 }
 TEST(mark_pull_mark_reach)
 {

@@ -126,6 +126,8 @@ bool PlayerbotAIConfig::Initialize()
     lowHealth = sConfigMgr->GetIntDefault("AiPlayerbot.LowHealth", 45);
     mediumHealth = sConfigMgr->GetIntDefault("AiPlayerbot.MediumHealth", 65);
     almostFullHealth = sConfigMgr->GetIntDefault("AiPlayerbot.AlmostFullHealth", 85);
+    dungeonDrinkMana = sConfigMgr->GetIntDefault("AiPlayerbot.DungeonDrinkMana", 50);
+    dungeonHealerDrinkMana = sConfigMgr->GetIntDefault("AiPlayerbot.DungeonHealerDrinkMana", 70);
     lowMana = sConfigMgr->GetIntDefault("AiPlayerbot.LowMana", 15);
     mediumMana = sConfigMgr->GetIntDefault("AiPlayerbot.MediumMana", 40);
     highMana = sConfigMgr->GetIntDefault("AiPlayerbot.HighMana", 65);

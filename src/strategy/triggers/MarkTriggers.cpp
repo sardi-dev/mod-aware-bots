@@ -14,6 +14,7 @@
 #include "Map.h"
 #include "MarkPullPolicy.h"
 #include "PlayerbotSpec.h"
+#include "PlayerbotAIConfig.h"
 #include "Config.h"
 #include "Group.h"
 #include "Player.h"
@@ -64,7 +65,9 @@ namespace
         bool const cappedDamage = member != tank && !healer && !PlayerBotSpec::IsTank(member, true);
         if (member->getPowerType() == POWER_MANA && member->GetMaxPower(POWER_MANA) &&
             MarkPullPolicy::ManaWaits(member->GetPower(POWER_MANA) * 100.0f / member->GetMaxPower(POWER_MANA),
-                                      healer, boss, cappedDamage, heldSeconds))
+                                      healer, boss, cappedDamage, heldSeconds,
+                                      tank->GetMap() && tank->GetMap()->IsDungeon() && !tank->GetMap()->IsRaid(),
+                                      sPlayerbotAIConfig->dungeonHealerDrinkMana))
             return "waiting on mana";
         return nullptr;
     }

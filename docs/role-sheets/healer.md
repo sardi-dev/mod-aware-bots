@@ -17,9 +17,9 @@
 
 ### Between pulls
 - Stays where it has sight of the tank and is inside its heal range of him (core). Never sits far behind a wall.
-- Drinks below 50 percent mana in a dungeon (core, `DungeonDrinkMana`), asks the group to wait in chat (existing
-  `DungeonChat` DRINK line). A tank bot pulls a mark only when the whole group is ready, healer mana at 50 percent
-  included (`MarkTriggers.cpp` `MemberReady`), so the healer's drink is what the group waits for.
+- Drinks below 70 percent mana in a five-player dungeon (core, `DungeonHealerDrinkMana`), asks the group to wait in chat (existing
+  `DungeonChat` DRINK line). A tank bot waits for each healer to reach the configured 70 percent by default for trash,
+  and 70 percent for bosses (`MarkTriggers.cpp` `WaitReason`).
 - Tops up anyone below 85 percent with the cheap heal over time, then drinks (class sheets, core).
 - Raises dead members, real players first (section 5, core).
 
@@ -81,7 +81,7 @@ the bot uses, so the pre-pull line is silent there (class sheet BT-135).
 | A heal covers a deficit when it restores at least | 60 percent of the missing health | `COVER_SHARE_PCT` |
 | With mana to spare a heal is wasteful above | twice the missing health, when a cheaper one covers | `WASTE_SHARE_PCT` |
 | Out-of-combat Flash of Light top-up of a non-Holy paladin | with a healer in reach only under the critical threshold, with none under the medium threshold (65) | `TankOffhealPolicy::MayHeal`, trigger `paladin top up` (BT-731) |
-| Dungeon drink starts below, and the tank's ready test needs | 50 percent mana (healer before a boss: 70 for the ready test) | `AiPlayerbot.DungeonDrinkMana` (`GenericTriggers.cpp` `DungeonDrinkTrigger`), `Utils/MarkPullPolicy.h` `MANA_PERCENT`, `BOSS_HEALER_MANA_PERCENT`; the proof harness holds at 60 (`tools/bots-bench/proof/pullsync.py` `READY_MANA`) |
+| Dungeon drink starts below, and the tank's trash ready test needs | 70 percent mana by default; the boss ready test remains 70 | `AiPlayerbot.DungeonHealerDrinkMana` (`GenericTriggers.cpp` `DungeonDrinkTrigger`), `Utils/MarkPullPolicy.h` `BOSS_HEALER_MANA_PERCENT` |
 
 ## 4. What the bots do today (before BT-157) and the gap list
 
@@ -109,7 +109,7 @@ State at `main`, with file and function. "Done" means implemented in the scratch
 | 18 | A direct heal chosen by band cost three times the mana of an equal one: Flash of Light on a member 9 to 12 percent short (Slave Pens 13:02:06, 13:04:44) | M | core | done as BT-730 (2026-11-30, compile pending): scored cheap-heal swap for paladin, priest, shaman, druid (section 9); monk has one direct heal |
 | 19 | Out-of-combat Flash of Light top-ups by a non-Holy paladin with a healer in the group (Underbog 13:18:19 to 13:24:19, Slave Pens 12:53:36 and 12:53:42) | S | core | done as BT-731: `paladin top up` |
 | 20 | Critical band at low mana: the fast heal (Flash of Light 37.8 percent) wins over Holy Light for any member under 25 percent, even at 40 percent mana and a slow damage rate | S | expert | open: needs the member's damage rate (time to die) to choose, the swap keeps the chain's choice there |
-| 21 | A healer enters the next pull at 50 to 60 percent mana: it drinks below 50 and the tank pulls at 50 (70 for a healer before a boss), so a drink that ends a little above 50 is enough for both | S | good | open, owner question 1 below (recommend raising the healer's bar to 70) |
+| 21 | A healer could enter the next pull at 50 to 60 percent mana. BT-734 raises the drink start and trash ready bar to 70 by default. | S | core | implemented, live check pending |
 | 22 | Two in-combat Flash of Light casts by a Holy paladin at 91 and 88 percent (Slave Pens 13:02:06, 13:04:44) were not traced to a trigger | S | core | open, inference only: no line of the Holy chain fires above 85 percent; the swap's waste guard now catches them whatever their source. Re-measure with the `[HEAL]` line |
 | 23 | The proof harness holds a mark at a 60 percent mana bar while the bot's own bar is 50, and prints the holder's name without its role ("casterrino mana 52 percent" was a Protection paladin; the Underbog group had no healer) | S | tool | open: lower `READY_MANA` to the bot's bar or print the role |
 
@@ -232,17 +232,13 @@ and a free Flash of Light (three Selfless Healer stacks) stays. Tier core, no sk
 | Druid | Nourish 10.2, Healing Touch 28.9, Regrowth 29.7 | yes: Regrowth ranks above Nourish in the low and critical bands (`HealDruidStrategy.cpp`) and Healing Touch ends the low chain; a Healing Touch with Nature's Swiftness up is never swapped |
 | Monk | Surging Mist 8.8 (the only direct heal) | no choice to make |
 
-**Between pulls (open item 3).** Checked in the code: `DungeonDrinkTrigger` (`GenericTriggers.cpp`) sits a healer or caster down
-below `AiPlayerbot.DungeonDrinkMana` (50) in a dungeon group, when nobody in the group is in a real fight, within 25 yd of the
-leader, with a drink in the bags, and `FoodRecoveryPolicy::HoldPosition` keeps it seated until the mana is full; a drink
-restores more than a whole pool at levels 58 to 70, so one drink fills it. The tank's ready test (`MarkTriggers.cpp`
-`WaitReason`, `MarkPullPolicy::ManaWaits`) holds a marked pull until every member is at 50 percent mana (the healer 70 before a
-boss, a damage dealer for at most 20 s), so the tank waits for the drink. This is what section 1 says. The weak point is the
-margin: a healer at 50 to 59 percent does not drink and the tank pulls (gap 21).
+**Between pulls (item 3).** In a five-player dungeon `DungeonDrinkTrigger` starts a healer drinking below
+`AiPlayerbot.DungeonHealerDrinkMana` (70 by default), and the tank's marked trash pull waits until every healer reaches
+that value. The boss bar remains 70; other mana users retain their 50 percent bar and damage dealers have a 20 s wait cap.
+The group must be out of a real fight, the bot must be within 25 yd of the leader and have a drink, and
+`FoodRecoveryPolicy::HoldPosition` keeps it seated until full. The owner chose the 70 percent healer bar on 2026-11-30
+(BT-734); live verification is pending.
 
 **Owner questions.**
-1. Raise the healer's ready bar and drink start to 70 percent in dungeons (`AiPlayerbot.DungeonDrinkMana` for healers,
-   `MarkPullPolicy::MANA_PERCENT` for a healer)? Recommended: yes, 70, healers only; a player healer drinks to full before a pull.
-   Cost: about 10 to 20 s more per pull.
 2. Keep Flash of Light in the critical band at any mana (recommended), or let the swap pick Holy Light for a member at 15 to 25
    percent when the healer is under 40 percent mana?

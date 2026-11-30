@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Healer mana between dungeon pulls** (2026-11-30)
+  - Summary: In five-player dungeons healers start drinking below `AiPlayerbot.DungeonHealerDrinkMana` (70 by default), and the tank waits for each healer to reach that value before a marked trash pull. Boss pulls still require 70 percent; other roles keep their thresholds.
+  - Why: The owner chose a larger mana reserve for healers before the next pull (BT-734).
 - **Cheaper heal when the chosen one would waste mana** (2026-11-30)
   - Summary: When a healer's chain has chosen a direct heal, a scored list of the class's direct heals (paladin Holy Shock, Holy Light, Divine Light, Flash of Light; priest Heal, Flash Heal, Greater Heal; shaman Healing Wave, Greater Healing Wave, Healing Surge; druid Nourish, Healing Touch, Regrowth) may swap it for a cheaper one that covers at least 60 percent of the missing health. Out of combat the cheapest covering heal always wins; in a fight it wins under 40 percent mana, and with mana to spare it wins when the chosen heal would land more than twice the missing health. A member under the critical threshold in a fight keeps the chain's choice, a free Flash of Light (three Selfless Healer stacks) is never swapped, and heals over time, absorbs and area heals are left alone. The estimate comes from the core's own heal numbers, so it follows gear and level. A swap writes a `[HEAL] ... casts spell N instead of ...` line at most every 15 seconds per healer.
   - Why: In the Slave Pens run a Holy paladin cast Flash of Light (37.8 percent of base mana) on members at 91 and 88 percent, which landed 496 and 655 health; Holy Light costs 12.6 percent and Holy Shock 8.

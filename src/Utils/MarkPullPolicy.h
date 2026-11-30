@@ -17,19 +17,22 @@ constexpr bool HealthReady(float health, bool tank)
 {
     return health >= (tank ? TANK_HEALTH_PERCENT : MEMBER_HEALTH_PERCENT);
 }
-constexpr bool ManaReady(float mana, bool healer, bool boss)
+constexpr bool ManaReady(float mana, bool healer, bool boss, bool fivePlayerDungeon, float healerMana)
 {
-    return mana >= (healer && boss ? BOSS_HEALER_MANA_PERCENT : MANA_PERCENT);
+    return mana >= (healer && boss ? BOSS_HEALER_MANA_PERCENT :
+        healer && fivePlayerDungeon ? healerMana : MANA_PERCENT);
 }
 // BT-170: how long the tank holds a ready mark for a damage dealer that is still low on mana. Live 2026-11-13
 // (Deadmines run 3): the warlock sat at 8 to 23 percent at 8 of 12 held marks and recovers about 0.4 percent a second, so
 // the wait ran into the 45 s fallback every time and then pulled with the same empty caster. The healer's bar stays
-// strict (70 before a boss, 50 before trash): a healer without mana ends the pull for everyone.
+// strict: a healer without mana ends the pull for everyone.
 constexpr unsigned DAMAGE_MANA_HOLD_SECONDS = 20;
 // True when this member's mana still holds the pull. `cappedDamage` is a damage dealer (not healer, not tank).
-constexpr bool ManaWaits(float mana, bool healer, bool boss, bool cappedDamage, unsigned heldSeconds)
+constexpr bool ManaWaits(float mana, bool healer, bool boss, bool cappedDamage, unsigned heldSeconds,
+    bool fivePlayerDungeon, float healerMana)
 {
-    return !ManaReady(mana, healer, boss) && !(cappedDamage && heldSeconds >= DAMAGE_MANA_HOLD_SECONDS);
+    return !ManaReady(mana, healer, boss, fivePlayerDungeon, healerMana) &&
+        !(cappedDamage && heldSeconds >= DAMAGE_MANA_HOLD_SECONDS);
 }
 // BT-171: a mark beyond the group range but in sight is walked to (the pull action reaches spell range); out of sight
 // and beyond the range it waits. Live: a mark at 41.4 yd (range 40) held the tank silently for 62 s.

@@ -2433,10 +2433,15 @@ AiPlayerbot.DungeonReleaseMaxWaitSeconds = 300
 # Default: 1 (enabled)
 AiPlayerbot.DungeonTrailFollow = 1
 
-# In a dungeon group a healer or caster bot drinks between pulls when its mana is below this percentage (nobody of
-# the group in combat). Outside dungeons the bots keep drinking at AiPlayerbot.LowMana. 0 turns it off.
+# In a dungeon group a caster bot drinks between pulls when its mana is below this percentage (nobody of
+# the group in combat). Healers in raids use this value too. Outside dungeons bots use AiPlayerbot.LowMana. 0 turns it off.
 # Default: 50
 AiPlayerbot.DungeonDrinkMana = 50
+
+# In a five-player dungeon healers start drinking below this percentage and the tank waits for this much mana
+# before a marked trash pull. Boss pulls still require 70 percent. 0 disables the healer drink trigger.
+# Default: 70
+AiPlayerbot.DungeonHealerDrinkMana = 70
 
 # A bot protects a group member who is about to die (BT-129): when an enemy is attacking a member whose health is below 30
 # percent (a tank: below 10 percent) the "protect party member" edges fire: Pain Suppression, Intervene and Hand of

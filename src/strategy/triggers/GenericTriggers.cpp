@@ -34,6 +34,7 @@
 #include "Group.h"
 #include "Map.h"
 #include "PlayerbotAIConfig.h"
+#include "FoodRecoveryPolicy.h"
 #include "PlayerbotSpec.h"
 #include "Playerbots.h"
 #include "PositionValue.h"
@@ -57,17 +58,16 @@ static constexpr float DUNGEON_DRINK_LEADER_RANGE = 25.0f;
 
 bool DungeonDrinkTrigger::IsActive()
 {
-    // Read once on first use, like the other local settings (MarkTriggers.cpp).
-    static uint32 const threshold = uint32(sConfigMgr->GetIntDefault("AiPlayerbot.DungeonDrinkMana", 50));
-    if (!threshold || bot->IsInCombat() || !bot->IsAlive() || !bot->GetMap() || !bot->GetMap()->IsDungeon())
+    if (bot->IsInCombat() || !bot->IsAlive() || !bot->GetMap() || !bot->GetMap()->IsDungeon())
         return false;
 
+    bool const healer = PlayerBotSpec::IsHeal(bot);
+    unsigned const threshold = FoodRecoveryPolicy::DungeonDrinkThreshold(healer, !bot->GetMap()->IsRaid(),
+        sPlayerbotAIConfig->dungeonDrinkMana, sPlayerbotAIConfig->dungeonHealerDrinkMana);
     Group* group = bot->GetGroup();
     if (!group || !AI_VALUE2(bool, "has mana", "self target") ||
-        AI_VALUE2(uint8, "mana", "self target") >= threshold)
-        return false;
-
-    if (!PlayerBotSpec::IsHeal(bot) && !PlayerBotSpec::IsCaster(bot))
+        !FoodRecoveryPolicy::DungeonDrinkDue(AI_VALUE2(uint8, "mana", "self target"), healer,
+            PlayerBotSpec::IsCaster(bot), threshold))
         return false;
 
     // A bot the leader has left behind catches up first: it would drink again and again and never arrive.
