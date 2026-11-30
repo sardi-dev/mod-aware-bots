@@ -19,6 +19,9 @@ public:
     std::string const getName() override { return "tank"; }
     NextAction** getDefaultActions() override;
     uint32 GetType() const override { return STRATEGY_TYPE_TANK | STRATEGY_TYPE_MELEE; }
+
+protected:
+    void InitPartyHealTriggers(std::vector<TriggerNode*>& triggers) override;
 };
 
 #endif

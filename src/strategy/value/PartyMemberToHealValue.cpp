@@ -7,6 +7,7 @@
 
 #include "Config.h"
 #include "DpsOffhealPolicy.h"
+#include "HealOverlapPolicy.h"
 #include "Group.h"
 #include "ObjectAccessor.h"
 #include "Playerbots.h"
@@ -74,7 +75,8 @@ Unit* PartyMemberToHeal::Calculate()
                 continue;
 
             float health = player->GetHealthPct();
-            if (isRaid || health < sPlayerbotAIConfig->mediumHealth || !IsTargetOfSpellCast(player, predicate))
+            if (HealOverlapPolicy::IsCandidate(isRaid, uint32(health), sPlayerbotAIConfig->criticalHealth,
+                    HealOverlapPolicy::NeedsOverlapCheck(isRaid, uint32(health)) && IsTargetOfSpellCast(player, predicate)))
             {
                 float probeValue = 100.0f;
                 if (player->GetDistance2d(bot) > sPlayerbotAIConfig->healDistance)
@@ -99,7 +101,10 @@ Unit* PartyMemberToHeal::Calculate()
         if (player->IsAlive())
         {
             uint8 health = player->GetHealthPct();
-            if (isRaid || health < sPlayerbotAIConfig->mediumHealth || !IsTargetOfSpellCast(player, predicate))
+            // Another healer's cast on the member already covers him (HealOverlapPolicy.h); a member at full health is
+            // never chosen, so the scan for casts in flight is skipped for him.
+            if (HealOverlapPolicy::IsCandidate(isRaid, health, sPlayerbotAIConfig->criticalHealth,
+                    HealOverlapPolicy::NeedsOverlapCheck(isRaid, health) && IsTargetOfSpellCast(player, predicate)))
             {
                 uint32 probeValue = 100;
                 if (player->GetDistance2d(bot) > sPlayerbotAIConfig->healDistance)

@@ -150,6 +150,16 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Healers and tanks stop spending the mana pool on blessings and overlapping heals** (2026-11-30)
+  - Summary: A paladin's blessing on a member who never shows the aura now waits twice as long after each cast (30 s up
+    to 10 minutes) and is not started below 60 percent mana. The party heal target skips a member another healer is
+    already healing, from the critical threshold up (it was from 65 percent in a dungeon group), so two healers no longer
+    cast on the same member together. A protection paladin keeps Flash of Light for a member about to die while a healer
+    is within reach, and heals from the low threshold only when none is.
+  - Why: In the Slave Pens run of 2026-11-30 (880 mana pool at level 60) Blessing of Might went to the leader 17 times
+    (44 mana each) with no aura to show for it, and Flash of Light (37.8 percent of base mana, 332 mana) was cast on the
+    same member by the healer and the tank in the same second five times, the second heal landing on a full bar; the
+    healer reached 13 percent mana in the last fight and the tank 9 percent.
 - **Food and drink recovery** (2026-11-29)
   - Summary: Bots wait for active food and drink recovery, stay seated while it helps, and avoid repeating a food buff already active.
   - Why: Repeated item use and movement interrupted recovery and wasted supplies.

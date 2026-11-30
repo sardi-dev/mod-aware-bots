@@ -13,6 +13,7 @@
 #include "HealerTriggers.h"
 #include "BotSkill.h"
 #include "BuffRecastPolicy.h"
+#include "TankOffhealPolicy.h"
 
 namespace
 {
@@ -24,6 +25,25 @@ bool MemberNeedsHealBeforeDispel(AiObjectContext* context)
 }
 
 constexpr uint32 SPELL_BLESSING_OF_MIGHT = 19740;
+
+// A living healer of the group that can see the bot and is within heal distance (the same reach the druid tank uses to keep
+// its bear form). Only read once a member is already hurt, so the group scan is not made on every tick.
+bool HealerInReach(Player* bot)
+{
+    Group* group = bot->GetGroup();
+    if (!group)
+        return false;
+
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (member && member != bot && member->IsAlive() && member->IsInWorld() && member->FindMap() == bot->FindMap() &&
+            PlayerBotSpec::IsHeal(member) && bot->GetDistance2d(member) <= sPlayerbotAIConfig->healDistance &&
+            member->IsWithinLOSInMap(bot))
+            return true;
+    }
+    return false;
+}
 }  // namespace
 
 // A seal is active when none of the 5.4.8 seals is up on the target. For a non-tank, Seal of Insight keeps the seal "up"
@@ -65,6 +85,14 @@ bool RetWordOfGloryTrigger::IsActive()
     return true;
 }
 
+bool PaladinTankOffhealTrigger::IsActive()
+{
+    if (!PartyMemberLowHealthTrigger::IsActive())
+        return false;
+    return TankOffhealPolicy::MayHeal(HealerInReach(bot), AI_VALUE2(uint8, "health", GetTargetName()),
+                                      sPlayerbotAIConfig->lowHealth, sPlayerbotAIConfig->criticalHealth);
+}
+
 bool RetHurtDevotionTrigger::IsActive()
 {
     return BotSkill::Uses(bot, BotSkillMath::Tier::GOOD) && !bot->HasSpellCooldown(31821) &&
@@ -91,8 +119,14 @@ bool RetSealTrigger::IsActive()
 // BT-176: Ernac, the protection paladin of the Deadmines run of 2026-11-13, cast Blessing of Might on someone every 4.3 s
 // for the whole run (212 casts). The cause is not proven (class fixes wait for the owner's test): this keeps the
 // symptom down and names the member in the log, so the next run can show which one never keeps the buff.
+// Slave Pens run of 2026-11-30: the 30 s wait was still 17 casts of 44 mana (5 percent of an 880 mana pool) on a member
+// who never showed the aura, so the wait grows with each cast that did not bring it (BuffRecastPolicy.h).
 bool BlessingOnPartyTrigger::IsActive()
 {
+    // A blessing is not worth the mana a healer needs for the next pull.
+    if (!BuffRecastPolicy::ManaAllowsBlessing(AI_VALUE2(uint8, "mana", "self target")))
+        return false;
+
     if (!BuffOnPartyTrigger::IsActive())
         return false;
 
@@ -102,17 +136,20 @@ bool BlessingOnPartyTrigger::IsActive()
 
     time_t const now = time(nullptr);
     bool const same = lastTarget == target->GetGUID();
-    if (!BuffRecastPolicy::RecastAllowed(same, now - lastAt))
+    if (!BuffRecastPolicy::RecastAllowed(same, now - lastAt, same ? missedCasts : 0))
     {
         if (!loggedAt || now - loggedAt >= BuffRecastPolicy::BLESSING_RECAST_SECONDS)
         {
             loggedAt = now;
-            SF_LOG_INFO("playerbots", "[BUFF] %s holds back %s on %s (class %u, pet=%u, summon=%u): cast %u s ago, the aura is not found",
+            SF_LOG_INFO("playerbots", "[BUFF] %s holds back %s on %s (class %u, pet=%u, summon=%u): cast %u s ago, %u cast(s) without the aura, the aura is not found",
                         bot->GetName().c_str(), spell.c_str(), target->GetName().c_str(), uint32(target->getClass()),
-                        uint32(target->IsPet() || target->IsHunterPet()), uint32(target->IsSummon()), unsigned(now - lastAt));
+                        uint32(target->IsPet() || target->IsHunterPet()), uint32(target->IsSummon()), unsigned(now - lastAt),
+                        unsigned(missedCasts + 1));
         }
         return false;
     }
+    // A new cast on the member the last one went to means that one did not bring the aura.
+    missedCasts = BuffRecastPolicy::MissedCastsAfterCast(same, now - lastAt, missedCasts);
     lastTarget = target->GetGUID();
     lastAt = now;
     return true;

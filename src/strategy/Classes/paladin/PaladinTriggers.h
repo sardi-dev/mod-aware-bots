@@ -9,6 +9,7 @@
 #include <ctime>
 #include "CureTriggers.h"
 #include "GenericTriggers.h"
+#include "HealthTriggers.h"
 #include "PvpHolyPaladin.h"
 #include "RangeTriggers.h"
 #include "SharedDefines.h"
@@ -30,6 +31,15 @@ class RetWordOfGloryTrigger : public Trigger
 {
 public:
     RetWordOfGloryTrigger(PlayerbotAI* botAI) : Trigger(botAI, "paladin word of glory on party") {}
+    bool IsActive() override;
+};
+
+// The protection paladin's Flash of Light on a hurt member (TankOffhealPolicy.h): from the low health threshold when no
+// healer is within reach, only for a member about to die when one is.
+class PaladinTankOffhealTrigger : public PartyMemberLowHealthTrigger
+{
+public:
+    PaladinTankOffhealTrigger(PlayerbotAI* botAI) : PartyMemberLowHealthTrigger(botAI, "paladin tank offheal") {}
     bool IsActive() override;
 };
 
@@ -121,13 +131,15 @@ public:
     BlessingOnPartyTrigger(PlayerbotAI* botAI)
         : BuffOnPartyTrigger(botAI, "blessing of kings,blessing of might", 2 * 2000) {}
 
-    // BT-176: never the same blessing on the same member again within BuffRecastPolicy::BLESSING_RECAST_SECONDS.
+    // BT-176: never the same blessing on the same member again within BuffRecastPolicy::RecastDelaySeconds, a wait that
+    // doubles with every cast that did not bring the aura; none while the paladin is low on mana.
     bool IsActive() override;
 
 private:
     uint64 lastTarget = 0;
     time_t lastAt = 0;
     time_t loggedAt = 0;
+    uint32 missedCasts = 0;
 };
 
 // AC PaladinTriggers.h:221-237. AC also has BlessingOfWisdomOnPartyTrigger and

@@ -171,6 +171,7 @@ public:
         // #525: Inquisition upkeep (5.x Ret, no AC equivalent)
         creators["inquisition"] = &PaladinTriggerFactoryInternal::inquisition;
         creators["paladin word of glory on party"] = &PaladinTriggerFactoryInternal::ret_word_of_glory;
+        creators["paladin tank offheal"] = &PaladinTriggerFactoryInternal::tank_offheal;
         creators["medium aoe and holy power 3 available"] = &PaladinTriggerFactoryInternal::medium_aoe_holy_power;
         creators["ret expert approach"] = &PaladinTriggerFactoryInternal::ret_expert_approach;
         creators["holy power 5 available"] = &PaladinTriggerFactoryInternal::holy_power_5_available;
@@ -266,6 +267,7 @@ private:
     static Trigger* ret_hurt_devotion(PlayerbotAI* botAI) { return new RetHurtDevotionTrigger(botAI); }
     static Trigger* ret_boss_devotion(PlayerbotAI* botAI) { return new RetBossDevotionTrigger(botAI); }
     static Trigger* ret_word_of_glory(PlayerbotAI* botAI) { return new RetWordOfGloryTrigger(botAI); }
+    static Trigger* tank_offheal(PlayerbotAI* botAI) { return new PaladinTankOffhealTrigger(botAI); }
     static Trigger* ret_seal(PlayerbotAI* botAI) { return new RetSealTrigger(botAI); }
     static Trigger* inquisition_and_holy_power_3_available(PlayerbotAI* botAI) { return new TwoTriggers(botAI, "inquisition", "holy power 3 available"); }
     static Trigger* inquisition(PlayerbotAI* botAI) { return new InquisitionTrigger(botAI); }

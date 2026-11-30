@@ -61,6 +61,17 @@ NextAction** TankPaladinStrategy::getDefaultActions()
                              new NextAction("melee", ACTION_DEFAULT), NULL);
 }
 
+// Slave Pens run of 2026-11-30 (TankOffhealPolicy.h): the shared line cast Flash of Light (37.8 percent of base mana) on any
+// member under the low health threshold at critical-heal rank, above the tank's own threat rotation. Word of Glory stays as
+// in the shared set; Flash of Light waits for a member about to die while a healer is within reach.
+void TankPaladinStrategy::InitPartyHealTriggers(std::vector<TriggerNode*>& triggers)
+{
+    triggers.push_back(new TriggerNode("paladin word of glory on party",
+        NextAction::array(0, new NextAction("word of glory on party", ACTION_CRITICAL_HEAL + 2), nullptr)));
+    triggers.push_back(new TriggerNode("paladin tank offheal",
+        NextAction::array(0, new NextAction("flash of light on party", ACTION_CRITICAL_HEAL + 1), nullptr)));
+}
+
 void TankPaladinStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     GenericPaladinStrategy::InitTriggers(triggers);
