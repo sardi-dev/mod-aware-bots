@@ -449,6 +449,8 @@ bool FollowAction::Execute(Event event)
     // AC) extends this fork's own copy of the block below to also actively approach/board/wait for
     // static transports - see the #209 comment just below.
     Player* master = botAI->GetMaster();
+    if (FollowDropLink(master))
+        return true;
     // #587 hardening (beyond AC, which tests the map id only): also require the SAME Map instance, so the
     // transport lookups below never read another instance's Map (and its transports) from this bot's
     // map-update thread. Every same-instance case behaves exactly as before.

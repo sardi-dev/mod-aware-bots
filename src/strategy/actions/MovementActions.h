@@ -71,6 +71,9 @@ protected:
     bool IsMovingAllowed(uint32 mapId, float x, float y, float z);
     bool IsDuplicateMove(uint32 mapId, float x, float y, float z);
 
+    // A known one-way drop on the way to a group member.
+    bool FollowDropLink(Unit* target);
+
     // -- Follow movement
     bool Follow(Unit* target, float distance = sPlayerbotAIConfig->followDistance);
     bool Follow(Unit* target, float distance, float angle);

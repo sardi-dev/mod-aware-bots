@@ -232,6 +232,9 @@ bool DungeonUnstuckAction::Execute(Event /*event*/)
     if (!master)
         return false;
 
+    if (FollowDropLink(master))
+        return true;
+
     time_t const now = time(nullptr);
     float const distance = bot->GetDistance(master);
     bool const stale = !lastRun || now - lastRun > STALE_AFTER || masterGuid != master->GetGUID();

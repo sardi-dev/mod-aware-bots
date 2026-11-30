@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **One-way dungeon drops** (2026-11-30)
+  - Summary: Group followers use the shaft to Anub'arak when the navmesh cannot connect them to their leader, walking to the edge and jumping to the lower floor.
+  - Why: The shaft is a one-way drop with no navmesh link, leaving followers stranded above their group.
 - **Outland dungeon encounter strategies** (2026-11-30)
   - Summary: Added initial encounter handling for The Blood Furnace, The Slave Pens and Mana-Tombs, including Mennu totem priorities, Broggok poison cloud avoidance, Keli'dan nova retreat for all roles, and Quagmirran spreading for clustered ranged damage dealers. Dark Shell and Domination block only actions aimed at the affected target.
   - Why: Bots need role-aware positioning and target choices in these dungeons.

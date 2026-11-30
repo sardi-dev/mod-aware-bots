@@ -13,6 +13,7 @@
 #include <unordered_map>
 
 #include "DoorPathMath.h"
+#include "DropLinkPolicy.h"
 #include "Event.h"
 #include "FleeManager.h"
 #include "FoodRecovery.h"
@@ -21,11 +22,13 @@
 #include "GameObject.h"
 #include "LastMovementValue.h"
 #include "LootWalkPolicy.h"
+#include "LootObjectStack.h"
 #include "OneVsOne.h"
 #include "Map.h"
 #include "MMapFactory.h"
 #include "MotionMaster.h"
 #include "MoveSplineInitArgs.h"
+#include "MoveSpline.h"
 #include "MovementGenerator.h"
 #include "ObjectDefines.h"
 #include "BotGuid.h"
@@ -915,6 +918,53 @@ bool MoveRandomAction::isPossible()
     return true;
 }
 
+bool MovementAction::FollowDropLink(Unit* target)
+{
+    if (!target || !target->ToPlayer() || !bot->GetGroup() || target->ToPlayer()->GetGroup() != bot->GetGroup() ||
+        target->GetMap() != bot->GetMap() || !bot->IsAlive() || !target->IsAlive() || bot->GetTransport() || bot->GetVehicle() ||
+        bot->IsBeingTeleported())
+        return false;
+
+    bool hasMap = false;
+    for (DropLinkPolicy::Link const& link : DropLinkPolicy::LINKS)
+        hasMap = hasMap || link.map == bot->GetMapId();
+    if (!hasMap || !DropLinkPolicy::MayFollow(bot->IsInCombat(),
+            bot->IsNonMeleeSpellCasted(false) || bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL),
+            bot->GetLootGUID() || !AI_VALUE(LootObject, "loot target").IsEmpty()))
+        return false;
+
+    // Keep the jump spline until it lands, including after the bot has fallen below the edge.
+    LastMovement const& last = AI_VALUE(LastMovement&, "last movement");
+    for (DropLinkPolicy::Link const& link : DropLinkPolicy::LINKS)
+        if (link.map == bot->GetMapId() && last.lastMoveToMapId == link.map && last.lastMoveToX == link.landing.x &&
+            last.lastMoveToY == link.landing.y && last.lastMoveToZ == link.landing.z &&
+            bot->movespline && !bot->movespline->Finalized())
+            return true;
+
+    DropLinkPolicy::Point const here = {bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ()};
+    DropLinkPolicy::Point const there = {target->GetPositionX(), target->GetPositionY(), target->GetPositionZ()};
+    DropLinkPolicy::Link const* link = DropLinkPolicy::Find(bot->GetMapId(), here, there);
+    if (!link)
+        return false;
+
+    PathGenerator path(bot);
+    path.CalculatePath(there.x, there.y, there.z, false);
+    uint32 const type = uint32(path.GetPathType());
+    if (!DropLinkPolicy::UseLink((type & PATHFIND_NOPATH) != 0, (type & PATHFIND_INCOMPLETE) != 0))
+        return false;
+
+    if (!DropLinkPolicy::AtEdge(*link, here))
+    {
+        MoveTo(bot->GetMapId(), link->edge.x, link->edge.y, link->edge.z);
+        return true;
+    }
+    if (JumpTo(bot->GetMapId(), link->landing.x, link->landing.y, link->landing.z))
+        SF_LOG_INFO("playerbots", "[FOLLOW] %s jumps down from (%.1f, %.1f, %.1f) to (%.1f, %.1f, %.1f) to follow %s",
+                    bot->GetName().c_str(), here.x, here.y, here.z, link->landing.x, link->landing.y, link->landing.z,
+                    target->GetName().c_str());
+    return true;
+}
+
 bool MovementAction::Follow(Unit* target, float distance) { return Follow(target, distance, GetFollowAngle()); }
 bool MovementAction::Follow(Unit* target, float distance, float angle)
 {
@@ -924,6 +974,9 @@ bool MovementAction::Follow(Unit* target, float distance, float angle)
 
     if (!target)
         return false;
+
+    if (FollowDropLink(target))
+        return true;
 
     if (!bot->InBattleground() && sServerFacade->IsDistanceLessOrEqualThan(sServerFacade->GetDistance2d(bot, target),
         sPlayerbotAIConfig->followDistance))
