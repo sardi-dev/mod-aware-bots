@@ -52,6 +52,7 @@
 #include "Playerbots.h"
 #include "MovePathMath.h"
 #include "FarHandInPolicy.h"
+#include "FarTripFlightPolicy.h"
 #include "FarTripBook.h"
 #include "QuestHandInPolicy.h"
 #include "RoamPolicy.h"
@@ -1063,6 +1064,75 @@ bool NewRpgBaseAction::AcceptQuest(Quest const* quest, BotGuid guid)
     BotAddQuestAndCheckCompletion(bot, quest, questGiver);
     return true;
 }
+
+// BT-791: the flight network as the data files give it, read once: the nodes of each continent that a faction can fly from
+// and the hops between them (FarTripFlightPolicy.h). Which of them a bot knows is its own taxi mask, asked per call.
+namespace FlightNetwork
+{
+struct Net
+{
+    // [0] Horde, [1] Alliance (TaxiNodesEntry::MountCreatureID).
+    std::unordered_map<uint32, std::vector<FarTripFlightPolicy::Node>> nodesByMap[2];
+    std::unordered_map<uint32, std::vector<uint32>> links;
+};
+
+Net const& Get()
+{
+    static Net const net = []
+    {
+        Net built;
+        for (uint32 id = 0; id < sTaxiNodesStore.GetNumRows(); ++id)
+        {
+            TaxiNodesEntry const* node = sTaxiNodesStore.LookupEntry(id);
+            if (!node)
+                continue;
+            for (uint32 team = 0; team < 2; ++team)
+                if (node->MountCreatureID[team])
+                    built.nodesByMap[team][node->map_id].push_back({id, node->x, node->y});
+        }
+        for (uint32 i = 0; i < sTaxiPathStore.GetNumRows(); ++i)
+            if (TaxiPathEntry const* path = sTaxiPathStore.LookupEntry(i))
+                built.links[path->from].push_back(path->to);
+        return built;
+    }();
+    return net;
+}
+
+std::vector<FarTripFlightPolicy::Node> const& NodesOf(Net const& net, Player* bot, uint32 map)
+{
+    static std::vector<FarTripFlightPolicy::Node> const none;
+    auto const& byMap = net.nodesByMap[bot->GetTeam() == ALLIANCE ? 1 : 0];
+    auto const found = byMap.find(map);
+    return found == byMap.end() ? none : found->second;
+}
+
+// True when a flight path the bot knows covers the trip to the ender spawn. A node counts when it is in the bot's own taxi
+// mask (a taxi cheater has them all); the answer is remembered per ender spot (FarTripFlightPolicy::CoveredMemo).
+bool Covers(Player* bot, PlayerbotAI* botAI, QuestHandInPolicy::Spawn const& spawn, bool crossMap, uint32 now)
+{
+    return FarTripFlightPolicy::CoveredMemo(
+        botAI->GetFlightCoverMemo(), now, bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(), spawn.map, spawn.x,
+        spawn.y,
+        [&]
+        {
+            Net const& net = Get();
+            auto const known = [bot](uint32 id) { return bot->isTaxiCheater() || bot->m_taxi.IsTaximaskNodeKnown(id); };
+            std::vector<FarTripFlightPolicy::Node> const& nodes = NodesOf(net, bot, spawn.map);
+            // Another continent: the route of boats and zeppelins is CrossMapRouteKnown's answer, asked before this; the
+            // last leg needs a known node by the ender.
+            if (crossMap)
+                return FarTripFlightPolicy::EnderNodeKnown(nodes, spawn.x, spawn.y, known);
+            return FarTripFlightPolicy::SameMapCovered(
+                nodes, bot->GetPositionX(), bot->GetPositionY(), spawn.x, spawn.y, known,
+                [&net](uint32 id) -> std::vector<uint32> const&
+                {
+                    static std::vector<uint32> const none;
+                    auto const found = net.links.find(id);
+                    return found == net.links.end() ? none : found->second;
+                });
+        });
+}
+}  // namespace FlightNetwork
 
 // BT-787: the far hand-in trips that could not reach their ender, shared by all bots (FarTripBook.h).
 namespace QuestFarTrips
@@ -2531,6 +2601,27 @@ bool NewRpgBaseAction::StartQuestHandInTrip()
         }
         return waits;
     };
+    // BT-791: with AiPlayerbot.QuestFarTripsNeedFlightPath a far hand-in waits until a flight path the bot knows covers it.
+    auto flightPathMissing = [&](uint32 questId, Quest const* quest, QuestHandInPolicy::Spawn const& spawn, float dist,
+                                 bool crossMap)
+    {
+        bool const waits = FarTripFlightPolicy::WaitsForFlightPath(
+            sPlayerbotAIConfig->questFarTripsNeedFlightPath, dist, crossMap, sPlayerbotAIConfig->questFarHandInYards,
+            [&] { return FlightNetwork::Covers(bot, botAI, spawn, crossMap, now); });
+        if (waits)
+        {
+            uint32& lastLog = botAI->GetFlightWaitLog()[questId];
+            if (FarHandInPolicy::DeferLogDue(lastLog, now))
+            {
+                lastLog = now;
+                std::string const away = crossMap ? std::string("on another continent") : std::to_string(int(dist)) + " yd away";
+                SF_LOG_INFO("playerbots", "[QUEST] %s waits for a flight path to hand in %u %s: %s, to %s",
+                            bot->GetName().c_str(), questId, quest->GetTitle().c_str(), away.c_str(),
+                            QuestEnderIndex::EnderName(spawn).c_str());
+            }
+        }
+        return waits;
+    };
     for (uint16 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
     {
         uint32 const questId = bot->GetQuestSlotQuestId(slot);
@@ -2577,7 +2668,8 @@ bool NewRpgBaseAction::StartQuestHandInTrip()
                         return !(bookOn && QuestFarTrips::Closed(spawn)) &&
                                RoamTransport::CrossMapRouteKnown(bot, WorldPosition(spawn.map, spawn.x, spawn.y, spawn.z));
                     });
-                if (reachable >= 0 && !farHandInWaits(questId, quest, far[reachable], -1.0f, true))
+                if (reachable >= 0 && !farHandInWaits(questId, quest, far[reachable], -1.0f, true) &&
+                    !flightPathMissing(questId, quest, far[reachable], -1.0f, true))
                 {
                     QuestHandInPolicy::Candidate candidate;
                     candidate.questId = questId;
@@ -2595,7 +2687,8 @@ bool NewRpgBaseAction::StartQuestHandInTrip()
         // BT-231: no long walk back for a quest the bot has outgrown; it is handed in when the bot passes by.
         if (!QuestHandInPolicy::WorthTheTrip(candidate.dist, BotQuestIsLowLevel(bot, quest)))
             continue;
-        if (farHandInWaits(questId, quest, candidate.spawn, candidate.dist, false))
+        if (farHandInWaits(questId, quest, candidate.spawn, candidate.dist, false) ||
+            flightPathMissing(questId, quest, candidate.spawn, candidate.dist, false))
             continue;
         candidates.push_back(candidate);
     }

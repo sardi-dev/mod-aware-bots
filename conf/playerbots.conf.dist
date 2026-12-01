@@ -1762,6 +1762,17 @@ AiPlayerbot.QuestFarHandInYards = 2000
 #    Default: 1
 AiPlayerbot.QuestFarHandInBookEnable = 1
 
+# BT-791 (fork only): a far hand-in trip (AiPlayerbot.QuestFarHandInYards or more, or to another continent) starts only
+# when a flight path the bot already knows covers it: a known taxi node within 400 yd of the ender, a known node it can
+# start from (within 1,500 yd of the bot, or up to 2,000 yd away on the straight way to the ender) and known nodes joining
+# the two; to another continent the boat or zeppelin route the travel code finds, plus a known node by the ender. Only
+# nodes the bot discovered itself count, and it pays its fares. Otherwise the hand-in waits until the bot has levelled
+# its way closer or learned that flight path; one "[QUEST] ... waits for a flight path to hand in ..." line per bot and
+# quest and half hour. Off by default (owner decision 2026-12-01: on only if build 72 does not bring far-trip failures
+# under 60 percent, build 71 had 98 percent).
+#    Default: 0
+AiPlayerbot.QuestFarTripsNeedFlightPath = 0
+
 # #218 (BEYOND AC, this fork only): roaming bots take boats, zeppelins, elevators, trams and flight paths on their own,
 # over the travel-node graph (EnableTravelNodes). AC never leaves the map in NewRpg and teleports a bot that is stuck
 # for 90 s; with this on, a bot stuck for 30 s whose graph route has an elevator / tram / boat / zeppelin / flight /

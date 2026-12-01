@@ -210,6 +210,8 @@ public:
     float questFarHandInYards = 2000.0f;
     // BT-787: far hand-in trips that failed three times to one ender close it to all bots for 3 hours.
     bool questFarHandInBookEnable = true;
+    // BT-791: a far hand-in trip starts only when a flight path the bot knows covers it (default off).
+    bool questFarTripsNeedFlightPath = false;
 
     // Design decision 0033 points 14 to 16 (docs/social/social.md): the liking score of a bot for a human, and a lasting playstyle
     // per bot that leans the RpgStatusProbWeight table. Keys AiPlayerbot.Social.*. Both off: nothing reads these.

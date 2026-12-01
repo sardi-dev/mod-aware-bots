@@ -12,6 +12,7 @@
 #include "ChatHelper.h"
 #include "DpsMeterPolicy.h"
 #include "Event.h"
+#include "FarTripFlightPolicy.h"
 #include "FollowGapPolicy.h"
 #include "ForceRebuff.h"
 #include "GroupRejoinPolicy.h"
@@ -312,6 +313,9 @@ public:
     QuestHandInPolicy::Trip& GetHandInTrip() { return _handInTrip; }
     // BT-786: when a far hand-in of a quest was last logged as waiting (quest id -> quest clock ms).
     std::unordered_map<uint32, uint32>& GetFarDeferLog() { return _farDeferLog; }
+    // BT-791: the same for a far hand-in that waits for a flight path, and the remembered "covered" answers per ender spot.
+    std::unordered_map<uint32, uint32>& GetFlightWaitLog() { return _flightWaitLog; }
+    std::unordered_map<uint64_t, FarTripFlightPolicy::Memo>& GetFlightCoverMemo() { return _flightCoverMemo; }
     // BT-211: the trip to a source of a quest item (a mob, a chest, a vendor). Kept here, next to the hand-in trip, so
     // the grind target pick can prefer the mobs that drop it.
     QuestItemSourcePolicy::Fetch& GetItemFetch() { return _itemFetch; }
@@ -458,6 +462,8 @@ protected:
     QuestRetryPolicy::Book _questRetries;
     QuestHandInPolicy::Trip _handInTrip;
     std::unordered_map<uint32, uint32> _farDeferLog;
+    std::unordered_map<uint32, uint32> _flightWaitLog;
+    std::unordered_map<uint64_t, FarTripFlightPolicy::Memo> _flightCoverMemo;
     QuestItemSourcePolicy::Fetch _itemFetch;
     QuestInteractPolicy::Trip _interactTrip;
     uint32 _questClockMs = 1;
