@@ -166,3 +166,34 @@ TEST(hand_in_cross_map_trip_takes_the_first_ender_the_route_test_accepts)
     CHECK(FirstReachable(spawns, [](Spawn const&) { return false; }) == -1);
     CHECK(FirstReachable({}, onKalimdor) == -1);
 }
+
+TEST(hand_in_nearest_open_spawn_skips_closed_ones_and_keeps_near_ones)
+{
+    std::vector<Spawn> spawns = {At(1, 0, 100.0f, 0.0f), At(2, 0, 3000.0f, 0.0f), At(3, 0, 4000.0f, 0.0f), At(4, 1, 50.0f, 0.0f)};
+    // Only far spawns (2,000 yd and more) can be closed; the book has spawn 2 closed.
+    auto closedFar = [](Spawn const& s, float dist) { return dist >= 2000.0f && s.spawnId == 2; };
+    CHECK(NearestOpenSpawn(spawns, 0, 0.0f, 0.0f, closedFar) == 0);
+    // Standing by spawn 2: it is near, so it is open.
+    CHECK(NearestOpenSpawn(spawns, 0, 2900.0f, 0.0f, closedFar) == 1);
+    // From the far side the nearest far spawn is closed and the next one is taken.
+    std::vector<Spawn> far = {At(2, 0, 3000.0f, 0.0f), At(3, 0, 4000.0f, 0.0f)};
+    CHECK(NearestOpenSpawn(far, 0, 0.0f, 0.0f, closedFar) == 1);
+    // All closed, none on the map, and an empty list.
+    auto allClosed = [](Spawn const&, float) { return true; };
+    CHECK(NearestOpenSpawn(far, 0, 0.0f, 0.0f, allClosed) == -1);
+    CHECK(NearestOpenSpawn(far, 530, 0.0f, 0.0f, closedFar) == -1);
+    CHECK(NearestOpenSpawn({}, 0, 0.0f, 0.0f, closedFar) == -1);
+}
+
+TEST(hand_in_trip_remembers_how_far_it_started)
+{
+    Candidate candidate;
+    candidate.questId = 28505;
+    candidate.spawn = At(9, 0, 3000.0f, 0.0f);
+    candidate.dist = 3000.0f;
+    CHECK(Start(candidate, 28, 100).startDist == 3000.0f);
+    candidate.dist = -1.0f;
+    Trip const sea = StartCrossMap(candidate, 28, 100);
+    CHECK(sea.startDist == 0.0f);
+    CHECK(sea.crossMap);
+}

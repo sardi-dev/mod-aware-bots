@@ -47,6 +47,7 @@
 #include "Playerbots.h"
 #include "MovePathMath.h"
 #include "FarHandInPolicy.h"
+#include "FarTripBook.h"
 #include "QuestHandInPolicy.h"
 #include "RoamPolicy.h"
 #include "PlaystylePolicy.h"
@@ -1016,6 +1017,39 @@ bool NewRpgBaseAction::AcceptQuest(Quest const* quest, BotGuid guid)
     return true;
 }
 
+// BT-787: the far hand-in trips that could not reach their ender, shared by all bots (FarTripBook.h).
+namespace QuestFarTrips
+{
+std::mutex bookLock;
+FarTripBook::Book book;
+
+FarTripBook::Key KeyOf(QuestHandInPolicy::Spawn const& spawn)
+{
+    FarTripBook::Key key;
+    key.gameObject = spawn.gameObject;
+    key.spawnId = spawn.spawnId;
+    return key;
+}
+
+bool Closed(QuestHandInPolicy::Spawn const& spawn)
+{
+    std::lock_guard<std::mutex> guard(bookLock);
+    return book.Closed(getMSTime(), KeyOf(spawn));
+}
+
+bool NoteFailure(QuestHandInPolicy::Spawn const& spawn)
+{
+    std::lock_guard<std::mutex> guard(bookLock);
+    return book.NoteFailure(getMSTime(), KeyOf(spawn));
+}
+
+void NoteSuccess(QuestHandInPolicy::Spawn const& spawn)
+{
+    std::lock_guard<std::mutex> guard(bookLock);
+    book.NoteSuccess(KeyOf(spawn));
+}
+}  // namespace QuestFarTrips
+
 bool NewRpgBaseAction::TurnInQuest(Quest const* quest, BotGuid guid)
 {
     if (!quest)
@@ -1055,6 +1089,8 @@ bool NewRpgBaseAction::TurnInQuest(Quest const* quest, BotGuid guid)
         SF_LOG_INFO("playerbots", "[QUEST] %s hands in %u %s after a %us trip%s", bot->GetName().c_str(), questId,
                     quest->GetTitle().c_str(), (botAI->GetQuestClockMs() - trip.startMs) / IN_MILLISECONDS,
                     trip.crossMap ? " from another continent" : "");
+        if (FarHandInPolicy::IsFar(trip.startDist, trip.crossMap, sPlayerbotAIConfig->questFarHandInYards))
+            QuestFarTrips::NoteSuccess(trip.ender);
         trip = QuestHandInPolicy::Trip();
     }
     return true;
@@ -2238,6 +2274,7 @@ std::string ZoneName(uint32 zoneId)
 }
 }  // namespace QuestEnderIndex
 
+
 bool NewRpgBaseAction::AuctionTripOwns(WorldPosition const& dest)
 {
     NewRpgInfo const& info = botAI->GetRpgInfo();
@@ -2295,6 +2332,13 @@ void NewRpgBaseAction::FailHandInTrip(char const* why)
                 quest ? quest->GetTitle().c_str() : "", why, left, failure.tries,
                 (botAI->GetQuestClockMs() - trip.startMs) / IN_MILLISECONDS, trip.budgetMs / IN_MILLISECONDS,
                 QuestTripDiagnostics(WorldPosition(trip.ender.map, trip.ender.x, trip.ender.y, trip.ender.z)).c_str());
+    // BT-787: a far trip that could not get there counts against its ender for every bot.
+    if (sPlayerbotAIConfig->questFarHandInBookEnable && FarTripBook::CountsAsUnreachable(why) &&
+        FarHandInPolicy::IsFar(trip.startDist, trip.crossMap, sPlayerbotAIConfig->questFarHandInYards) &&
+        QuestFarTrips::NoteFailure(trip.ender))
+        SF_LOG_INFO("playerbots", "[QUEST] far trips to %s (%s, spawn %u) are closed for %u minutes after %u failed trips",
+                    QuestEnderIndex::EnderName(trip.ender).c_str(), trip.ender.gameObject ? "object" : "creature",
+                    trip.ender.spawnId, FarTripBook::CLOSE_MS / 60000, FarTripBook::FAIL_LIMIT);
     trip = QuestHandInPolicy::Trip();
     botAI->GetRpgInfo().ChangeToIdle();
 }
@@ -2431,8 +2475,16 @@ bool NewRpgBaseAction::StartQuestHandInTrip()
         }
 
         std::vector<QuestHandInPolicy::Spawn> const spawns = QuestEnderIndex::UsableSpawns(bot, questId, active);
-        int const nearest =
-            QuestHandInPolicy::NearestSpawn(spawns, bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY());
+        // BT-787: a spawn the book has closed for far trips is no candidate; near ones stay.
+        bool const bookOn = sPlayerbotAIConfig->questFarHandInBookEnable;
+        float const farYards = sPlayerbotAIConfig->questFarHandInYards;
+        int const nearest = QuestHandInPolicy::NearestOpenSpawn(
+            spawns, bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(),
+            [&](QuestHandInPolicy::Spawn const& spawn, float dist)
+            { return bookOn && FarHandInPolicy::IsFar(dist, false, farYards) && QuestFarTrips::Closed(spawn); });
+        if (nearest < 0 && QuestHandInPolicy::NearestSpawn(spawns, bot->GetMapId(), bot->GetPositionX(),
+                                                           bot->GetPositionY()) >= 0)
+            continue;  // every ender spawn on this continent is closed to far trips
         if (nearest < 0)
         {
             // BT-375: no ender on this continent; one on another is a sea voyage, made only at the quest's level.
@@ -2444,8 +2496,11 @@ bool NewRpgBaseAction::StartQuestHandInTrip()
                 // every trip ended seven seconds later in "no route to the ender's continent" (427 of the 623 give-ups
                 // of 2026-11-17) and went into the retry book for nothing.
                 int const reachable = QuestHandInPolicy::FirstReachable(
-                    far, [this](QuestHandInPolicy::Spawn const& spawn)
-                    { return RoamTransport::CrossMapRouteKnown(bot, WorldPosition(spawn.map, spawn.x, spawn.y, spawn.z)); });
+                    far, [this, bookOn](QuestHandInPolicy::Spawn const& spawn)
+                    {
+                        return !(bookOn && QuestFarTrips::Closed(spawn)) &&
+                               RoamTransport::CrossMapRouteKnown(bot, WorldPosition(spawn.map, spawn.x, spawn.y, spawn.z));
+                    });
                 if (reachable >= 0 && !farHandInWaits(questId, quest, far[reachable], -1.0f, true))
                 {
                     QuestHandInPolicy::Candidate candidate;

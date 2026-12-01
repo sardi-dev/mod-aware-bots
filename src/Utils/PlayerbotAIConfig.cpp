@@ -258,6 +258,7 @@ bool PlayerbotAIConfig::Initialize()
     // BT-786: fork-only (AC has no hand-in trips).
     questFarHandInDeferEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.QuestFarHandInDeferEnable", true);
     questFarHandInYards = std::max(0.0f, sConfigMgr->GetFloatDefault("AiPlayerbot.QuestFarHandInYards", 2000.0f));
+    questFarHandInBookEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.QuestFarHandInBookEnable", true);
 
     // #201 (#612 #614 #615 #618): duel spots (AC has no equivalent; follows AC's RpgStatusProbWeight pattern above,
     // AC PlayerbotAIConfig.cpp:737). Weight is 0 in code (off); the MoP conf.dist sets 10. SPEC section 1.

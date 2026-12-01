@@ -1663,7 +1663,7 @@ bool NewRpgDoQuestAction::DoHandInTrip()
         }
         bool const moved = MoveFarTo(dest);
         if (trip.active && botAI->GetRpgInfo().GetStatus() == RPG_IDLE)
-            FailHandInTrip("no route to the ender's continent");
+            FailHandInTrip(QuestRetryPolicy::NO_ROUTE_TO_CONTINENT);
         return moved;
     }
 

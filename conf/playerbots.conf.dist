@@ -1754,6 +1754,14 @@ AiPlayerbot.QuestFarHandInDeferEnable = 1
 #    Default: 2000 (yards)
 AiPlayerbot.QuestFarHandInYards = 2000
 
+# BT-787 (fork only): a far hand-in trip that ends because the bot could not get there (stuck on the way, stood still, the
+# walk or the wait for a transport failed, no route to the continent) counts against the ender's spawn for all bots. After
+# 3 such trips with no far hand-in between, no bot starts a far trip to that spawn for 3 hours; the first trip after that
+# is a try. Bots near the ender are not held. Replayed on the 9.5 hours after build 70 it holds back 217 of 788 failed far
+# trips and 3 of 18 far hand-ins.
+#    Default: 1
+AiPlayerbot.QuestFarHandInBookEnable = 1
+
 # #218 (BEYOND AC, this fork only): roaming bots take boats, zeppelins, elevators, trams and flight paths on their own,
 # over the travel-node graph (EnableTravelNodes). AC never leaves the map in NewRpg and teleports a bot that is stuck
 # for 90 s; with this on, a bot stuck for 30 s whose graph route has an elevator / tram / boat / zeppelin / flight /

@@ -1,6 +1,7 @@
 #ifndef AWARE_BOTS_QUEST_HAND_IN_POLICY_H
 #define AWARE_BOTS_QUEST_HAND_IN_POLICY_H
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -53,6 +54,7 @@ struct Trip
     uint32_t arrivedMs = 0;  // first time at the spawn point (0 = not yet)
     uint32_t workedMs = 0;   // last tick the bot worked the trip (BT-374)
     bool crossMap = false;   // the ender is on another continent (BT-375)
+    float startDist = 0.0f;  // yards to the ender at the start (BT-787); 0 for a trip over the sea
 };
 
 // BT-374: a bot that leaves its trip for a while (a dungeon through the finder, a group, a long detour) keeps its time
@@ -109,6 +111,28 @@ inline int NearestSpawn(std::vector<Spawn> const& spawns, uint32_t map, float x,
     return best;
 }
 
+// BT-787: the nearest spawn on the bot's map that the book has not closed, or -1. closed(spawn, dist) is asked with the
+// 2D distance to that spawn, so the book can hold far trips only.
+template <typename Closed>
+inline int NearestOpenSpawn(std::vector<Spawn> const& spawns, uint32_t map, float x, float y, Closed closed)
+{
+    int best = -1;
+    float bestSq = 0.0f;
+    for (std::size_t i = 0; i < spawns.size(); ++i)
+    {
+        if (spawns[i].map != map)
+            continue;
+        float const sq = DistSq2d(spawns[i], x, y);
+        if (best >= 0 && sq >= bestSq)
+            continue;
+        if (closed(spawns[i], std::sqrt(sq)))
+            continue;
+        best = int(i);
+        bestSq = sq;
+    }
+    return best;
+}
+
 // The quest whose ender is nearest goes first; equal distances go to the lower quest id so the pick is stable.
 inline int PickCandidate(std::vector<Candidate> const& candidates)
 {
@@ -147,6 +171,7 @@ inline Trip Start(Candidate const& candidate, uint32_t zone, uint32_t now)
     trip.zone = zone;
     trip.startMs = now;
     trip.budgetMs = BudgetMs(candidate.dist);
+    trip.startDist = candidate.dist > 0.0f ? candidate.dist : 0.0f;
     trip.workedMs = now;
     return trip;
 }

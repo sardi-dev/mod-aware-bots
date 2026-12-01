@@ -47,6 +47,8 @@ constexpr char const* STUCK_ON_THE_WAY = "stuck on the way";
 constexpr char const* STOOD_STILL = "stood still";
 constexpr char const* TRANSPORT_WALK_STALLED = "the walk to the transport stalled";
 constexpr char const* TRANSPORT_WAIT_TIMED_OUT = "waiting for the transport timed out";
+// BT-787: the far hand-in trip ended where the travel graph had no route to the ender's continent.
+constexpr char const* NO_ROUTE_TO_CONTINENT = "no route to the ender's continent";
 
 inline bool IsStuckReason(char const* why)
 {
