@@ -420,6 +420,8 @@ public:
     bool TellError(std::string const text, PlayerbotSecurityLevel securityLevel = PLAYERBOT_SECURITY_ALLOW_ALL);
 private:
     bool strategiesStale = false;
+    // BT-813: this bot holds one of the fast walk places (FastWalkBudget.h) and gives it back when its walk ends.
+    bool fastWalkHeld = false;
 
     bool _isBotInitializing;
     // #173: drains chatCommands once per tick (called from UpdateAIInternal).

@@ -99,6 +99,7 @@
 #include "UpdateFields.h"
 #include "Config.h"
 #include "WorldPacket.h"
+#include "FastWalkBudget.h"
 
 PlayerbotChatHandler::PlayerbotChatHandler(Player* pMasterPlayer) : ChatHandler(pMasterPlayer->GetSession())
 {
@@ -1886,11 +1887,31 @@ bool PlayerbotAI::AllowActive(ActivityType activityType)
     if (RoamTransport::OnTransportLeg(bot))
         return true;
 
-    // BT-778 and BT-811: a bot on its walk to a profession trainer or to a town for a crafting visit stays active: at the 10 percent
-    // of the rotation a walk of several minutes would take an hour and a half.
-    if (auto const* walk = std::get_if<NewRpgInfo::WanderNpc>(&GetRpgInfo().data))
-        if (walk->farActive)
-            return true;
+    // BT-778 and BT-813: a bot on its walk to a profession trainer or to a town for a crafting visit stays active: at the 10 percent
+    // of the rotation a walk of several minutes would take an hour and a half. Only FastWalkBudget::CAP bots at a time, since
+    // a fully active bot costs about ten times the AI work of a resting one.
+    {
+        auto const* walk = std::get_if<NewRpgInfo::WanderNpc>(&GetRpgInfo().data);
+        bool const walking = walk && walk->farActive;
+        if (walking || fastWalkHeld)
+        {
+            static std::mutex fastWalkLock;
+            static FastWalkBudget::Budget fastWalks;
+            std::lock_guard<std::mutex> guard(fastWalkLock);
+            if (!walking)
+            {
+                fastWalks.Release(bot->GetGUID());
+                fastWalkHeld = false;
+            }
+            else if (fastWalks.Claim(bot->GetGUID(), getMSTime()))
+            {
+                fastWalkHeld = true;
+                return true;
+            }
+            else
+                fastWalkHeld = false;
+        }
+    }
 
     // all bots forced active, no rotation or scaling needed
     if (sPlayerbotAIConfig->botActiveAlone >= 100 && !sPlayerbotAIConfig->botActiveAloneSmartScale)

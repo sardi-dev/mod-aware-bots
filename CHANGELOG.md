@@ -244,6 +244,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: The purchase was silent, so nobody could tell how often bots really buy and wear vendor gear.
 
 ### Changed
+- **At most 20 bots walk at the full pace at a time** (2026-12-01)
+  - Summary: the far walks to a profession trainer or a town keep a bot active in every slot only while it holds one of
+    20 places (`FastWalkBudget.h`); other walkers keep the normal pace until a place frees up.
+  - Why: a fully active bot costs about ten times the AI work of a resting one, and the reset of 232 bots could have
+    sent dozens on such walks at once.
 - **Damage dealers, healer damage and hunter pets wait for the tank's first hit** (2026-11-30)
   - Summary: In a five-player dungeon group with a living tank, a damage dealer's damage spell, auto attack and melee swing, a healer's damage spell and a hunter pet's attack wait while the tank has no threat on the target and no member is being hit by it, for at most 5 seconds from the bot's first look at the target. Interrupts, crowd control, heals and buffs never wait. An area spell no longer fires while a creature that nobody pulled stands within 12 yards of the target or of the bot, unless the target is hitting the bot. Between targets of the same kill rank the pick is now the weakest, then the nearest, then the lowest guid, instead of the pointer order of a set.
   - Why: In Slave Pens proof runs the tank's attack start made each marked pull count as engaged in the second of the mark, but its first hit came 2 to 9 seconds later; a non-tank (Hunter's Mark, Holy Shock, the pet) touched the mark before the tank's first hit in all five marked pulls, and Frost Nova and Blizzard first touched Wastewalkers that had not attacked yet. Equal-rank picks changed from tick to tick and from bot to bot.
