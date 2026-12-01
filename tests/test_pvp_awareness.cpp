@@ -464,3 +464,19 @@ TEST(pvp_aware_mistakes_on_purpose_follow_the_tier_rate_and_are_stable)
     CHECK(expert > 60 && expert < 140);     // about 5 percent
     CHECK(casual > 520 && casual < 680);    // about 30 percent
 }
+
+// BT-763: Fear's aura is the triggered spell, and a control is not cast into the immune step.
+TEST(pvp_aware_fear_aura_is_the_triggered_spell)
+{
+    CHECK(PvpSpells::AuraIdOf(5782) == 118699u);
+    CHECK(PvpSpells::AuraIdOf(5484) == 5484u);  // Howl of Terror applies its own aura
+    CHECK(PvpSpells::AuraIdOf(6789) == 6789u);
+}
+
+TEST(pvp_aware_control_is_not_cast_into_the_immune_step)
+{
+    CHECK(PvpAware::ControlWorthCasting(0));
+    CHECK(PvpAware::ControlWorthCasting(1));
+    CHECK(PvpAware::ControlWorthCasting(2));
+    CHECK(!PvpAware::ControlWorthCasting(3));
+}

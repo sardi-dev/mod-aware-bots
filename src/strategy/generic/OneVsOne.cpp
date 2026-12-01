@@ -14,6 +14,8 @@
 #include "PlayerbotSpec.h"
 #include "Playerbots.h"
 #include "PvpConfig.h"
+#include "PvpAwareness.h"
+#include "PvpAwarenessPolicy.h"
 #include "PvpDefense.h"
 #include "PvpRotationValues.h"
 #include "SpellHistory.h"
@@ -122,6 +124,15 @@ namespace
                 continue;
             if (kind == Kind::DEFENSIVE && (!DefensiveFits(k.spellId, enemyRole) || bot->HasAura(k.spellId)))
                 continue;
+            // BT-763: a control the target is immune to by diminishing returns is not cast.
+            if (kind == Kind::ROOT || kind == Kind::SLOW)
+            {
+                PvpSpells::DrCategory const category = PvpSpells::DrCategoryOf(k.spellId);
+                if (category != PvpSpells::DrCategory::NONE)
+                    if (std::shared_ptr<PvpAware::Book> const book = PvpAwareness::ViewOf(bot))
+                        if (!PvpAware::ControlWorthCasting(book->DrStep(enemy->GetGUID(), category, getMSTime())))
+                            continue;
+            }
             bool ok = true;
             switch (k.aim)
             {

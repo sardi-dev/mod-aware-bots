@@ -217,7 +217,9 @@ namespace
             {
                 if (!target)
                     return false;
-                Aura* aura = target->GetAura(entry.spellId, actor->GetGUID());
+                Aura* aura = target->GetAura(PvpSpells::AuraIdOf(entry.spellId), actor->GetGUID());
+                if (!aura)
+                    aura = target->GetAura(entry.spellId, actor->GetGUID());
                 if (!aura || aura->GetDuration() <= 0)
                     return false;
                 durationMs = static_cast<uint32>(aura->GetDuration()) + getMSTimeDiff(atMs, nowMs);

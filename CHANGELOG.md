@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **No control cast into diminishing-returns immunity; Fear is booked** (2026-11-30)
+  - Summary: The awareness book looked for the aura 5782 after a Fear, but Fear applies the aura 118699 through a triggered spell, so no Fear ever counted toward the diminishing returns; `PvpSpells::AuraIdOf` maps it. The warlock's Fear edge and the 1v1 engine's root and stun rows now skip a category that reached the immune step on the target (a casual bot still disregards it half of the time, as before). Pure rules in `PvpSpellCatalog.h` and `PvpAwarenessPolicy.h` with tests (BT-763).
+  - Why: In the duel audit of 2026-11-30 a level 65 warlock cast Fear five times in 13 s on one monk, the last two into immunity (`docs/duels/audit-2026-11-30.md`).
 - **Ring of Frost is a control worth a kick** (2026-11-30)
   - Summary: A ground-targeted control cast (Ring of Frost, spell 113724) with its point around the bot counts as crowd control aimed at it in the PvP interrupt rules, so melee kicks (Rebuke, Pummel, Kick) and casters' lockouts answer it. Pure rule in `PvpInterruptPolicy.h` with tests (BT-762).
   - Why: In the duel audit of 2026-11-30 the cast had no target and no mechanic, read as filler and ran to its end in every duel with a mage, with a kick ready beside it.

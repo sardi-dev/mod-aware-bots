@@ -326,6 +326,11 @@ inline DrCategory DrCategoryOf(std::uint32_t spellId)
     return e ? e->dr : DrCategory::NONE;
 }
 
+// BT-763: the aura a control cast leaves on its target when it is not the cast's own spell id. Fear (5782) is a dummy that
+// triggers the aura 118699 (SpellEffect.dbc), so the diminishing returns of every Fear were never booked (the audit saw five
+// Fears in 13 s on one monk, the last two into immunity).
+inline std::uint32_t AuraIdOf(std::uint32_t castId) { return castId == 5782 ? 118699u : castId; }
+
 // The core's mechanic numbers (SharedDefines.h, enum Mechanics); the glue asserts they match.
 constexpr std::uint32_t MECH_CHARM = 1;
 constexpr std::uint32_t MECH_DISORIENTED = 2;

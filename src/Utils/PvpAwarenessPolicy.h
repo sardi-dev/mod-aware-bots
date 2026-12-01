@@ -226,6 +226,9 @@ inline std::uint32_t DrStepOf(DrRecord const& r, std::uint32_t nowMs)
     return reset ? 0 : std::min<std::uint32_t>(r.count, DR_IMMUNE_STEP);
 }
 
+// A control cast is worth its cooldown and mana while its category has not reached the immune step on the target.
+inline bool ControlWorthCasting(std::uint32_t drStep) { return drStep < DR_IMMUNE_STEP; }
+
 // Percent of the base duration at a step (the PvP cap of 8 s on long crowd control is applied by the caller).
 inline std::uint32_t DrPercent(std::uint32_t step)
 {

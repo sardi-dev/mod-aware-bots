@@ -19,6 +19,8 @@
 #include "Group.h"
 #include "PlayerbotSpec.h"
 #include "Playerbots.h"
+#include "PvpAwareness.h"
+#include "PvpAwarenessPolicy.h"
 #include "PvpBurst.h"
 #include "PvpBurstPolicy.h"
 #include "Spell.h"
@@ -427,6 +429,11 @@ bool WarlockPvpFearTrigger::IsActive()
                 if (PlayerBotSpec::IsTank(member) &&
                     (member->GetVictim() == target || member->GetTarget() == target->GetGUID()))
                     return false;
+
+    // BT-763: no Fear into the immune step of its diminishing returns (five casts in 13 s on one target in the audit).
+    if (std::shared_ptr<PvpAware::Book> const book = PvpAwareness::ViewOf(bot))
+        if (!PvpAware::ControlWorthCasting(book->DrStep(target->GetGUID(), PvpSpells::DrCategory::FEAR, getMSTime())))
+            return false;
 
     return target->GetVictim() == bot && bot->IsWithinDistInMap(target, 5.0f) &&
            !AI_VALUE2(bool, "is cc", "current target") && !target->HasAuraType(SPELL_AURA_MOD_FEAR);
