@@ -31,3 +31,10 @@ TEST(duel_pace_class_speed_spell_waits_for_the_engine_in_a_1v1)
     CHECK(DuelPace::ClassSpeedAllowed(false));  // dungeons and the open world keep the class chain
     CHECK(!DuelPace::ClassSpeedAllowed(true));
 }
+
+TEST(duel_pace_the_requester_wakes_for_the_countdown)
+{
+    CHECK(DuelPace::CappedWait(15000, true) == DuelPace::DUEL_WAIT_CAP_MS);
+    CHECK(DuelPace::CappedWait(300, true) == 300);
+    CHECK(DuelPace::CappedWait(15000, false) == 15000);  // no accepted duel: the wait stays
+}

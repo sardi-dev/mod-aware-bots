@@ -1176,6 +1176,10 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
         bot->IsDuringRemoveFromWorld())
         return;
 
+    // BT-760: the bot that requested a duel slept for its out-of-combat tick before the other side answered; the countdown
+    // wakes it (the one that accepted already ticks at the combat pace).
+    nextAICheckDelay = DuelPace::CappedWait(nextAICheckDelay, InAcceptedDuel());
+
     CcDuty::UpdateMarks(this);
 
     // Debug scenario (.botscenario) / probe (.botprobe): see Scenario/BotScenario.cpp. AnyActive()

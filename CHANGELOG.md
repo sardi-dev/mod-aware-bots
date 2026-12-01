@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **The duel requester wakes for the countdown** (2026-11-30)
+  - Summary: The bot that requested a duel went to sleep for its out-of-combat tick (up to 3 s, 20 s in a rest area) before the other side answered; when the countdown starts its wait is cut to 600 ms (`DuelPace::CappedWait`), so it is ready at the start like the bot that accepted (BT-760).
+  - Why: In the duel audit of 2026-11-30 the requesting hunter and mage had their first action 3 to 7 s after the start.
 - **No control cast into diminishing-returns immunity; Fear is booked** (2026-11-30)
   - Summary: The awareness book looked for the aura 5782 after a Fear, but Fear applies the aura 118699 through a triggered spell, so no Fear ever counted toward the diminishing returns; `PvpSpells::AuraIdOf` maps it. The warlock's Fear edge and the 1v1 engine's root and stun rows now skip a category that reached the immune step on the target (a casual bot still disregards it half of the time, as before). Pure rules in `PvpSpellCatalog.h` and `PvpAwarenessPolicy.h` with tests (BT-763).
   - Why: In the duel audit of 2026-11-30 a level 65 warlock cast Fear five times in 13 s on one monk, the last two into immunity (`docs/duels/audit-2026-11-30.md`).

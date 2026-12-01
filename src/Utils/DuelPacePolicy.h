@@ -22,6 +22,15 @@ constexpr bool PacesLikeCombat(bool inCombat, bool combatEngine, bool duelAccept
     return inCombat || combatEngine || duelAccepted;
 }
 
+// A bot that requested the duel went to sleep for its out-of-combat tick before the other side answered (up to 3 s, 20 s in a
+// rest area); when the countdown starts its wait is cut to this, so the requester is ready at the start like the one who accepted.
+constexpr std::uint32_t DUEL_WAIT_CAP_MS = 600;
+
+constexpr std::uint32_t CappedWait(std::uint32_t waitMs, bool duelAccepted)
+{
+    return duelAccepted && waitMs > DUEL_WAIT_CAP_MS ? DUEL_WAIT_CAP_MS : waitMs;
+}
+
 // The duel's own request, before the other side answered, does not count: nobody fights yet.
 constexpr bool DuelAccepted(bool hasDuel, bool hasOpponent, std::int64_t startTimer)
 {
