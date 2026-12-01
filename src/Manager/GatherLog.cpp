@@ -4,6 +4,7 @@
 
 #include "GatherLog.h"
 
+#include "BotSkillGrants.h"
 #include "Config.h"
 #include "Log.h"
 #include "Player.h"
@@ -31,10 +32,15 @@ namespace
 
 void GatherLog::Count(Player* bot, GatherSummaryPolicy::Kind kind)
 {
-    if (!bot || !WindowSeconds() || !sRandomPlayerbotMgr->IsRandomBot(bot))
+    if (!bot || !sRandomPlayerbotMgr->IsRandomBot(bot))
         return;
 
     uint32 const skill = GatherSummaryPolicy::SkillOf(kind);
+    // BT-810: a gather may have raised the skill past the value at which the profession grants another spell.
+    BotSkillGrants::Ensure(bot, skill);
+    if (!WindowSeconds())
+        return;
+
     uint16 const value = bot->GetPureSkillValue(skill);
     uint64 const key = (uint64(bot->GetGUIDLow()) << 16) | skill;
 

@@ -7,6 +7,7 @@
 
 #include "BotGuid.h"
 #include "BotSale.h"
+#include "BotSkillGrants.h"
 #include "Config.h"
 #include "DisenchantPolicy.h"
 #include "Event.h"
@@ -36,7 +37,6 @@ namespace
         uint32 runItems = 0;
         uint64 candidate = 0;
         uint32 candidateAtMs = 0;
-        bool triedLearn = false;
         bool noSpell = false;
         uint32 noSpellAtMs = 0;
     };
@@ -124,26 +124,17 @@ Item* BotDisenchant::FindCandidate(PlayerbotAI* botAI, Player* bot)
         state.lastLookMs = now;
     }
 
-    // Disenchant comes with the profession (SkillLineAbility.dbc: learned at skill 1). The profession's rewarded spells are
-    // asked for once if the bot does not have it; if it still does not, it looks again in half an hour.
+    // Disenchant comes with the profession (SkillLineAbility.dbc: learned at skill 1); the core learns it at login and when
+    // the skill is added and stores it as a dependent spell, so it is never in character_spell (BT-810). A bot that somehow
+    // lacks it is asked once (BotSkillGrants); if it still does, it looks again in half an hour.
+    BotSkillGrants::Ensure(bot, DisenchantPolicy::ENCHANTING);
     if (!bot->HasSpell(DisenchantPolicy::SPELL))
     {
-        bool tried;
-        {
-            std::lock_guard<std::mutex> guard(sLock);
-            tried = sRuns[bot->GetGUID()].triedLearn;
-            sRuns[bot->GetGUID()].triedLearn = true;
-        }
-        if (!tried)
-            bot->learnSkillRewardedSpells(DisenchantPolicy::ENCHANTING, bot->GetPureSkillValue(DisenchantPolicy::ENCHANTING));
-        if (!bot->HasSpell(DisenchantPolicy::SPELL))
-        {
-            std::lock_guard<std::mutex> guard(sLock);
-            RunState& state = sRuns[bot->GetGUID()];
-            state.noSpell = true;
-            state.noSpellAtMs = now;
-            return nullptr;
-        }
+        std::lock_guard<std::mutex> guard(sLock);
+        RunState& state = sRuns[bot->GetGUID()];
+        state.noSpell = true;
+        state.noSpellAtMs = now;
+        return nullptr;
     }
 
     {

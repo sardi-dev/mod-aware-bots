@@ -6,6 +6,7 @@
 #include "BotCrafting.h"
 
 #include "BotAuctionPolicy.h"
+#include "BotSkillGrants.h"
 #include "CellImpl.h"
 #include "Config.h"
 #include "DBCStores.h"
@@ -405,6 +406,8 @@ bool BotCrafting::SkillVisitWanted(PlayerbotAI* botAI, Player* bot, std::vector<
         }
     }
 
+    BotSkillGrants::EnsureCraftSkills(bot);
+
     CachedPlan plan;
     plan.time = now;
     if (SkillCraftPolicy::BagsHaveRoom(botAI->GetAiObjectContext()->GetValue<uint8>("bag space")->Get()))
@@ -485,6 +488,9 @@ uint32 BotCrafting::FindSkillCraft(PlayerbotAI* botAI, Player* bot)
         if (itr != sPicks.end() && SkillCraftPolicy::ElapsedMs(itr->second.time, now) < PICK_CACHE_MS)
             return itr->second.spell;
     }
+
+    // BT-810: a skill that rose since the last look may have unlocked a recipe the core grants with its value.
+    BotSkillGrants::EnsureCraftSkills(bot);
 
     uint32 spell = 0;
     if (SkillCraftPolicy::BagsHaveRoom(botAI->GetAiObjectContext()->GetValue<uint8>("bag space")->Get()))

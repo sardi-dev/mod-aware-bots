@@ -258,12 +258,10 @@ pair instead of 232 of 232 Blacksmithing and Enchanting (the existing rows need 
 
 ## 7. Dust for the Enchanting bots (BT-780, `AiPlayerbot.RandomBotsDisenchant`) and the gathering summary (BT-779)
 
-Census of 2026-12-01: 322 bots hold Enchanting (29 percent of the primary slots) and 0 of them know Disenchant (spell 13262),
-or any of the four spells the profession gives at skill 1 (`SkillLineAbility.dbc`, acquire method 1). The core's
-`Player::learnSkillRewardedSpells` should hand them out when the skill is set; it did not for these bots (the same census
-shows only 130 of 441 First Aid bots knowing a bandage recipe that is also learned with the skill). The cause is not found
-(no live run was possible); the disenchant action asks `learnSkillRewardedSpells(333, value)` once for a bot that lacks the spell,
-which is the core's own rule for what the profession brings, and looks again after half an hour if the bot still lacks it.
+About the spells a profession grants (Disenchant at Enchanting 1, the First Aid bandages, the smelting spells): a census of
+`character_spell` finds none of them on any character, real players included (0 of 322 Enchanting bots with spell 13262; 311 of 441
+First Aid bots without their first bandage recipe). That count was a false alarm, see section 8: the core stores these spells as
+dependent spells, which `Player::_SaveSpells` never writes, and learns them again at every login.
 
 What a bot disenchants (`DisenchantPolicy.h`, `BotDisenchant.cpp`): a bag item that `BotSale::SelectItemsToSell` lists (so
 nothing the vendor trip protects: equipped, upgrades, quest items, tools, materials, food), a weapon or armor of quality
@@ -280,3 +278,47 @@ skinning=...`, once an hour; the bots' skill rows no longer need two snapshots t
 Re-measure: `grep "\[GATHER\] summary" logs/world/Server.log` (the first line comes an hour after the start);
 `grep "\[DISENCHANT\]"` for the run ends; census: Enchanting bots that know spell 13262, and the `character_inventory` count of
 trade goods of subclass 12 (dust, essence, shard) on Enchanting bots.
+
+## 8. The granted spells are not in the database, by design (BT-810)
+
+**Finding.** `Player::learnSkillRewardedSpells` teaches the spells a profession grants with its skill value (SkillLineAbility rows
+with acquire method 1: `ABILITY_LEARNED_ON_GET_PROFESSION_SKILL`, each with the skill value it asks). The core calls it when a
+skill row is added (`Player::SetSkill`), when a skill row is loaded at login (`Player::_LoadSkills`) and when a skill value passes
+a rank start (`Player::UpdateSkillPro`: 75, 150, 225 ... 600). It learns them with `dependent = true`, and `Player::_SaveSpells`
+writes only spells that are not dependent, so **they never reach `character_spell`**. The check against the table cannot see them:
+
+| Where | Granted spells found in `character_spell` |
+|-------|-------------------------------------------|
+| 548 random bots, every profession and secondary skill | 0 |
+| Real accounts (SARDI, PROBE2, BOTTEST ...) with the same skills | 0 |
+| Spells learned at a trainer (apprentice ranks, Heavy Linen Bandage, ...) | present (132 bots know Heavy Linen Bandage) |
+
+There is no factory, sweep or reset path that loses them: `BotFactory::InitTradeSkills` sets no skill value, the trainer sweep
+learns apprentice spells through `addSpell`, which adds the skill row and calls the rewarded-spells function, and the reset SQL
+touches only rows. Disenchant (13262) and the 4 Enchanting spells, the first bandage of First Aid and the Cooking starter recipes are in the spellbook of an online bot from the login on. BT-780's first reading ("no Enchanting bot knows
+Disenchant") was this artefact.
+
+**The real gap.** `UpdateSkillPro` asks only at the rank starts, but the data grants at other values: First Aid at 40, 80, 115,
+180 and 210 (the heavier bandages), Blacksmithing and Tailoring at 500 and 550, Leatherworking at 500 and
+575 (the other skills grant at 1 or at rank starts only). A bot that raises First Aid past 40 while it stays online does not learn
+Heavy Linen Bandage until its next login, so crafting for skill (BT-776) would stall at the grey value of Linen Bandage (60) for a
+bot that stays online for days. 178 of 444 First Aid bots are at 40 or more, 100 at 80, 62 at 210.
+
+**Fix.** `BotSkillGrants::Ensure(bot, skill)` (`SkillGrantPolicy.h`: the thresholds come from the client data once) asks the core
+again when a random bot's value has passed a threshold it was not asked about, and for the first time per bot and skill. It runs where
+a skill can have risen: after every node a bot gathers (`GatherLog::Count`), and when a crafting visit is planned and at each pick
+(`BotCrafting`), and before a disenchant look (`BotDisenchant`). It is one hash lookup and a walk over at most 9 values when nothing
+changed. When an ask teaches something it writes `[SKILLSPELLS] <bot> skill=<id> value=<n> learned=<k>`; that is the live count of
+bots that were missing a granted spell.
+
+**Census, before and after.** The database cannot be used (above). Live: `grep "\[SKILLSPELLS\]" logs/world/Server.log | awk '{print $5}' | sort | uniq -c`
+counts the lines per skill: expect none for Enchanting, Cooking, Fishing, the gathering skills (their spells come at login), and
+lines for First Aid when a bot passes 40, 80, 115, 180 or 210 online. The bots at risk before the fix, by value (read only):
+
+```sql
+SELECT SUM(k.value>=40) ge40, SUM(k.value>=80) ge80, SUM(k.value>=115) ge115, SUM(k.value>=180) ge180, SUM(k.value>=210) ge210, COUNT(*) bots
+FROM characters.character_skills k JOIN characters.characters c ON c.guid=k.guid JOIN auth.account a ON a.id=c.account
+WHERE a.username LIKE 'RNDBOT%' AND k.skill=129;
+```
+
+(2026-12-01: 178, 100, 80, 64, 62 of 444.)
