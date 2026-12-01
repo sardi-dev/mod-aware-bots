@@ -57,7 +57,9 @@
   skull dies and nothing uncontrolled attacks for 2 s, or when a controller dies, the tank clears the marks and the group kills
   the controlled mobs (`CcDuty::PrepareMarks`, `CcDuty::UpdateMarks`, `Utils/CrowdControlMarkPolicy.h`). At the 8 s cap a mark whose
   control has not landed is dropped before the pull (BT-796); the cap counts from the marks, so a patrol hold after them adds to the
-  time before the pull (Utgarde Keep: 8 s of wait, 11 s of patrol hold, 4 s of walk).
+  time before the pull (Utgarde Keep: 8 s of wait, 11 s of patrol hold, 4 s of walk). The marks stay through a hold and the clock is not restarted (BT-797): a control that has not landed by then is dropped, one that landed
+  costs no wait. A creature on a waypoint path or moving is never picked, and the pick takes casters first, then the mob nearest the
+  pack centre (BT-798).
 - **Damage dealers wait too** (core): an untouched skull is kept out of the attackers of a five-player group with a bot tank
   that has `mark pull`, for at most 45 s per bot (`AttackersValue.cpp` `HoldMarkForTank`, `HELD_MARK_FALLBACK_SECONDS`;
   `DpsTargetValue.cpp` `IsTanksPull`). It yields at once when a member is attacked (`Utils/DefendPolicy.h`). Done (BT-141,

@@ -199,6 +199,8 @@ finishing, DoT spreading) on top.
   used to see it "in range" and stand still). At the 8 s cap a control that has not landed loses its mark (`[CC] ... the control
   did not land in 8 s`). `[CC] <bot> duty ...` lines (every 3 s) give distance, sight, range, movement and the engine of a
   controller. Not verified live: that the stand-still came from sight (the diagnostic line decides).
+- BT-797, BT-798 (2026-12-01): the control pick skips a mob that walks a waypoint path or moves and takes casters first, then the mob
+  nearest the centre of the standing pack; the 8 s clock runs through a patrol hold (the marks stay).
 
 ### Proposed duty (design)
 - Core: the first ready interrupter on the current target kicks every cast of 1.5 s or more that can be interrupted

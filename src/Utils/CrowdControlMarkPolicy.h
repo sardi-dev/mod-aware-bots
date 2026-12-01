@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CrowdControlDutyPolicy.h"
+#include <cmath>
 #include <cstdint>
 
 namespace CrowdControlMarkPolicy
@@ -79,19 +80,43 @@ constexpr bool ReleaseDue(bool fightStarted, bool skullGone, unsigned uncontroll
     return fightStarted && skullGone && uncontrolledAttackers == 0 && controlsAlive > 0 && clearSince > 0 &&
            now - clearSince >= RELEASE_SECONDS;
 }
-// A creature that casts or heals is controlled first: it does the most harm free, and a controlled caster cannot cast.
-// Among equals the one farthest from the skull, so the control sits away from the tank's pack.
+// Where the pack stands: the mean of its members that stand still. A creature on a waypoint path or walking is not part of
+// it (BT-798: the Underbog pull of 2026-12-01 marked a patrolling bat 12 yd from the skull for the mage, and it flew out of
+// range).
+class Centre
+{
+public:
+    void Add(float x, float y) { sumX += x; sumY += y; ++count; }
+    unsigned Count() const { return count; }
+    float Distance(float x, float y) const
+    {
+        if (!count)
+            return 0.0f;
+        float const dx = x - sumX / float(count);
+        float const dy = y - sumY / float(count);
+        return std::sqrt(dx * dx + dy * dy);
+    }
+
+private:
+    float sumX = 0.0f;
+    float sumY = 0.0f;
+    unsigned count = 0;
+};
+// The control goes on a mob that stays: not one that walks. A creature that casts or heals comes first (it does the most
+// harm free, and a controlled caster cannot cast); among equals the one nearest the pack centre, which stays within reach
+// of the controller longest, then the lower guid.
 struct Pick
 {
     std::uint64_t guid = 0;
-    float distance = 0;
+    float distance = 0; // from the pack centre
     bool caster = false;
-    void Add(std::uint64_t candidate, float candidateDistance, bool eligible, bool candidateCaster = false)
+    void Add(std::uint64_t candidate, float candidateDistance, bool eligible, bool candidateCaster = false,
+             bool walks = false)
     {
-        if (!eligible || !candidate)
+        if (!eligible || walks || !candidate)
             return;
         bool const better = !guid || (candidateCaster != caster ? candidateCaster :
-            (candidateDistance > distance || (candidateDistance == distance && candidate < guid)));
+            (candidateDistance < distance || (candidateDistance == distance && candidate < guid)));
         if (better)
         { guid = candidate; distance = candidateDistance; caster = candidateCaster; }
     }

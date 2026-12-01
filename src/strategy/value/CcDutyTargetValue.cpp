@@ -7,6 +7,7 @@
 #include "AttackersValue.h"
 #include "Creature.h"
 #include "CrowdControlMarkPolicy.h"
+#include "PatrolPullHold.h"
 #include "CellImpl.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
@@ -402,6 +403,11 @@ bool PrepareMarks(PlayerbotAI* ai, Unit* skull)
             pack.push_back(unit);
     if (PackEligible(pack.size()))
     {
+        // The centre of the pack members that stand still: the controls go to mobs near it that stay (BT-798).
+        Centre centre;
+        for (Unit* mob : pack)
+            if (!mob->ToCreature() || !PatrolWalks(mob->ToCreature()))
+                centre.Add(mob->GetPositionX(), mob->GetPositionY());
         std::vector<Player*> members;
         GuidVector const guids = ai->GetAiObjectContext()->GetValue<GuidVector>("group members")->Get();
         for (BotGuid guid : guids)
@@ -448,7 +454,8 @@ bool PrepareMarks(PlayerbotAI* ai, Unit* skull)
                             TypeFits(spell.policy, MarkType(mob), mob->IsInCombat()) && info->CheckTargetCreatureType(mob) &&
                             !mob->IsImmunedToSpell(info) && CachedControllerGuid(members, icon, mob) == member->GetGUID() &&
                             member->GetGUID() != used[0] && member->GetGUID() != used[1];
-                        pick.Add(mob->GetGUID(), skull->GetDistance(mob), eligible, IsCaster(creature));
+                        pick.Add(mob->GetGUID(), centre.Distance(mob->GetPositionX(), mob->GetPositionY()), eligible,
+                                 IsCaster(creature), creature && PatrolWalks(creature));
                     }
                     if (!pick.guid)
                         continue;

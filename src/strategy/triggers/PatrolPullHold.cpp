@@ -28,10 +28,11 @@ constexpr uint32 SCAN_GAP_MS = 1000;
 // An earlier reading older than this is no reading (the creature left the list and came back).
 constexpr uint32 READING_MAX_AGE_MS = 5000;
 constexpr float MS_PER_SECOND = 1000.0f;
+}  // namespace
 
 // On a waypoint path or moving. The members of a patrolling pack follow their leader (creature_formations) and have no
 // path of their own, so they count when their leader walks (Underbog pull 22: Myrmidons and Warriors in one patrol).
-bool Walks(Creature* creature)
+bool PatrolWalks(Creature* creature)
 {
     auto const moves = [](Creature* walker)
     {
@@ -43,7 +44,6 @@ bool Walks(Creature* creature)
     Creature* leader = formation ? formation->getLeader() : nullptr;
     return leader && leader != creature && leader->IsAlive() && !leader->IsInCombat() && moves(leader);
 }
-}  // namespace
 
 void PatrolPullHold::Scan(PlayerbotAI* botAI, Unit* target, uint32 nowMs)
 {
@@ -79,7 +79,7 @@ void PatrolPullHold::Scan(PlayerbotAI* botAI, Unit* target, uint32 nowMs)
         ++considered;
         bool const boss = MarkedTargetReadyTrigger::IsBossMark(creature);
         MovementGeneratorType const movement = creature->GetMotionMaster()->GetCurrentMovementGeneratorType();
-        bool const onPath = Walks(creature) || (boss && movement == RANDOM_MOTION_TYPE);
+        bool const onPath = PatrolWalks(creature) || (boss && movement == RANDOM_MOTION_TYPE);
         if (!onPath)
             continue;
         ++onPathCount;

@@ -40,32 +40,86 @@ TEST(cc_mark_pack_gate_and_count)
     CHECK(!CanAdd(0, 2));
 }
 
-TEST(cc_mark_pick_prefers_casters_then_farthest)
+TEST(cc_mark_pick_prefers_casters_then_the_pack_centre)
 {
     using namespace CrowdControlMarkPolicy;
+    // The distance is from the pack centre and the nearest wins (BT-798): it stays within the controller's reach longest.
     Pick pick;
     pick.Add(5, 8, true);
-    pick.Add(4, 10, false);
-    pick.Add(9, 10, true);
-    pick.Add(7, 10, true);
+    pick.Add(4, 2, false);
+    pick.Add(9, 3, true);
+    pick.Add(7, 3, true);
     CHECK(pick.guid == 7);
-    // A caster beats a farther melee creature, whatever the order of the candidates.
-    pick.Add(3, 4, true, true);
+    // A caster beats a nearer melee creature, whatever the order of the candidates.
+    pick.Add(3, 9, true, true);
     CHECK(pick.guid == 3);
-    pick.Add(2, 30, true, false);
+    pick.Add(2, 1, true, false);
     CHECK(pick.guid == 3);
-    // Two casters: the farther one, then the lower guid.
-    pick.Add(6, 9, true, true);
+    // Two casters: the nearer one, then the lower guid.
+    pick.Add(6, 5, true, true);
     CHECK(pick.guid == 6);
-    pick.Add(5, 9, true, true);
+    pick.Add(5, 5, true, true);
     CHECK(pick.guid == 5);
     // An ineligible caster (immune, boss, marked) is never picked.
-    pick.Add(1, 99, false, true);
+    pick.Add(1, 0, false, true);
     CHECK(pick.guid == 5);
     Pick melee;
-    melee.Add(2, 30, true, false);
-    melee.Add(3, 4, true, true);
+    melee.Add(2, 1, true, false);
+    melee.Add(3, 9, true, true);
     CHECK(melee.guid == 3);
+}
+
+TEST(cc_mark_pick_skips_a_walking_mob)
+{
+    using namespace CrowdControlMarkPolicy;
+    // Underbog, 2026-12-01: a patrolling bat 12 yd from the skull was marked and left the mage's range. A mob that walks
+    // is never picked, even the only caster or the nearest to the centre.
+    Pick pick;
+    pick.Add(10, 0, true, true, true);
+    CHECK(pick.guid == 0);
+    pick.Add(11, 7, true, false, false);
+    CHECK(pick.guid == 11);
+    pick.Add(12, 1, true, true, true);
+    CHECK(pick.guid == 11);
+}
+
+TEST(cc_mark_centre_is_the_mean_of_the_standing_pack)
+{
+    using namespace CrowdControlMarkPolicy;
+    Centre none;
+    CHECK(none.Count() == 0);
+    CHECK(none.Distance(10, 10) == 0.0f);
+    Centre centre;
+    centre.Add(0, 0);
+    centre.Add(10, 0);
+    centre.Add(5, 6);
+    CHECK(centre.Count() == 3);
+    // Mean (5, 2): the mob at (5, 6) is 4 yd from it, the one at (0, 0) a little over 5.
+    CHECK(centre.Distance(5, 6) < centre.Distance(0, 0));
+    CHECK(centre.Distance(5, 2) < 0.001f);
+    // A far walker is left out by the caller, so it cannot drag the centre away from the pack.
+    Centre pack;
+    pack.Add(0, 0);
+    pack.Add(4, 0);
+    CHECK(pack.Distance(2, 0) < 0.001f);
+}
+
+TEST(cc_mark_wait_clock_runs_through_a_patrol_hold)
+{
+    using namespace CrowdControlMarkPolicy;
+    // BT-797, Utgarde Keep 2026-12-01: marks at 11:13:20 (t=0), the wait ran to t=8, the patrol hold held t=9 to t=20, the
+    // pull came at t=24. The marks stay through the hold and the wait clock is not restarted by it.
+    // A control that has not landed by the cap is dropped at once, also when a hold passed meanwhile ...
+    CHECK(DropUnsetAtCap(2, 0, 20));
+    CHECK(!WaitsForControls(2, 0, 20));
+    // ... and no later wait is added after the hold: restarting the clock would have kept the group standing until t=28
+    // in front of a patrol with controllers that had cast nothing in 20 s.
+    CHECK(!WaitsForControls(2, 0, 20));
+    // A control that landed during the hold costs no wait and is not dropped.
+    CHECK(!WaitsForControls(2, 2, 20));
+    CHECK(!DropUnsetAtCap(2, 2, 20));
+    // One that landed and one that did not: only the unset one is dropped.
+    CHECK(DropUnsetAtCap(2, 1, 20));
 }
 
 TEST(cc_mark_human_leader_with_only_skull_gets_proposals)

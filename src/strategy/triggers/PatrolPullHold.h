@@ -14,9 +14,14 @@
 #include <string>
 #include <unordered_map>
 
+class Creature;
 class Player;
 class PlayerbotAI;
 class Unit;
+
+// On a waypoint path or moving, or a member of a formation whose leader walks (the members of a patrolling pack have no
+// path of their own). Shared with the crowd control pick, which leaves such creatures alone (BT-798).
+bool PatrolWalks(Creature* creature);
 
 class PatrolPullHold
 {
