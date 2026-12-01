@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **PvP kicks go at the last look that can still land** (2026-11-30)
+  - Summary: A kick was planned at 60 to 90 percent of the cast, but a bot looks at a cast once per AI tick (0.5 to 1.1 s in a fight), so the next look after the kick point often came after the cast ended. The first kicker now also kicks at a look when the next look (`TickEstimateMs` of its tier) would fall past the cast length less 300 ms; a backup kicker and a channel keep their wait. Pure rule in `PvpInterruptPolicy.h` (`Due` with a tick estimate) with tests (BT-768).
+  - Why: In the duel audit of 2026-11-30 the interrupt rules wanted 50 casts stopped and 9 were: the interrupt action answered "useless" (not yet due) on two or three ticks per cast and the cast was over by the next (Lianden, Edvuun, Eneria, Igzazo, Kionmom, Tyrun).
 - **Elemental shaman: the class chain leaves Thunderstorm to the 1v1 engine** (2026-11-30)
   - Summary: The "safe thunderstorm" edge of the caster shaman cast Thunderstorm whenever the target stood within 5 yd, ahead of the engine's reaction time and slip windows, so the engine saw its escape on cooldown. While the 1v1 engine owns the fight the edge stands down (`OneVsOne::ClassChainYields`); the engine's kit (Frost Shock then Earthbind Totem to slow, Earthgrab Totem to root, Thunderstorm to escape) is pinned by a test (BT-767).
   - Why: In the duel audit of 2026-11-30 the Elemental shaman stood within 8 yd for 74 to 88 percent of its duels against melee.

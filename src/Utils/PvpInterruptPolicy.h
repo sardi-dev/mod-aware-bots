@@ -166,6 +166,7 @@ struct Decision
     bool wants = false;              // the bot should spend a kick on this cast
     std::int32_t score = 0;
     std::uint32_t kickAtMs = 0;      // when, counted from the first look at the cast
+    std::uint32_t latestMs = 0;      // the last look that can still kick (cast length less the safety), 0: no such limit
     char const* why = "hold";
     CastClass cls = CastClass::FILLER;
 };
@@ -220,11 +221,28 @@ inline std::uint32_t KickAtMs(Tier tier, std::uint32_t botGuid, std::uint32_t ca
     return at + rank * STAGGER_MS;
 }
 
+// BT-768 (duel audit follow-up): how long one AI tick of a bot in a fight lasts at most, from PlayerbotAI::GetReactDelay (5 x the
+// 100 ms base), the per-bot offset (0 to 200 ms) and the tier's extra delay (BotSkill defaults 0, 400, 900 ms). A bot looks at a
+// cast once per tick; a kick planned at 70 percent of a 1.5 s cast fell between two looks 700 to 1100 ms apart.
+inline std::uint32_t TickEstimateMs(Tier tier)
+{
+    switch (tier)
+    {
+        case Tier::EXPERT: return 700;
+        case Tier::GOOD: return 1100;
+        case Tier::CASUAL: return 1600;
+    }
+    return 1100;
+}
+
 inline Decision Decide(CastFacts const& f)
 {
     Decision d;
     d.cls = Classify(f.shape);
     d.kickAtMs = KickAtMs(f.tier, f.botGuid, f.castKey, f.shape.castMs, f.shape.channeled, f.rank);
+    // The first kicker only: a backup keeps its wait behind the first (two kicks never go on one cast).
+    if (f.rank == 0 && !f.shape.channeled && f.shape.castMs > SAFETY_MS)
+        d.latestMs = f.shape.castMs - SAFETY_MS;
 
     if (!Sees(f))
     {
@@ -315,10 +333,16 @@ inline Decision Decide(CastFacts const& f)
     return d;
 }
 
-// Is it time? The first look at the cast is time zero; a cast that is over is not asked about any more.
-inline bool Due(Decision const& d, std::uint32_t sinceFirstLookMs)
+// Is it time? The first look at the cast is time zero; a cast that is over is not asked about any more. With a tick estimate
+// (BT-768) a look is also the moment when the next look would come too late for the cast: the cast is at least `since` old
+// at this look (the bot saw it no earlier than that), so a next look `tickMs` later past the last useful point is the last chance.
+inline bool Due(Decision const& d, std::uint32_t sinceFirstLookMs, std::uint32_t tickMs = 0)
 {
-    return d.wants && sinceFirstLookMs >= d.kickAtMs;
+    if (!d.wants)
+        return false;
+    if (sinceFirstLookMs >= d.kickAtMs)
+        return true;
+    return tickMs != 0 && d.latestMs != 0 && sinceFirstLookMs + tickMs > d.latestMs;
 }
 
 inline char const* ClassName(CastClass c)

@@ -328,3 +328,49 @@ TEST(pvp_int_ring_of_frost_cast_is_control_when_the_point_is_around_us)
     f.castKey = HoldingKey(Tier::EXPERT, f.botGuid);
     CHECK(!Decide(f).wants);  // a ring cast far from us is not ours to stop
 }
+
+// BT-768: a kick planned at 70 percent of a short cast fell between two looks of the bot; the look before the last useful
+// point is the moment.
+TEST(pvp_int_kick_goes_at_the_last_look_that_can_still_land)
+{
+    CastFacts f = Base(Tier::GOOD);
+    f.shape = Polymorph();
+    f.shape.castMs = 1484;
+    f.onUs = true;
+    Decision const d = Decide(f);
+    CHECK(d.wants);
+    CHECK(d.latestMs == 1484 - SAFETY_MS);
+    CHECK(!Due(d, 0, TickEstimateMs(Tier::GOOD)));          // the next look (about 1.1 s) still lands inside the cast
+    CHECK(!Due(d, 0));                                       // the old rule: nothing before the kick point
+    CHECK(Due(d, 200, TickEstimateMs(Tier::GOOD)));          // the next look would be past 1184 ms: now
+    CHECK(!Due(d, 200));                                     // the old rule waited and the cast ended
+    CHECK(Due(d, d.kickAtMs));
+}
+
+TEST(pvp_int_a_cast_shorter_than_a_tick_is_kicked_at_the_first_look)
+{
+    CastFacts f = Base(Tier::GOOD);
+    f.shape = Heal(900);
+    f.healTargetHp = 20.0f;
+    f.healOnCasterItself = true; f.healTargetIsKillTarget = true;
+    Decision const d = Decide(f);
+    CHECK(d.wants);
+    CHECK(Due(d, 0, TickEstimateMs(Tier::GOOD)));            // 0 + 1100 > 600
+}
+
+TEST(pvp_int_a_backup_kicker_and_a_channel_keep_their_wait)
+{
+    CastFacts f = Base(Tier::GOOD);
+    f.shape = Polymorph();
+    f.shape.castMs = 1484;
+    f.onUs = true;
+    f.rank = 1;
+    Decision d = Decide(f);
+    CHECK(d.latestMs == 0);
+    CHECK(!Due(d, 0, TickEstimateMs(Tier::GOOD)));
+    f.rank = 0;
+    f.shape.channeled = true;
+    f.shape.castMs = 0;
+    d = Decide(f);
+    CHECK(d.latestMs == 0);
+}

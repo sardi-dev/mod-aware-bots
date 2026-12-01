@@ -165,7 +165,7 @@ Evaluation Evaluate(Player* bot, Unit* caster)
         out.decision = PvpInterrupt::Decide(f);
     }
     out.sinceFirstLookMs = since;
-    out.due = PvpInterrupt::Due(out.decision, since);
+    out.due = PvpInterrupt::Due(out.decision, since, PvpInterrupt::TickEstimateMs(f.tier));  // BT-768: the next look may come too late
 
     if (firstLook)
         SF_LOG_DEBUG("playerbots",
