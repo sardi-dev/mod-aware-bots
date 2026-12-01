@@ -18,8 +18,8 @@
 //     (SpellEffect / SpellRadius / SpellTargetRestrictions) for radii, cone angles and cast times used below.
 // Edges per boss (a mechanic the fork's script never casts has NO edge - see the issue comment for the gaps):
 //   Gu Cloudstrike    Static Field pools (9 yd, 15 s), Invoke Lightning spread (5 yd), Azure Serpent's Lightning Breath
-//                     cone (45 degrees, 80 yd), phase 2: Gu is immune (Charging Soul) so the serpent is the target
-//   Master Snowdrift  Fists of Fury cone (60 degrees, 10 yd), Tornado Kick (8 yd), Parry Stance (stop all damage),
+//                     cone (45 degrees each side as the core hits it, 80 yd), phase 2: Gu is immune (Charging Soul) so the serpent is the target
+//   Master Snowdrift  Fists of Fury cone (45 degrees each side as the core hits it, 10 yd), Tornado Kick (8 yd), Parry Stance (stop all damage),
 //                     Chase Down fixate (kite), Flying Snow's Whirling Steel (3 yd)
 //                     #780: Ball of Fire spheres (59225): avoid the lane ahead of each one
 //   Sha of Violence   none: Sha Spike / Disorienting Smash / Smoke Blades are instant and untelegraphed on this core

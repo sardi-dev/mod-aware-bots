@@ -226,6 +226,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Shado-Pan Monastery: cones as wide as the core hits them, Parry Stance holds only attacks on Snowdrift** (2026-12-01)
+  - Summary: Lightning Breath and Fists of Fury are avoided as 45 degrees to each side plus a margin (were 34 and 42 degrees). The Parry Stance multiplier held every harmful spell and every cure or interrupt cast of every bot; it now holds only a harmful action aimed at Master Snowdrift. Pure rules in `MopSpmPolicy.h` with tests, audit in `docs/dungeons/pandaria-spm.md`.
+  - Why: The cone angles came from the retail spell data, which this core does not read; the broad hold stopped bots from dispelling, interrupting or hitting Snowdrift's students during the stance.
 - **Mogu'shan Palace: Shockwave cone, Conflagrate spread and axe radius follow the core** (2026-12-01)
   - Summary: Kuai's Shockwave was avoided as a 30 degree cone; the core hits 45 degrees to each side, so the rule uses that plus a margin. Conflagrate is kept 6.5 yd from the carrier (the spread is 5 yd, was 9 yd) and Xin's whirling axes 7.5 yd (their damage radius is 6 yd, was 9.5 yd). Pure rules in `MopMspPolicy.h` with tests, audit in `docs/dungeons/pandaria-msp.md`.
   - Why: Bots stood at the edge of the old Shockwave angle and were launched, and ran further from Conflagrate carriers and axes than the spells reach.

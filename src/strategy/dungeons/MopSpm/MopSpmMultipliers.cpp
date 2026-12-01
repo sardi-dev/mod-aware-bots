@@ -13,6 +13,8 @@
 #include "GenericSpellActions.h"
 #include "MovementActions.h"
 #include "Playerbots.h"
+#include "SpellInfo.h"
+#include "SpellMgr.h"
 #include "Timer.h"
 
 float MopSpmAvoidMultiplier::GetValue(Action* action)
@@ -42,10 +44,22 @@ float MopSpmParryMultiplier::GetValue(Action* action)
     if (!_parry)
         return 1.0f;
 
-    bool const melee = dynamic_cast<AttackAction*>(action) != nullptr;
-    bool const harmfulSpell = dynamic_cast<CastSpellAction*>(action) &&
-                              !dynamic_cast<CastHealingSpellAction*>(action) &&
-                              !dynamic_cast<CastBuffSpellAction*>(action);
+    bool harmful = dynamic_cast<AttackAction*>(action) != nullptr;
+    if (CastSpellAction* cast = dynamic_cast<CastSpellAction*>(action))
+    {
+        uint32 const id = botAI->GetAiObjectContext()->GetValue<uint32>("spell id", cast->getSpell())->Get();
+        SpellInfo const* info = sSpellMgr->GetSpellInfo(id);
+        harmful = info && !info->IsPositive();
+    }
 
-    return (melee || harmfulSpell) ? 0.0f : 1.0f;
+    if (!harmful)
+        return 1.0f;
+
+    // An action on the bot itself (a melee swing) works on its current target.
+    Unit* aim = action->GetTarget();
+    if (aim == bot)
+        aim = AI_VALUE(Unit*, "current target");
+
+    bool const aimedAtSnowdrift = aim && aim->GetEntry() == MopSpm::NPC_MASTER_SNOWDRIFT;
+    return MopSpmPolicy::BlockParryHit(_parry, harmful, aimedAtSnowdrift) ? 0.0f : 1.0f;
 }

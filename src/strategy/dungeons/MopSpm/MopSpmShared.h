@@ -29,6 +29,7 @@
 #define PLAYERBOTS_MOPSPMSHARED_H
 
 #include "Define.h"
+#include "MopSpmPolicy.h"
 #include "BotGuid.h"
 #include <algorithm>
 #include <cmath>
@@ -69,9 +70,9 @@ constexpr uint32 SPELL_MEDITATE = 107200;          // the extra-action button: 5
 // Geometry from the 5.4.8 DBC (SpellRadius / SpellTargetRestrictions) plus a margin where the shape moves.
 constexpr float STATIC_FIELD_RADIUS = 9.0f;          // 128889
 constexpr float INVOKE_LIGHTNING_RADIUS = 5.0f;      // 107202
-constexpr float LIGHTNING_BREATH_HALF_ANGLE = 0.60f; // 102572 is a 45 degree cone; +12 degrees
+constexpr float LIGHTNING_BREATH_HALF_ANGLE = MopSpmPolicy::LIGHTNING_BREATH_HALF_ANGLE;  // the core hits 45 degrees each side
 constexpr float LIGHTNING_BREATH_LENGTH = 85.0f;     // 80 yd
-constexpr float FISTS_HALF_ANGLE = 0.73f;            // 106854 is a 60 degree cone; +12 degrees
+constexpr float FISTS_HALF_ANGLE = MopSpmPolicy::FISTS_HALF_ANGLE;  // the core hits 45 degrees each side
 constexpr float FISTS_LENGTH = 11.0f;                // 10 yd
 constexpr float TORNADO_KICK_RADIUS = 8.0f;          // 106433
 constexpr float CHASE_DOWN_KITE_RADIUS = 16.0f;
