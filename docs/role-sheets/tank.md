@@ -49,6 +49,13 @@
   the group's own icon when the "rti target" value cannot see the mark, because it wants sight). Other icons are not pulled.
   The moon (index 4) is the crowd control icon and the tank never attacks it (`TankTargetValue.cpp`
   `FindTankTargetSmartStrategy::CheckAttacker`). Done.
+- **Control marks before a big pull** (core, BT-715, live check pending). In a five-player dungeon, when the skull stands with
+  at least two more hostile creatures within 12 yd, the bot tank marks one (3 mobs) or two (4 or more) of them for the group
+  bots that can control (moon: Polymorph, Hex, Hibernate or Cyclone, Repentance; square: Freezing Trap; triangle: Sap, Shackle
+  Undead), casters and healers first, never the skull or a boss. It waits for the controls up to 8 s, then pulls. A leader who is
+  a player and set only the skull gets these proposals; a player who set any icon from star to square keeps the plan. After the
+  skull dies and nothing uncontrolled attacks for 2 s, or when a controller dies, the tank clears the marks and the group kills
+  the controlled mobs (`CcDuty::PrepareMarks`, `CcDuty::UpdateMarks`, `Utils/CrowdControlMarkPolicy.h`).
 - **Damage dealers wait too** (core): an untouched skull is kept out of the attackers of a five-player group with a bot tank
   that has `mark pull`, for at most 45 s per bot (`AttackersValue.cpp` `HoldMarkForTank`, `HELD_MARK_FALLBACK_SECONDS`;
   `DpsTargetValue.cpp` `IsTanksPull`). It yields at once when a member is attacked (`Utils/DefendPolicy.h`). Done (BT-141,

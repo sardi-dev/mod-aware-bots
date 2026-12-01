@@ -35,7 +35,7 @@ branch), with the ledger row:
 | 3 | target order: member attacked, skull, cross, tank target, 3 s stickiness | done, BT-161 (`e8b33d7`); a new attacker of the healer waits up to 3 s behind the sticky target (design) |
 | 4 | self-defence ladder | open as a shared system; the warlock part is BT-159, the walk to the tank for an unseen attacker BT-190 |
 | 5 | interrupts: cast check, one kicker per cast, pack casters | done, BT-164 |
-| 6, 7 | area spells next to crowd control, one controller per mark | part 1 done, part 2 per BT-165 |
+| 6, 7 | area spells next to crowd control, one controller per mark | part 1 done, part 2 per BT-165; the marks reach the controllers in a human-led group and before the pull since BT-715 (see "Crowd control before a big pull"), live check pending |
 | 8 | off-heals when the healer is dead or empty | done, BT-161 |
 | 9 | cooldown timing by fight weight | done for 3 minute cooldowns and Bloodlust (BT-161); resurrections and Innervate exempted on 2026-11-17; the per class rules of the sheets sit in their strategies (BT-262, BT-264, BT-341, BT-342) |
 | 10 | a damage dealer in combat opens on an unpulled mark when no member is attacked | open, rare (`DefendPolicy::HoldMark` keeps the `!botInCombat` clause) |
@@ -173,6 +173,28 @@ finishing, DoT spreading) on top.
 - `MopDungeon::InterruptGate` (`dungeons/MopDungeonShared.h:223`) already solves the duty split for the MoP dungeons: the first
   ready interrupter in group order fires at once, the next after 500 ms if the cast is still running, `InterrupterRank`
   counts bots only. It is used by MoP dungeon triggers only.
+
+### Crowd control before a big pull (BT-715, 2026-12-01)
+- Cause of the empty proof runs of 2026-11-30 (code reading plus the absence of any `[CC]` line in the world logs): the tank's
+  marking (`CcDuty::PrepareMarks`) returned at once in a group whose leader is a player, and the proof leader is one; and the
+  `cc` strategy sat on the combat engine only, so no controller could cast before the pull, while the marks are set before it.
+- The tank marks pack members when the leader is a player who set only the skull (and the cross). A player who set any icon
+  from star to square has made the plan and the tank leaves the pack alone (`[CC] ... leaves the controls to the player`).
+- Pack of 3 or more (skull included) within 12 yd of the skull: one control for 3 mobs, two for 4 or more, so two mobs stay for
+  the tank. Casters and healers (creature class mage or paladin) are controlled first, then the one farthest from the skull;
+  never the skull, a boss, a marked mob or a creature immune to the spell.
+- Controllers (the `cc` strategy joins the non-combat engine for mage, hunter, rogue, priest, shaman, paladin and druid in a
+  group): mage Polymorph on the moon, hunter Freezing Trap on the square, rogue Sap and priest Shackle Undead on the triangle,
+  shaman Hex and druid Hibernate or Cyclone on the moon, retribution paladin Repentance on the moon (a talent, level 30 tier;
+  holy and protection paladins carry no `cc` strategy).
+- The tank holds the pull until every awaited control shows on its mob, at most 8 s (the trap is not awaited: it lies where the
+  hunter stands). Damage dealers and the tank never hit a controlled mark (unchanged); a broken control is renewed after the
+  tier's delay (unchanged).
+- The marks end the way a pack ends: with the skull dead and no uncontrolled attacker for 2 s the tank clears the marks and the
+  group kills the controlled mobs (the moon was a kill exclusion for good, so the group would have stood idle while the mage
+  renewed the sheep); a mark whose controller died or can no longer cast (Sap in combat) is cleared at once (`[CC] ... releases`).
+- Not done: the hunter's trap lands at the hunter's feet (range 0 in the data), so it freezes a mob only if it walks over it;
+  Trap Launcher aiming is a class fix that waits for the owner's in-game test.
 
 ### Proposed duty (design)
 - Core: the first ready interrupter on the current target kicks every cast of 1.5 s or more that can be interrupted

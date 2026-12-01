@@ -6,8 +6,17 @@
 namespace CrowdControlMarkPolicy
 {
 constexpr float PACK_RADIUS = 12.0f;
-constexpr unsigned CC_WAIT_SECONDS = 3;
+// Underbog proof run, 2026-11-30: three seconds ended before a mage out of cast range had walked in and cast; the wait
+// ends as soon as every awaited control is set, so the larger cap only costs time when a controller cannot reach.
+constexpr unsigned CC_WAIT_SECONDS = 8;
 constexpr unsigned MAX_CONTROLS = 2;
+// The skull and two more hostiles are a pack worth controlling: one control leaves the tank two to hold.
+constexpr unsigned MIN_PACK = 3;
+// After the last uncontrolled attacker is dead the group kills the controlled mobs: the marks go after this long.
+constexpr long RELEASE_SECONDS = 2;
+// Icons a human leads with: star to square. The cross is the kill order's second mark and the skull the pull, so a human
+// who set only those still gets the tank's control marks (BT-715).
+constexpr unsigned LAST_HUMAN_ICON = 5;
 
 enum class Type { Beast, Dragonkin, Demon, Giant, Humanoid, Undead, Other };
 constexpr bool TypeFits(CrowdControlDutyPolicy::Spell spell, Type type, bool inCombat)
@@ -25,16 +34,43 @@ constexpr bool TypeFits(CrowdControlDutyPolicy::Spell spell, Type type, bool inC
         default: return false;
     }
 }
-constexpr bool PackEligible(unsigned count) { return count >= 4; }
-constexpr bool CanAdd(unsigned count) { return count < MAX_CONTROLS; }
+constexpr bool PackEligible(unsigned count) { return count >= MIN_PACK; }
+// How many controls a pack of this size gets: at least two mobs stay for the tank.
+constexpr unsigned ControlsWanted(unsigned pack)
+{
+    return pack < MIN_PACK ? 0 : (pack - 2 < MAX_CONTROLS ? pack - 2 : MAX_CONTROLS);
+}
+constexpr bool CanAdd(unsigned count, unsigned pack) { return count < ControlsWanted(pack); }
+// A human in the group who marked anything from star to square has made the control plan.
+constexpr bool LeftToHuman(bool humanInGroup, bool humanIconMarked) { return humanInGroup && humanIconMarked; }
+// The tank waits for the controls it asked for: until all are set or the cap is reached. A control that cannot be seen
+// on the mob before the fight (a trap lies where the hunter stands) is not awaited.
+constexpr bool WaitsForControls(unsigned awaited, unsigned set, long elapsedSeconds)
+{
+    return awaited > set && elapsedSeconds < long(CC_WAIT_SECONDS);
+}
+// Once the fight is on and every attacker that is not under control is gone, the controlled mobs become kill targets.
+constexpr bool ReleaseDue(bool fightStarted, bool skullGone, unsigned uncontrolledAttackers, unsigned controlsAlive,
+                          long clearSince, long now)
+{
+    return fightStarted && skullGone && uncontrolledAttackers == 0 && controlsAlive > 0 && clearSince > 0 &&
+           now - clearSince >= RELEASE_SECONDS;
+}
+// A creature that casts or heals is controlled first: it does the most harm free, and a controlled caster cannot cast.
+// Among equals the one farthest from the skull, so the control sits away from the tank's pack.
 struct Pick
 {
     std::uint64_t guid = 0;
     float distance = 0;
-    void Add(std::uint64_t candidate, float candidateDistance, bool eligible)
+    bool caster = false;
+    void Add(std::uint64_t candidate, float candidateDistance, bool eligible, bool candidateCaster = false)
     {
-        if (eligible && candidate && (!guid || candidateDistance > distance || (candidateDistance == distance && candidate < guid)))
-        { guid = candidate; distance = candidateDistance; }
+        if (!eligible || !candidate)
+            return;
+        bool const better = !guid || (candidateCaster != caster ? candidateCaster :
+            (candidateDistance > distance || (candidateDistance == distance && candidate < guid)));
+        if (better)
+        { guid = candidate; distance = candidateDistance; caster = candidateCaster; }
     }
 };
 struct State
@@ -45,6 +81,7 @@ struct State
     unsigned icons[MAX_CONTROLS] = {};
     unsigned count = 0;
     long started = 0;
+    long clearSince = 0; // since when no uncontrolled attacker stands (0 while one does)
     bool combat = false;
 };
 }

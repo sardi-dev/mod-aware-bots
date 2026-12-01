@@ -215,6 +215,15 @@ CrowdControlMarkPolicy::Type MarkType(Unit* unit)
     }
 }
 
+// A trap lies where the hunter stands, so the mob shows no control before the fight: the square is not awaited.
+bool Awaited(unsigned icon) { return icon != CrowdControlDutyPolicy::SquareIcon; }
+
+bool IsCaster(Creature* creature)
+{
+    CreatureTemplate const* tmpl = creature ? creature->GetCreatureTemplate() : nullptr;
+    return tmpl && (tmpl->unit_class == CLASS_MAGE || tmpl->unit_class == CLASS_PALADIN);
+}
+
 bool AlreadyMarked(Group* group, uint64 guid)
 {
     for (unsigned icon = 0; icon < TARGETICONCOUNT; ++icon)
@@ -222,6 +231,42 @@ bool AlreadyMarked(Group* group, uint64 guid)
             return true;
     return false;
 }
+}
+
+// True when the fight has no uncontrolled attacker left for RELEASE_SECONDS and the skull is down: the marks on the
+// controlled mobs then go, so the group kills them.
+static bool ReleaseNow(PlayerbotAI* ai, CrowdControlMarkPolicy::State& state, bool fighting, Unit* skull)
+{
+    Group* group = ai->GetBot()->GetGroup();
+    unsigned uncontrolled = 0;
+    unsigned alive = 0;
+    for (unsigned i = 0; i < state.count; ++i)
+        if (Unit* mob = ai->GetUnit(state.mobs[i]))
+            if (mob->IsAlive())
+                ++alive;
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (!member || !member->IsAlive())
+            continue;
+        for (Unit* attacker : member->getAttackers())
+        {
+            if (!attacker || !attacker->IsAlive() || !member->IsHostileTo(attacker))
+                continue;
+            bool own = false;
+            for (unsigned i = 0; i < state.count; ++i)
+                own = own || state.mobs[i] == attacker->GetGUID();
+            if (!own)
+                ++uncontrolled;
+        }
+    }
+    long const now = long(time(nullptr));
+    if (!fighting || uncontrolled)
+        state.clearSince = 0;
+    else if (!state.clearSince)
+        state.clearSince = now;
+    return CrowdControlMarkPolicy::ReleaseDue(state.combat, !skull || !skull->IsAlive(), uncontrolled, alive,
+                                              state.clearSince, now);
 }
 
 void UpdateMarks(PlayerbotAI* ai)
@@ -245,13 +290,21 @@ void UpdateMarks(PlayerbotAI* ai)
     Unit* skull = ai->GetUnit(state.skull);
     bool const finished = (state.combat && !fighting) || !tank->IsAlive() ||
                           (!state.combat && (group->GetTargetIcon(7) != state.skull || !skull || !skull->IsAlive()));
+    bool const release = !finished && state.combat && ReleaseNow(ai, state, fighting, skull);
     for (unsigned i = 0; i < state.count; ++i)
     {
         Unit* mob = ai->GetUnit(state.mobs[i]);
-        if (state.mobs[i] && (finished || !mob || !mob->IsAlive()))
+        // A mark nobody can keep up is no use: with its controller dead, or a Sap that cannot be cast in combat, the mob
+        // would stay marked and nobody would hit it (the tank and the damage dealers skip the moon for good).
+        bool const orphaned = state.combat && mob && mob->IsAlive() &&
+                              ControllerGuid(group, state.icons[i], mob) == 0;
+        if (state.mobs[i] && (finished || release || orphaned || !mob || !mob->IsAlive()))
         {
             if (group->GetTargetIcon(state.icons[i]) == state.mobs[i])
                 group->SetTargetIcon(state.icons[i], tank->GetGUID(), ObjectGuid(uint64(0)), 0);
+            if (mob && mob->IsAlive() && (release || orphaned))
+                SF_LOG_INFO("playerbots", "[CC] %s releases the mark on %s (%u): %s", tank->GetName().c_str(),
+                            mob->GetName().c_str(), mob->GetEntry(), release ? "the pack is dead, kill it" : "no controller left");
             state.mobs[i] = 0;
         }
     }
@@ -270,31 +323,35 @@ bool PrepareMarks(PlayerbotAI* ai, Unit* skull)
     auto& state = ai->ccMarkState;
     if (state.skull == skull->GetGUID())
     {
-        bool allControlled = state.count != 0;
+        unsigned awaited = 0;
+        unsigned set = 0;
         for (unsigned i = 0; i < state.count; ++i)
         {
             Unit* mob = ai->GetUnit(state.mobs[i]);
-            if (mob && mob->IsAlive() && !mob->HasBreakableByDamageCrowdControlAura())
-                allControlled = false;
+            if (!mob || !mob->IsAlive() || !Awaited(state.icons[i]))
+                continue;
+            ++awaited;
+            if (mob->HasBreakableByDamageCrowdControlAura())
+                ++set;
         }
-        return state.count && !allControlled && long(time(nullptr)) - state.started < CC_WAIT_SECONDS;
+        return WaitsForControls(awaited, set, long(time(nullptr)) - state.started);
     }
-    // A human's group with existing marks is left entirely to that player.
+    // A human who marked anything from star to square has made the control plan; one who set only the skull (and the
+    // cross) is led like a player and gets the tank's proposals (BT-715).
     bool human = false;
-    bool humanLeader = false;
+    bool humanIconMarked = false;
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
         if (Player* member = ref->GetSource())
-            if (member->GetSession() && !member->GetSession()->IsBot())
-            {
-                human = true;
-                humanLeader = humanLeader || member->GetGUID() == group->GetLeaderGUID();
-            }
-    if (humanLeader)
+            human = human || (member->GetSession() && !member->GetSession()->IsBot());
+    for (unsigned icon = 0; icon <= LAST_HUMAN_ICON; ++icon)
+        if (group->GetTargetIcon(icon))
+            humanIconMarked = true;
+    if (LeftToHuman(human, humanIconMarked))
+    {
+        SF_LOG_INFO("playerbots", "[CC] %s leaves the controls to the player: marks from star to square are set",
+                    tank->GetName().c_str());
         return false;
-    if (human)
-        for (unsigned icon = 0; icon < 7; ++icon)
-            if (group->GetTargetIcon(icon))
-                return false;
+    }
 
     state = State();
     state.skull = skull->GetGUID();
@@ -320,7 +377,7 @@ bool PrepareMarks(PlayerbotAI* ai, Unit* skull)
         uint64 used[MAX_CONTROLS] = {};
         for (Player* member : members)
         {
-            if (!CanAdd(state.count))
+            if (!CanAdd(state.count, pack.size()))
                 break;
             PlayerbotAI* memberAI = member ? GET_PLAYERBOT_AI(member) : nullptr;
             if (!memberAI || !member->IsAlive() || member->FindMap() != tank->FindMap() ||
@@ -357,7 +414,7 @@ bool PrepareMarks(PlayerbotAI* ai, Unit* skull)
                             TypeFits(spell.policy, MarkType(mob), mob->IsInCombat()) && info->CheckTargetCreatureType(mob) &&
                             !mob->IsImmunedToSpell(info) && CachedControllerGuid(members, icon, mob) == member->GetGUID() &&
                             member->GetGUID() != used[0] && member->GetGUID() != used[1];
-                        pick.Add(mob->GetGUID(), skull->GetDistance(mob), eligible);
+                        pick.Add(mob->GetGUID(), skull->GetDistance(mob), eligible, IsCaster(creature));
                     }
                     if (!pick.guid)
                         continue;

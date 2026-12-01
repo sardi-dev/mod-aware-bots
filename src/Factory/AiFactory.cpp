@@ -964,6 +964,29 @@ void AiFactory::AddDefaultNonCombatStrategies(Player* player, PlayerbotAI* const
             nonCombatEngine->addStrategy("mark pull", false);
     }
 
+    // BT-715: the control marks are set before the pull, while every bot of the group is still out of combat, and the
+    // "cc" strategy lived on the combat engine alone, so no controller ever cast before the tank pulled (Underbog and Slave
+    // Pens proof runs of 2026-11-30: no Polymorph or trap in any pull). The classes that own a mark (CcDutyTargetValue
+    // ControlSpells) take it on this engine too, in a group; a warlock's Fear and a monk's Paralysis are no duty and stay
+    // in combat. The triggers act on the duty target only, so a group out of the dungeons is not changed.
+    if (player->GetGroup() && !player->InBattleground() && facade->HasStrategy("cc", BOT_STATE_COMBAT))
+    {
+        switch (player->getClass())
+        {
+            case CLASS_MAGE:
+            case CLASS_HUNTER:
+            case CLASS_ROGUE:
+            case CLASS_PRIEST:
+            case CLASS_SHAMAN:
+            case CLASS_PALADIN:
+            case CLASS_DRUID:
+                nonCombatEngine->addStrategy("cc", false);
+                break;
+            default:
+                break;
+        }
+    }
+
     // Objective play, for a bot that is actually inside a match (unchanged).
     if (player->InBattleground() && player->GetBattleground())
         AddBattlegroundStrategies(player, nonCombatEngine, true);
