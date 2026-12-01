@@ -52,6 +52,10 @@ struct NewRpgInfo
         uint32 dwellMs{0};
         uint32 nextGestureMs{0};
         uint8 errandsDone{0};
+        // BT-778: a walk to a profession trainer outside the town (ProfessionTrainerPolicy.h): where, and since when.
+        bool farActive{false};
+        uint32 farSinceMs{0};
+        WorldPosition farDest{};
     };
     // RPG_WANDER_RANDOM
     struct WanderRandom

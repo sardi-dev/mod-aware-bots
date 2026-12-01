@@ -2397,6 +2397,9 @@ AiPlayerbot.RandomBotsVisitTrainers = 1
 # bot created after BT-197 knows Apprentice Blacksmithing and Apprentice Enchanting at skill 1 whatever pair the factory chose
 # (232 of 232 on 2026-12-01). Turning it on leaves bots without a profession until they reach a trainer: check
 # docs/economy/profession-skillup.md section 4 first.
+# With 1 a bot whose stored pair is not learned also runs a profession errand (BT-778): in town it walks to a trainer that
+# teaches the first rank of that profession (at most one try every 6 minutes), or, with none in reach, walks up to
+# 1500 yards on its map to the nearest one, and pays with its own money; rank training takes over afterwards.
 # Default: 0 (off)
 AiPlayerbot.RandomBotsEarnFirstRanks = 0
 

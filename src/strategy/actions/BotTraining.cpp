@@ -7,6 +7,8 @@
 
 #include "BotFactory.h"
 #include "BotProfessionProgress.h"
+#include "NewRpgSpawnIndex.h"
+#include "ProfessionTrainerPolicy.h"
 #include "BotGuid.h"
 #include "BudgetValues.h"
 #include "Config.h"
@@ -84,6 +86,70 @@ namespace
                                                            info.trainer_type == TRAINER_TYPE_TRADESKILLS,
                                                            info.trainer_type == TRAINER_TYPE_CLASS, info.trainer_class);
     }
+
+    // BT-778: the profession first ranks. One spawn row per trainer that teaches a primary profession, built once from the
+    // world data (the trainer lists with their references resolved are the core's own); bots only read it afterwards.
+    std::vector<ProfessionTrainerPolicy::Spawn> BuildProfessionTrainers()
+    {
+        std::vector<ProfessionTrainerPolicy::Spawn> spawns;
+        std::unordered_map<uint32, std::pair<uint32, uint32>> kinds;  // entry -> skills mask, lowest level
+        for (auto const& row : sObjectMgr->GetAllCreatureData())
+        {
+            CreatureData const& data = row.second;
+            CreatureTemplate const* creature = sObjectMgr->GetCreatureTemplate(data.id);
+            if (!data.dbData || data.phaseid || data.phaseGroup || !RpgSpawnIndex::OpenWorld(data.mapid) || !creature ||
+                !((creature->npcflag | data.npcflag) & UNIT_NPC_FLAG_TRAINER))
+                continue;
+
+            auto kind = kinds.find(data.id);
+            if (kind == kinds.end())
+            {
+                std::pair<uint32, uint32> found(0, 0);
+                if (TrainerSpellData const* list = sObjectMgr->GetNpcTrainerSpells(data.id))
+                    for (auto const& entry : list->spellList)
+                        if (uint32 const skill = BotFactory::TrainerSpellProfession(&entry.second))
+                            if (uint32 const bit = ProfessionTrainerPolicy::SkillBit(skill))
+                            {
+                                found.second = found.first ? std::min(found.second, entry.second.reqLevel) : entry.second.reqLevel;
+                                found.first |= bit;
+                            }
+                kind = kinds.emplace(data.id, found).first;
+            }
+            if (!kind->second.first)
+                continue;
+
+            ProfessionTrainerPolicy::Spawn spawn;
+            spawn.entry = data.id;
+            spawn.map = data.mapid;
+            spawn.x = data.posX;
+            spawn.y = data.posY;
+            spawn.z = data.posZ;
+            spawn.skills = kind->second.first;
+            spawn.faction = creature->faction_A;
+            spawn.minLevel = kind->second.second;
+            spawns.push_back(spawn);
+        }
+        return spawns;
+    }
+
+    std::vector<ProfessionTrainerPolicy::Spawn> const& ProfessionTrainers()
+    {
+        static std::vector<ProfessionTrainerPolicy::Spawn> const spawns = BuildProfessionTrainers();
+        return spawns;
+    }
+
+    struct FirstRankState
+    {
+        bool tried = false;
+        uint32 lastTryMs = 0;
+        uint32 cachedAtMs = 0;
+        bool cached = false;
+        uint32 skill = 0;
+    };
+
+    constexpr uint32 FIRST_RANK_CACHE_MS = 60000;
+    std::mutex sFirstRankLock;
+    std::unordered_map<uint64, FirstRankState> sFirstRank;
 
     // Learnable now (level, prerequisites, known spells, free profession slots; money is not checked) and, at a trade
     // skill trainer, one of the bot's own professions (BotFactory::MayLearnTrainerSpell).
@@ -235,6 +301,108 @@ uint32 BotTraining::LearnAffordable(PlayerbotAI* botAI, Player* bot, Creature* t
         else
             bot->learnSpell(trainerSpell.spell, false);
         ++learned;
+
+        // BT-778: one line for each first rank a random bot buys, to count them after the switch goes on.
+        if (EarnFirstRanks() && sRandomPlayerbotMgr->IsRandomBot(bot))
+            if (uint32 const skill = BotFactory::TrainerSpellProfession(&trainerSpell))
+                if (!bot->HasSkill(skill))
+                    SF_LOG_INFO("playerbots", "[PROFESSION] %s level=%u learns skill=%u spell=%u from %s for %u copper",
+                                bot->GetName().c_str(), uint32(bot->getLevel()), skill, trainerSpell.spell,
+                                trainer->GetName().c_str(), cost);
     }
     return learned;
+}
+
+// BT-778 -------------------------------------------------------------------------------------------------------------
+
+uint32 BotTraining::FirstRankWanted(PlayerbotAI* botAI, Player* bot)
+{
+    if (!EarnFirstRanks() || !RandomBotsEnabled() || !sRandomPlayerbotMgr->IsRandomBot(bot) || !bot->IsAlive() ||
+        bot->InBattleground() || bot->InArena() || bot->GetMap()->Instanceable())
+        return 0;
+
+    uint32 const now = getMSTime();
+    {
+        std::lock_guard<std::mutex> guard(sFirstRankLock);
+        FirstRankState& state = sFirstRank[bot->GetGUID()];
+        if (!ProfessionTrainerPolicy::TryDue(state.tried, state.lastTryMs, now))
+            return 0;
+        if (state.cached && ProfessionTrainerPolicy::ElapsedMs(state.cachedAtMs, now) < FIRST_RANK_CACHE_MS)
+            return state.skill;
+    }
+
+    uint32 const first = uint32(sRandomPlayerbotMgr->GetValue(bot, "firstSkill"));
+    uint32 const second = uint32(sRandomPlayerbotMgr->GetValue(bot, "secondSkill"));
+    BotProfessionProgress::StoredPair const pair = { first, ProfessionTrainerPolicy::SkillBit(first) != 0, second,
+                                                     ProfessionTrainerPolicy::SkillBit(second) != 0 };
+    uint32 skill = ProfessionTrainerPolicy::WantedSkill(pair, bot->HasSkill(first), bot->HasSkill(second),
+                                                        bot->GetFreePrimaryProfessionPoints());
+    if (skill)
+    {
+        uint32 const freeMoney = botAI->GetAiObjectContext()->GetValue<uint32>("free money for", int32(NeedMoneyFor::spells))->Get();
+        if (!ProfessionTrainerPolicy::Affordable(freeMoney))
+            skill = 0;
+    }
+
+    std::lock_guard<std::mutex> guard(sFirstRankLock);
+    FirstRankState& state = sFirstRank[bot->GetGUID()];
+    state.cached = true;
+    state.cachedAtMs = now;
+    state.skill = skill;
+    return skill;
+}
+
+bool BotTraining::TeachesFirstRank(Player* bot, Creature* trainer, uint32 skill)
+{
+    TrainerSpellData const* spells = sObjectMgr->GetNpcTrainerSpells(trainer->GetEntry());
+    if (!spells || !skill)
+        return false;
+
+    for (auto const& [spellId, trainerSpell] : spells->spellList)
+        if (BotFactory::TrainerSpellProfession(&trainerSpell) == skill && Teachable(bot, spells, trainerSpell))
+            return true;
+    return false;
+}
+
+bool BotTraining::FindFarTrainer(Player* bot, uint32 skill, uint32& mapId, float& x, float& y, float& z, uint32& entry)
+{
+    FactionTemplateEntry const* botFaction = bot->GetFactionTemplateEntry();
+    if (!botFaction)
+        return false;
+
+    auto const& spawns = ProfessionTrainers();
+    uint32 const level = bot->getLevel();
+    int const pick = ProfessionTrainerPolicy::NearestSpawn(
+        spawns, bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), skill,
+        ProfessionTrainerPolicy::FAR_TRAINER_YARDS, [&](ProfessionTrainerPolicy::Spawn const& spawn) {
+            FactionTemplateEntry const* faction = sFactionTemplateStore.LookupEntry(spawn.faction);
+            return spawn.minLevel <= level && faction && faction->IsFriendlyTo(*botFaction);
+        });
+    if (pick < 0)
+        return false;
+
+    ProfessionTrainerPolicy::Spawn const& spawn = spawns[size_t(pick)];
+    mapId = spawn.map;
+    x = spawn.x;
+    y = spawn.y;
+    z = spawn.z;
+    entry = spawn.entry;
+    return true;
+}
+
+void BotTraining::ClearFirstRankTry(Player* bot)
+{
+    std::lock_guard<std::mutex> guard(sFirstRankLock);
+    FirstRankState& state = sFirstRank[bot->GetGUID()];
+    state.tried = false;
+    state.cached = false;
+}
+
+void BotTraining::NoteFirstRankTry(Player* bot)
+{
+    std::lock_guard<std::mutex> guard(sFirstRankLock);
+    FirstRankState& state = sFirstRank[bot->GetGUID()];
+    state.tried = true;
+    state.lastTryMs = getMSTime();
+    state.cached = false;
 }

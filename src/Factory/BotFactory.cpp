@@ -1725,6 +1725,22 @@ static bool IsTrainerSpellAllowedForBot(Player* bot, TrainerSpellData const* tra
     return BotProfessionProgress::MayTrain(true, false, skillId, pair, bot->HasSkill(skillId));
 }
 
+uint32 BotFactory::TrainerSpellProfession(TrainerSpell const* trainerSpell)
+{
+    for (uint8 i = 0; i < MAX_SPELL_EFFECTS; ++i)
+    {
+        uint32 const spellId = trainerSpell->learnedSpell[i] ? trainerSpell->learnedSpell[i] : (i == 0 ? trainerSpell->spell : 0);
+        SpellInfo const* info = spellId ? sSpellMgr->GetSpellInfo(spellId) : nullptr;
+        if (!info)
+            continue;
+
+        for (uint8 e = 0; e < MAX_SPELL_EFFECTS; ++e)
+            if (info->Effects[e].Effect == SPELL_EFFECT_SKILL && IsPrimaryTradeSkill(uint16(info->Effects[e].MiscValue)))
+                return uint32(info->Effects[e].MiscValue);
+    }
+    return 0;
+}
+
 bool BotFactory::MayLearnTrainerSpell(Player* bot, TrainerSpellData const* trainer, TrainerSpell const* trainerSpell)
 {
     return IsTrainerSpellAllowedForBot(bot, trainer, trainerSpell);

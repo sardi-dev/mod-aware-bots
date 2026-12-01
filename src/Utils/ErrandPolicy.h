@@ -24,6 +24,7 @@ enum class Errand : uint8_t
     Auction,
     Inn,
     Craft,
+    Profession,
 };
 
 // What the bot needs and which errand targets stand within reach.
@@ -36,6 +37,9 @@ struct Town
     // BT-776: the bot carries what a recipe it knows needs and that recipe still gives a skill point; craftSpot is the
     // station (cooking fire, anvil, forge) or, for a recipe that needs none, a quiet corner of town (the inn).
     bool needsCraft = false;
+    // BT-778: the bot has not learned a profession of its stored pair and a trainer that teaches it first rank stands within reach.
+    bool needsProfession = false;
+    bool professionTrainer = false;
     // A soak bot (AiPlayerbot.Auction.OnlyBots) whose auction visit is allowed now (BotAuction::SoakVisitDue).
     bool auctionDue = false;
     bool repairer = false;
@@ -63,6 +67,8 @@ constexpr Errand Choose(Town const& town, uint32_t roll)
         return Errand::Vendor;
     if (town.needsTraining && town.trainer)
         return Errand::Trainer;
+    if (town.needsProfession && town.professionTrainer)
+        return Errand::Profession;
     if (town.hasMail && town.mailbox)
         return Errand::Mailbox;
     // The soak must see auction visits: a named bot at an auction house goes to it before it idles anywhere else.
@@ -100,6 +106,10 @@ constexpr uint32_t DwellMs(Errand errand, uint32_t roll)
         case Errand::Trainer:
             low = 10000;
             high = 20000;
+            break;
+        case Errand::Profession:
+            low = 20000;
+            high = 40000;
             break;
         case Errand::Mailbox:
             low = 10000;
@@ -159,6 +169,7 @@ constexpr char const* Name(Errand errand)
         case Errand::Auction: return "auction house";
         case Errand::Inn: return "inn";
         case Errand::Craft: return "craft";
+        case Errand::Profession: return "profession";
         case Errand::None: break;
     }
     return "none";

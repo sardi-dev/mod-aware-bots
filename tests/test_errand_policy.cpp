@@ -114,3 +114,24 @@ TEST(errand_policy_craft_needs_a_spot)
     CHECK(ErrandPolicy::DwellMs(Errand::Craft, 99) == 60000);
     CHECK(!ErrandPolicy::SitsThere(Errand::Craft));
 }
+TEST(errand_policy_profession_follows_the_class_trainer_and_comes_before_mail)
+{
+    ErrandPolicy::Town town = BigCity();
+    town.needsProfession = town.professionTrainer = true;
+    town.hasMail = true;
+    CHECK(ErrandPolicy::Choose(town, 0) == Errand::Profession);
+    town.needsTraining = true;
+    CHECK(ErrandPolicy::Choose(town, 0) == Errand::Trainer);
+    town.needsTraining = false;
+    town.needsVendor = true;
+    CHECK(ErrandPolicy::Choose(town, 0) == Errand::Vendor);
+    town.needsVendor = false;
+    town.professionTrainer = false;
+    CHECK(ErrandPolicy::Choose(town, 0) == Errand::Mailbox);
+    CHECK(std::string(ErrandPolicy::Name(Errand::Profession)) == "profession");
+    CHECK(ErrandPolicy::DwellMs(Errand::Profession, 0) == 20000);
+    CHECK(ErrandPolicy::DwellMs(Errand::Profession, 99) == 40000);
+    // The older dwell times are unchanged.
+    CHECK(ErrandPolicy::DwellMs(Errand::Repair, 99) == 20000 && ErrandPolicy::DwellMs(Errand::Repair, 0) == 10000);
+    CHECK(!ErrandPolicy::SitsThere(Errand::Profession));
+}

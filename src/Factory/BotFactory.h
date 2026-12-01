@@ -70,6 +70,9 @@ public:
     /// BT-197: whether a random bot may learn this trade skill trainer spell (its chosen profession pair or a secondary
     /// skill). Non-random bots and other trainers: true. The bot pays at the trainer (BotTraining::LearnAffordable).
     static bool MayLearnTrainerSpell(Player* bot, TrainerSpellData const* trainer, TrainerSpell const* trainerSpell);
+
+    // BT-778: the primary profession whose rank this trainer spell teaches (a skill-step or learn-spell effect), or 0.
+    static uint32 TrainerSpellProfession(TrainerSpell const* trainerSpell);
     /// #534: AC PlayerbotFactory::InitFood / InitReagents / InitPotions / InitConsumables / CleanupConsumables
     /// (Bot/Factory/PlayerbotFactory.cpp:4164 / 4229 / 4084 / 1091 / 4351). Public like AC's: the level-up maintenance
     /// action (AutoMaintenanceOnLevelupAction::AutoUpgradeEquip, AC :160-177) calls them too.

@@ -40,6 +40,7 @@
 #include "BotAuction.h"  // design decision 0033
 #include "BotCrafting.h"  // BT-776
 #include "SkillCraftPolicy.h"  // BT-776
+#include "ProfessionTrainerPolicy.h"  // BT-778
 #include "AuctionVisitPolicy.h"
 #include "AuctionTripPolicy.h"
 #include "AuctionFlightPolicy.h"
@@ -1125,7 +1126,7 @@ constexpr float ERRAND_STAND_YARDS = 2.5f;
 constexpr float CRAFT_TOWN_YARDS = 40.0f;
 
 using ErrandPolicy::Errand;
-using ErrandTargets = std::array<WorldObject*, size_t(Errand::Craft) + 1>;
+using ErrandTargets = std::array<WorldObject*, size_t(Errand::Profession) + 1>;
 
 void Keep(ErrandTargets& targets, Errand errand, WorldObject* object, Player* bot)
 {
@@ -1142,6 +1143,8 @@ ErrandTargets FindErrandTargets(PlayerbotAI* botAI, Player* bot, ErrandPolicy::T
     // BT-323: Dual Talent Specialization for its PvP set is bought at a class trainer, like a player.
     bool const wantsDualSpec = BotPvpTalents::WantsDualSpec(bot);
     // BT-776: a recipe the bot knows would raise a skill: the station it needs (0 for none) is a target of the errand.
+    // BT-778: the primary skill of its stored pair the bot has yet to learn at a trainer (0 for none).
+    uint32 const professionSkill = BotTraining::FirstRankWanted(botAI, bot);
     std::vector<uint32> craftFoci;
     bool const craftWanted = BotCrafting::SkillVisitWanted(botAI, bot, craftFoci);
     bool const craftNeedsStation = std::any_of(craftFoci.begin(), craftFoci.end(), [](uint32 f) { return f != 0; });
@@ -1161,6 +1164,9 @@ ErrandTargets FindErrandTargets(PlayerbotAI* botAI, Player* bot, ErrandPolicy::T
             creature->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_REPAIR | UNIT_NPC_FLAG_VENDOR | UNIT_NPC_FLAG_BANKER |
                                                     UNIT_NPC_FLAG_AUCTIONEER | UNIT_NPC_FLAG_INNKEEPER | UNIT_NPC_FLAG_TRAINER))
             townFolk.push_back(creature);
+        if (professionSkill && creature->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_TRAINER) &&
+            BotTraining::TeachesFirstRank(bot, creature, professionSkill))
+            Keep(targets, Errand::Profession, creature, bot);
         if (creature->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_REPAIR))
             Keep(targets, Errand::Repair, creature, bot);
         if (creature->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_VENDOR))
@@ -1244,6 +1250,8 @@ ErrandTargets FindErrandTargets(PlayerbotAI* botAI, Player* bot, ErrandPolicy::T
     town.banker = targets[size_t(Errand::Bank)] != nullptr;
     town.auctioneer = targets[size_t(Errand::Auction)] != nullptr;
     town.innkeeper = targets[size_t(Errand::Inn)] != nullptr;
+    town.needsProfession = professionSkill != 0;
+    town.professionTrainer = targets[size_t(Errand::Profession)] != nullptr;
     town.needsCraft = craftWanted;
     town.craftSpot = targets[size_t(Errand::Craft)] != nullptr;
     town.auctionDue = town.auctioneer && auctionDue;
@@ -1282,6 +1290,24 @@ bool NewRpgWanderNpcAction::Execute(Event /*event*/)
     if (!auctionErrand && (data.npcOrGo || !SoakAuctionVisitReady(botAI, bot)) && SearchQuestGiverAndAcceptOrReward())
         return true;
 
+    // BT-778: a walk to a profession trainer outside the town goes on until the bot is near it; then the town errand below finds
+    // the trainer in reach. The walk ends with its time, a map change or the wandering status.
+    if (data.farActive && !data.npcOrGo)
+    {
+        bool const sameMap = bot->GetMapId() == data.farDest.GetMapId();
+        if (!ProfessionTrainerPolicy::FarTripMayContinue(data.farSinceMs, getMSTime(), sameMap))
+        {
+            data.farActive = false;
+            info.ChangeToIdle();
+            return true;
+        }
+        if (bot->GetExactDist(&data.farDest) > ProfessionTrainerPolicy::FAR_ARRIVE_YARDS)
+            return MoveFarTo(data.farDest);
+
+        data.farActive = false;
+        BotTraining::ClearFirstRankTry(bot);
+    }
+
     if (!data.npcOrGo)
     {
         // A quest giver with something to offer first, then an errand (BT-253), then AC's random NPC visit.
@@ -1310,6 +1336,42 @@ bool NewRpgWanderNpcAction::Execute(Event /*event*/)
                     info.lastForcedAuctionMs = nowMs ? nowMs : 1;
             }
         }
+        // BT-778: a profession of its stored pair to learn comes before idling: the trainer in reach, else a walk to the nearest
+        // one on this map.
+        if (npcOrGo.IsEmpty())
+            if (uint32 const wanted = BotTraining::FirstRankWanted(botAI, bot))
+            {
+                ErrandPolicy::Town town;
+                ErrandTargets const targets = FindErrandTargets(botAI, bot, town);
+                if (town.professionTrainer && ErrandPolicy::Choose(town, 0) == Errand::Profession)
+                {
+                    errand = Errand::Profession;
+                    npcOrGo = targets[size_t(Errand::Profession)]->GetGUID();
+                    BotTraining::NoteFirstRankTry(bot);
+                    SF_LOG_INFO("playerbots", "[PROFESSION] %s level=%u goes to %s to learn skill=%u (%.0f yd)",
+                                bot->GetName().c_str(), uint32(bot->getLevel()),
+                                targets[size_t(Errand::Profession)]->GetName().c_str(), wanted,
+                                bot->GetExactDist(targets[size_t(Errand::Profession)]));
+                }
+                else if (!town.professionTrainer)
+                {
+                    BotTraining::NoteFirstRankTry(bot);
+                    uint32 trainerMap = 0, trainerEntry = 0;
+                    float x = 0, y = 0, z = 0;
+                    if (BotTraining::FindFarTrainer(bot, wanted, trainerMap, x, y, z, trainerEntry))
+                    {
+                        data.farActive = true;
+                        data.farSinceMs = getMSTime();
+                        data.farDest = WorldPosition(trainerMap, x, y, z);
+                        SF_LOG_INFO("playerbots", "[PROFESSION] %s level=%u walks to trainer %u to learn skill=%u (%.0f yd)",
+                                    bot->GetName().c_str(), uint32(bot->getLevel()), trainerEntry, wanted,
+                                    bot->GetExactDist(&data.farDest));
+                        return true;
+                    }
+                    SF_LOG_INFO("playerbots", "[PROFESSION] %s level=%u has no trainer for skill=%u on map %u within reach",
+                                bot->GetName().c_str(), uint32(bot->getLevel()), wanted, bot->GetMapId());
+                }
+            }
         if (npcOrGo.IsEmpty())
             npcOrGo = ChooseNpcOrGameObjectToInteract(true);
         if (npcOrGo.IsEmpty() && !BotScenario::PickNearest(bot))
@@ -1319,6 +1381,8 @@ bool NewRpgWanderNpcAction::Execute(Event /*event*/)
             errand = ErrandPolicy::Choose(town, urand(0, 99));
             if (errand != Errand::None)
                 npcOrGo = targets[size_t(errand)]->GetGUID();
+            if (errand == Errand::Profession)
+                BotTraining::NoteFirstRankTry(bot);
         }
         if (npcOrGo.IsEmpty())
             npcOrGo = ChooseNpcOrGameObjectToInteract();
@@ -1384,6 +1448,9 @@ bool NewRpgWanderNpcAction::Execute(Event /*event*/)
                 InteractWithNpcOrGameObjectForQuest(data.npcOrGo);
             if (errand == Errand::Bank)
                 BankErrand::OnArrival(botAI, bot, object);
+            // BT-778: the first rank is bought by the training trigger once the bot stands at the trainer.
+            if (errand == Errand::Profession)
+                BotTraining::Forget(bot);
             if (errand == Errand::Trainer)
                 BotPvpTalents::BuyDualSpec(bot, object->ToCreature());  // BT-323
             // Design decision 0033: at the auctioneer or a mailbox a random bot does business; the work runs on the world thread.

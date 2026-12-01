@@ -27,6 +27,23 @@ namespace BotTraining
     // spell, and they pay for their first ranks at the unclassed profession trainers too.
     bool EarnFirstRanks();
 
+    // BT-778: the primary skill of this random bot's stored pair that it has not learned, when it may go and learn it now
+    // (switch on, a primary slot free, a few copper to spare, the last try long enough ago), else 0. Kept per bot for a minute.
+    uint32 FirstRankWanted(PlayerbotAI* botAI, Player* bot);
+
+    // This trainer teaches the bot the first rank of `skill` right now (level, slot and stored pair allow it).
+    bool TeachesFirstRank(Player* bot, Creature* trainer, uint32 skill);
+
+    // The nearest trainer on the bot's map that teaches the first rank of `skill`, from the spawns of the world data
+    // (built once). False when there is none or it is further than ProfessionTrainerPolicy::FAR_TRAINER_YARDS.
+    bool FindFarTrainer(Player* bot, uint32 skill, uint32& mapId, float& x, float& y, float& z, uint32& entry);
+
+    // The bot set out for (or chose) a first rank errand: the next one waits ProfessionTrainerPolicy::TRY_GAP_MS.
+    void NoteFirstRankTry(Player* bot);
+
+    // The walk to a far trainer ended at the trainer's town: the errand there may be chosen at once.
+    void ClearFirstRankTry(Player* bot);
+
     // The setting that applies to this bot: RandomBotsEnabled for a random bot, Enabled for an alt.
     bool EnabledFor(Player* bot);
 
