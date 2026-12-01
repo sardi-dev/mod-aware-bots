@@ -156,6 +156,7 @@ public:
         creators["vendor trip wanted"] = &TriggerContext::vendor_trip_wanted;
         creators["pvp talent set due"] = &TriggerContext::pvp_talent_set_due;  // BT-320
         creators["craftable upgrade"] = &TriggerContext::craftable_upgrade;
+        creators["craftable skill"] = &TriggerContext::craftable_skill;  // BT-776
         creators["spells to train"] = &TriggerContext::spells_to_train;
         creators["marked target stealthed"] = &TriggerContext::marked_target_stealthed;
         creators["marked target ready"] = &TriggerContext::marked_target_ready;
@@ -439,6 +440,7 @@ private:
     static Trigger* vendor_trip_wanted(PlayerbotAI* botAI) { return new VendorTripWantedTrigger(botAI); }
     static Trigger* pvp_talent_set_due(PlayerbotAI* botAI) { return new PvpTalentSetDueTrigger(botAI); }
     static Trigger* craftable_upgrade(PlayerbotAI* botAI) { return new CraftableUpgradeTrigger(botAI); }
+    static Trigger* craftable_skill(PlayerbotAI* botAI) { return new CraftableSkillTrigger(botAI); }
     static Trigger* spells_to_train(PlayerbotAI* botAI) { return new SpellsToTrainTrigger(botAI); }
     static Trigger* marked_target_stealthed(PlayerbotAI* botAI) { return new MarkedTargetStealthedTrigger(botAI); }
     static Trigger* marked_target_ready(PlayerbotAI* botAI) { return new MarkedTargetReadyTrigger(botAI); }

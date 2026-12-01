@@ -21,3 +21,14 @@ bool CraftableUpgradeTrigger::IsActive()
 
     return BotCrafting::FindCraftableUpgrade(botAI, bot) != 0;
 }
+
+bool CraftableSkillTrigger::IsActive()
+{
+    // Only on a visit the errand opened (BotCrafting::OnVisitStart), between fights and standing still, never in a group
+    // or while a cast is under way.
+    if (!BotCrafting::SkillEnabled() || !bot->IsAlive() || bot->IsInCombat() || bot->isMoving() || bot->GetGroup() ||
+        bot->IsNonMeleeSpellCasted(false))
+        return false;
+
+    return BotCrafting::VisitWorking(bot) && BotCrafting::FindSkillCraft(botAI, bot) != 0;
+}

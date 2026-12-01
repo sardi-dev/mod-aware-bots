@@ -17,4 +17,14 @@ public:
     bool IsActive() override;
 };
 
+// BT-776: a random bot on its crafting visit stands where a recipe it knows can be made, with the reagents, and the recipe
+// still gives a skill point.
+class CraftableSkillTrigger : public Trigger
+{
+public:
+    CraftableSkillTrigger(PlayerbotAI* botAI) : Trigger(botAI, "craftable skill") {}
+
+    bool IsActive() override;
+};
+
 #endif

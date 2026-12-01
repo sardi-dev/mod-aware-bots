@@ -5,21 +5,31 @@
 
 #include "BotCrafting.h"
 
+#include "BotAuctionPolicy.h"
+#include "CellImpl.h"
 #include "Config.h"
+#include "DBCStores.h"
 #include "Event.h"
+#include "GameObject.h"
+#include "GridNotifiers.h"
+#include "GridNotifiersImpl.h"
 #include "ItemVisitors.h"
 #include "ObjectMgr.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
+#include "RandomPlayerbotMgr.h"
+#include "SkillCraftPolicy.h"
 #include "SpellInfo.h"
 #include "SpellMgr.h"
 #include "Timer.h"
 
+#include <algorithm>
 #include <mutex>
 #include <sstream>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace
 {
@@ -93,6 +103,226 @@ namespace
         }
         return 0;
     }
+
+    // BT-776: the recipes a random bot may make to raise a skill, from the skill line abilities of the client data. Built
+    // once on first use (like the recipe uses of BotSale.cpp), then read-only: bots update on several map threads.
+    struct Reagent
+    {
+        uint32 item;
+        uint32 count;
+    };
+
+    struct RecipeRow
+    {
+        uint32 skill = 0;
+        uint32 required = 0;
+        uint32 yellowFrom = 0;
+        uint32 greyFrom = 0;
+        uint32 focus = 0;
+        uint32 reagentUnits = 0;
+        std::vector<Reagent> reagents;
+        std::vector<uint32> tools;
+    };
+
+    // The skills a bot raises by making things: the crafting professions, Cooking and First Aid, and Mining (smelting).
+    bool IsRecipeSkill(uint32 skill)
+    {
+        using namespace BotAuctionPolicy;
+        return IsCraftingSkill(skill) || skill == Skill::COOKING || skill == Skill::FIRST_AID || skill == Skill::MINING;
+    }
+
+    // A recipe that makes an item from reagents and nothing else: no enchanting of a target, no long cooldown.
+    bool IsPlainCraft(SpellInfo const* spellInfo)
+    {
+        bool createsItem = false;
+        bool other = false;
+        for (uint8 i = 0; i < MAX_SPELL_EFFECTS; ++i)
+        {
+            uint32 const effect = spellInfo->Effects[i].Effect;
+            if (effect == SPELL_EFFECT_CREATE_ITEM || effect == SPELL_EFFECT_CREATE_ITEM_2)
+                createsItem = createsItem || spellInfo->Effects[i].ItemType;
+            else if (effect)
+                other = true;
+        }
+
+        uint32 reagentKinds = 0;
+        for (uint8 i = 0; i < MAX_SPELL_REAGENTS; ++i)
+            if (spellInfo->Reagent[i] > 0 && spellInfo->ReagentCount[i])
+                ++reagentKinds;
+
+        uint32 const cooldown = std::max(spellInfo->RecoveryTime, spellInfo->CategoryRecoveryTime);
+        return SkillCraftPolicy::IsPlainRecipe((spellInfo->Attributes & SPELL_ATTR0_TRADESPELL) != 0, createsItem, other,
+                                               cooldown, reagentKinds);
+    }
+
+    std::unordered_map<uint32, RecipeRow> BuildRecipes()
+    {
+        std::unordered_map<uint32, RecipeRow> rows;
+        for (uint32 i = 0; i < sSkillLineAbilityStore.GetNumRows(); ++i)
+        {
+            SkillLineAbilityEntry const* ability = sSkillLineAbilityStore.LookupEntry(i);
+            // The first line of a spell is the one the core raises (Player::UpdateCraftSkill), so only that one counts.
+            if (!ability || !ability->skillId || !ability->max_value || rows.count(ability->spellId))
+                continue;
+            if (!IsRecipeSkill(ability->skillId))
+                continue;
+
+            SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(ability->spellId);
+            if (!spellInfo || !IsPlainCraft(spellInfo))
+                continue;
+
+            RecipeRow row;
+            row.skill = ability->skillId;
+            row.required = ability->req_skill_value;
+            row.yellowFrom = ability->min_value;
+            row.greyFrom = ability->max_value;
+            row.focus = spellInfo->RequiresSpellFocus;
+            for (uint8 r = 0; r < MAX_SPELL_REAGENTS; ++r)
+                if (spellInfo->Reagent[r] > 0 && spellInfo->ReagentCount[r])
+                {
+                    row.reagents.push_back({ uint32(spellInfo->Reagent[r]), spellInfo->ReagentCount[r] });
+                    row.reagentUnits += spellInfo->ReagentCount[r];
+                }
+            for (uint8 t = 0; t < 2; ++t)
+                if (spellInfo->Totem[t])
+                    row.tools.push_back(spellInfo->Totem[t]);
+            rows.emplace(ability->spellId, std::move(row));
+        }
+        return rows;
+    }
+
+    std::unordered_map<uint32, RecipeRow> const& Recipes()
+    {
+        static std::unordered_map<uint32, RecipeRow> const recipes = BuildRecipes();
+        return recipes;
+    }
+
+    // What the bot can make now, from the recipes it knows: one row per recipe with its skill, reagents and tools measured.
+    // The cost is the bot's spell book (a few hundred spells) and a lookup each; callers keep the answer for a while.
+    std::vector<SkillCraftPolicy::Candidate> KnownCandidates(Player* bot)
+    {
+        std::vector<SkillCraftPolicy::Candidate> list;
+        auto const& recipes = Recipes();
+        for (auto const& entry : bot->GetSpellMap())
+        {
+            if (entry.second->state == PLAYERSPELL_REMOVED || !entry.second->active || entry.second->disabled)
+                continue;
+
+            auto const itr = recipes.find(entry.first);
+            if (itr == recipes.end() || !bot->HasSkill(itr->second.skill))
+                continue;
+
+            RecipeRow const& row = itr->second;
+            SkillCraftPolicy::Candidate c;
+            c.spell = entry.first;
+            c.skill = row.skill;
+            c.skillValue = bot->GetPureSkillValue(row.skill);
+            c.skillMax = bot->GetPureMaxSkillValue(row.skill);
+            c.required = row.required;
+            c.yellowFrom = row.yellowFrom;
+            c.greyFrom = row.greyFrom;
+            c.focus = row.focus;
+            c.reagentUnits = row.reagentUnits;
+            // Cheap tests first: a recipe that cannot give a point needs no bag count.
+            c.reagentsOwned = c.toolsOwned = true;
+            if (!SkillCraftPolicy::GivesSkill(c))
+                continue;
+            for (Reagent const& reagent : row.reagents)
+                if (!bot->HasItemCount(reagent.item, reagent.count))
+                {
+                    c.reagentsOwned = false;
+                    break;
+                }
+            if (!c.reagentsOwned)
+                continue;
+            for (uint32 tool : row.tools)
+                if (!bot->HasItemCount(tool))
+                {
+                    c.toolsOwned = false;
+                    break;
+                }
+            if (c.toolsOwned)
+                list.push_back(c);
+        }
+        return list;
+    }
+
+    // The stations of the three kinds that stand within reach of the bot, as the core's own spell focus search sees them
+    // (half the object's range). Only the kinds a candidate needs are looked up.
+    uint32 StationsNear(Player* bot, std::vector<SkillCraftPolicy::Candidate> const& list)
+    {
+        constexpr float SEARCH_YARDS = 20.0f;
+        uint32 mask = 0;
+        for (SkillCraftPolicy::Candidate const& c : list)
+        {
+            uint32 const bit = SkillCraftPolicy::StationBit(c.focus);
+            if (!bit || (mask & bit))
+                continue;
+
+            GameObject* station = nullptr;
+            Skyfire::GameObjectFocusCheck check(bot, c.focus);
+            Skyfire::GameObjectSearcher<Skyfire::GameObjectFocusCheck> searcher(bot, station, check);
+            bot->VisitNearbyGridObject(SEARCH_YARDS, searcher);
+            if (station)
+                mask |= bit;
+        }
+        return mask;
+    }
+
+    // One crafting visit of one bot (a town errand): when it began, what it made, and what its skill was at the first cast.
+    struct Visit
+    {
+        bool open = false;
+        uint32 startedMs = 0;
+        uint32 lastCastMs = 0;
+        uint32 casts = 0;
+        uint32 failed = 0;
+        uint32 skill = 0;
+        uint32 skillAtStart = 0;
+        uint32 lastSpell = 0;
+        bool endedBefore = false;
+        uint32 lastEndMs = 0;
+        uint32 gapMs = 0;
+    };
+
+    struct CachedPlan
+    {
+        uint32 time = 0;
+        bool wanted = false;
+        uint32 focus = 0;
+    };
+
+    struct CachedPick
+    {
+        uint32 time = 0;
+        uint32 spell = 0;
+    };
+
+    constexpr uint32 PLAN_CACHE_MS = 60000;
+    constexpr uint32 PICK_CACHE_MS = 1500;
+
+    std::mutex sVisitLock;
+    std::unordered_map<uint64, Visit> sVisits;
+    std::unordered_map<uint64, CachedPlan> sPlans;
+    std::unordered_map<uint64, CachedPick> sPicks;
+
+    void FinishVisit(Player* bot, Visit& visit)
+    {
+        if (!visit.open)
+            return;
+
+        uint32 const now = getMSTime();
+        visit.open = false;
+        visit.endedBefore = true;
+        visit.lastEndMs = now;
+        // A visit that made nothing waits longer before the next, so a bot that cannot cast here does not keep trying.
+        visit.gapMs = visit.casts ? SkillCraftPolicy::VisitGapMs(urand(0, 99)) : SkillCraftPolicy::EMPTY_VISIT_GAP_MS;
+        if (visit.casts)
+            SF_LOG_INFO("playerbots", "[CRAFT] bot=%s skill=%u value=%u->%u casts=%u failed=%u last=%u seconds=%u",
+                        bot->GetName().c_str(), visit.skill, visit.skillAtStart, uint32(bot->GetPureSkillValue(visit.skill)),
+                        visit.casts, visit.failed, visit.lastSpell,
+                        SkillCraftPolicy::ElapsedMs(visit.startedMs, now) / IN_MILLISECONDS);
+    }
 }
 
 bool BotCrafting::Enabled()
@@ -141,4 +371,176 @@ bool CraftUpgradeAction::Execute(Event /*event*/)
         botAI->TellMaster(out.str());
     }
     return true;
+}
+
+// BT-776 -------------------------------------------------------------------------------------------------------------
+
+bool BotCrafting::SkillEnabled()
+{
+    static bool const enabled = sConfigMgr->GetBoolDefault("AiPlayerbot.RandomBotsCraftForSkill", false);
+    return enabled;
+}
+
+bool BotCrafting::SkillVisitWanted(PlayerbotAI* botAI, Player* bot, uint32& focus)
+{
+    focus = 0;
+    if (!SkillEnabled() || !sRandomPlayerbotMgr->IsRandomBot(bot) || !bot->IsAlive() || bot->InBattleground() ||
+        bot->InArena())
+        return false;
+
+    uint32 const now = getMSTime();
+    {
+        std::lock_guard<std::mutex> guard(sVisitLock);
+        auto const visit = sVisits.find(bot->GetGUID());
+        if (visit != sVisits.end() &&
+            (visit->second.open || !SkillCraftPolicy::VisitDue(visit->second.endedBefore, visit->second.lastEndMs,
+                                                                visit->second.gapMs, now)))
+            return false;
+
+        auto const plan = sPlans.find(bot->GetGUID());
+        if (plan != sPlans.end() && SkillCraftPolicy::ElapsedMs(plan->second.time, now) < PLAN_CACHE_MS)
+        {
+            focus = plan->second.focus;
+            return plan->second.wanted;
+        }
+    }
+
+    CachedPlan plan;
+    plan.time = now;
+    if (SkillCraftPolicy::BagsHaveRoom(botAI->GetAiObjectContext()->GetValue<uint8>("bag space")->Get()))
+    {
+        std::vector<SkillCraftPolicy::Candidate> const list = KnownCandidates(bot);
+        SkillCraftPolicy::Pick const pick = SkillCraftPolicy::Choose(list, 0, true);
+        if (pick.found)
+        {
+            plan.wanted = true;
+            plan.focus = list[pick.index].focus;
+        }
+    }
+
+    std::lock_guard<std::mutex> guard(sVisitLock);
+    sPlans[bot->GetGUID()] = plan;
+    focus = plan.focus;
+    return plan.wanted;
+}
+
+void BotCrafting::OnVisitChosen(Player* bot)
+{
+    // A bot that picks the visit but never gets there (a station it cannot walk to) must not pick it again at once.
+    uint32 const now = getMSTime();
+    std::lock_guard<std::mutex> guard(sVisitLock);
+    Visit& visit = sVisits[bot->GetGUID()];
+    if (visit.open)
+        return;
+    visit.endedBefore = true;
+    visit.lastEndMs = now;
+    visit.gapMs = SkillCraftPolicy::RETRY_GAP_MS;
+    sPlans.erase(bot->GetGUID());
+}
+
+void BotCrafting::OnVisitStart(Player* bot)
+{
+    uint32 const now = getMSTime();
+    std::lock_guard<std::mutex> guard(sVisitLock);
+    Visit& visit = sVisits[bot->GetGUID()];
+    FinishVisit(bot, visit);
+    visit.open = true;
+    visit.startedMs = visit.lastCastMs = now;
+    visit.casts = visit.failed = 0;
+    visit.skill = visit.skillAtStart = visit.lastSpell = 0;
+    // The plan that sent the bot here is used up; the next one counts the reagents it has left.
+    sPlans.erase(bot->GetGUID());
+    sPicks.erase(bot->GetGUID());
+}
+
+void BotCrafting::OnVisitEnd(Player* bot)
+{
+    std::lock_guard<std::mutex> guard(sVisitLock);
+    auto const itr = sVisits.find(bot->GetGUID());
+    if (itr != sVisits.end())
+        FinishVisit(bot, itr->second);
+    sPicks.erase(bot->GetGUID());
+}
+
+bool BotCrafting::VisitWorking(Player* bot)
+{
+    uint32 const now = getMSTime();
+    std::lock_guard<std::mutex> guard(sVisitLock);
+    auto const itr = sVisits.find(bot->GetGUID());
+    if (itr == sVisits.end() || !itr->second.open)
+        return false;
+
+    // A bot that left its errand without ending the visit closes it here once its time is up.
+    Visit& visit = itr->second;
+    if (SkillCraftPolicy::ElapsedMs(visit.startedMs, now) >= SkillCraftPolicy::VISIT_MAX_MS + 30000)
+    {
+        FinishVisit(bot, visit);
+        return false;
+    }
+    return SkillCraftPolicy::VisitWorking(visit.casts, visit.failed, visit.startedMs, visit.lastCastMs, now);
+}
+
+uint32 BotCrafting::FindSkillCraft(PlayerbotAI* botAI, Player* bot)
+{
+    uint32 const now = getMSTime();
+    {
+        std::lock_guard<std::mutex> guard(sVisitLock);
+        auto const itr = sPicks.find(bot->GetGUID());
+        if (itr != sPicks.end() && SkillCraftPolicy::ElapsedMs(itr->second.time, now) < PICK_CACHE_MS)
+            return itr->second.spell;
+    }
+
+    uint32 spell = 0;
+    if (SkillCraftPolicy::BagsHaveRoom(botAI->GetAiObjectContext()->GetValue<uint8>("bag space")->Get()))
+    {
+        std::vector<SkillCraftPolicy::Candidate> const list = KnownCandidates(bot);
+        SkillCraftPolicy::Pick const pick = SkillCraftPolicy::Choose(list, StationsNear(bot, list), false);
+        // The core's own last word: the skill, the station, the tools, the reagents and the cooldown.
+        if (pick.found && botAI->CanCastSpell(list[pick.index].spell, bot, true))
+            spell = list[pick.index].spell;
+    }
+
+    std::lock_guard<std::mutex> guard(sVisitLock);
+    sPicks[bot->GetGUID()] = { now, spell };
+    return spell;
+}
+
+void BotCrafting::NoteSkillCast(Player* bot, uint32 spellId, bool started)
+{
+    uint32 const now = getMSTime();
+    uint32 skill = 0;
+    if (auto const itr = Recipes().find(spellId); itr != Recipes().end())
+        skill = itr->second.skill;
+
+    std::lock_guard<std::mutex> guard(sVisitLock);
+    sPicks.erase(bot->GetGUID());
+    auto const itr = sVisits.find(bot->GetGUID());
+    if (itr == sVisits.end() || !itr->second.open)
+        return;
+
+    Visit& visit = itr->second;
+    if (!started)
+    {
+        ++visit.failed;
+        return;
+    }
+    if (!visit.casts && skill)
+    {
+        visit.skill = skill;
+        visit.skillAtStart = bot->GetPureSkillValue(skill);
+    }
+    ++visit.casts;
+    visit.lastCastMs = now;
+    visit.lastSpell = spellId;
+}
+
+bool CraftForSkillAction::Execute(Event /*event*/)
+{
+    uint32 const spellId = BotCrafting::FindSkillCraft(botAI, bot);
+    if (!spellId)
+        return false;
+
+    bool const started = botAI->CastSpell(spellId, bot);
+    BotCrafting::NoteSkillCast(bot, spellId, started);
+    return started;
 }

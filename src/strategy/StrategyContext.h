@@ -168,6 +168,7 @@ public:
         creators["sell trip"] = &StrategyContext::sell_trip;
         creators["pvp talents"] = &StrategyContext::pvp_talents;  // BT-320
         creators["craft"] = &StrategyContext::craft;
+        creators["craft skill"] = &StrategyContext::craft_skill;  // BT-776
         creators["mark pull"] = &StrategyContext::mark_pull;
         // gather (issue #62)
         creators["gather"] = &StrategyContext::gather;
@@ -291,6 +292,7 @@ private:
     static Strategy* sell_trip(PlayerbotAI* botAI) { return new SellTripStrategy(botAI); }
     static Strategy* pvp_talents(PlayerbotAI* botAI) { return new PvpTalentsStrategy(botAI); }
     static Strategy* craft(PlayerbotAI* botAI) { return new CraftStrategy(botAI); }
+    static Strategy* craft_skill(PlayerbotAI* botAI) { return new CraftSkillStrategy(botAI); }
     static Strategy* mark_pull(PlayerbotAI* botAI) { return new MarkPullStrategy(botAI); }
     static Strategy* gather(PlayerbotAI* botAI) { return new GatherStrategy(botAI); }
     static Strategy* bobber_strategy(PlayerbotAI* botAI) { return new UseBobberStrategy(botAI); }

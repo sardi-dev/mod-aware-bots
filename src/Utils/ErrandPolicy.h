@@ -23,6 +23,7 @@ enum class Errand : uint8_t
     Bank,
     Auction,
     Inn,
+    Craft,
 };
 
 // What the bot needs and which errand targets stand within reach.
@@ -32,6 +33,9 @@ struct Town
     bool needsVendor = false;   // full bags, or low on food or drink
     bool needsTraining = false; // spells to learn at its class trainer
     bool hasMail = false;
+    // BT-776: the bot carries what a recipe it knows needs and that recipe still gives a skill point; craftSpot is the
+    // station (cooking fire, anvil, forge) or, for a recipe that needs none, a quiet corner of town (the inn).
+    bool needsCraft = false;
     // A soak bot (AiPlayerbot.Auction.OnlyBots) whose auction visit is allowed now (BotAuction::SoakVisitDue).
     bool auctionDue = false;
     bool repairer = false;
@@ -41,6 +45,7 @@ struct Town
     bool banker = false;
     bool auctioneer = false;
     bool innkeeper = false;
+    bool craftSpot = false;
 };
 
 // Weights of the idle errands, out of their sum: the bank and the auction house draw most players, then the inn.
@@ -63,6 +68,9 @@ constexpr Errand Choose(Town const& town, uint32_t roll)
     // The soak must see auction visits: a named bot at an auction house goes to it before it idles anywhere else.
     if (town.auctionDue && town.auctioneer)
         return Errand::Auction;
+    // A skill to raise comes before idling, after the needs above.
+    if (town.needsCraft && town.craftSpot)
+        return Errand::Craft;
 
     uint32_t const bank = town.banker ? BANK_WEIGHT : 0;
     uint32_t const auction = town.auctioneer ? AUCTION_WEIGHT : 0;
@@ -109,6 +117,10 @@ constexpr uint32_t DwellMs(Errand errand, uint32_t roll)
             low = 60000;
             high = 180000;
             break;
+        case Errand::Craft:
+            low = 30000;
+            high = 60000;
+            break;
         case Errand::None:
             break;
     }
@@ -146,6 +158,7 @@ constexpr char const* Name(Errand errand)
         case Errand::Bank: return "bank";
         case Errand::Auction: return "auction house";
         case Errand::Inn: return "inn";
+        case Errand::Craft: return "craft";
         case Errand::None: break;
     }
     return "none";

@@ -87,3 +87,30 @@ TEST(errand_a_due_visit_needs_an_auctioneer_in_reach)
     town.auctionDue = true;
     CHECK(ErrandPolicy::Choose(town, 0) == ErrandPolicy::Errand::Bank);
 }
+TEST(errand_policy_craft_comes_after_the_needs_and_before_idling)
+{
+    ErrandPolicy::Town town = BigCity();
+    town.needsCraft = town.craftSpot = true;
+    CHECK(ErrandPolicy::Choose(town, 0) == Errand::Craft);
+    town.hasMail = true;
+    CHECK(ErrandPolicy::Choose(town, 0) == Errand::Mailbox);
+    town.hasMail = false;
+    town.needsTraining = true;
+    CHECK(ErrandPolicy::Choose(town, 0) == Errand::Trainer);
+    town.needsTraining = false;
+    town.auctionDue = true;
+    CHECK(ErrandPolicy::Choose(town, 0) == Errand::Auction);
+}
+TEST(errand_policy_craft_needs_a_spot)
+{
+    ErrandPolicy::Town town = BigCity();
+    town.needsCraft = true;
+    CHECK(ErrandPolicy::Choose(town, 0) == Errand::Bank);
+    town.needsCraft = false;
+    town.craftSpot = true;
+    CHECK(ErrandPolicy::Choose(town, 0) == Errand::Bank);
+    CHECK(std::string(ErrandPolicy::Name(Errand::Craft)) == "craft");
+    CHECK(ErrandPolicy::DwellMs(Errand::Craft, 0) == 30000);
+    CHECK(ErrandPolicy::DwellMs(Errand::Craft, 99) == 60000);
+    CHECK(!ErrandPolicy::SitsThere(Errand::Craft));
+}

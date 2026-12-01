@@ -38,6 +38,8 @@
 #include "BankAction.h"
 #include "BotSale.h"  // BT-149
 #include "BotAuction.h"  // design decision 0033
+#include "BotCrafting.h"  // BT-776
+#include "SkillCraftPolicy.h"  // BT-776
 #include "AuctionVisitPolicy.h"
 #include "AuctionTripPolicy.h"
 #include "AuctionFlightPolicy.h"
@@ -1117,9 +1119,12 @@ namespace
 constexpr float ERRAND_RANGE = 200.0f;
 // Stand this far in front of the NPC or mailbox, as a player does.
 constexpr float ERRAND_STAND_YARDS = 2.5f;
+// BT-776: a station (cooking fire, anvil, forge) counts for a crafting visit only inside a town: with a vendor, innkeeper,
+// banker, auctioneer, repairer or trainer this close. A camp fire in the field, among hostile mobs, does not.
+constexpr float CRAFT_TOWN_YARDS = 40.0f;
 
 using ErrandPolicy::Errand;
-using ErrandTargets = std::array<WorldObject*, size_t(Errand::Inn) + 1>;
+using ErrandTargets = std::array<WorldObject*, size_t(Errand::Craft) + 1>;
 
 void Keep(ErrandTargets& targets, Errand errand, WorldObject* object, Player* bot)
 {
@@ -1135,6 +1140,10 @@ ErrandTargets FindErrandTargets(PlayerbotAI* botAI, Player* bot, ErrandPolicy::T
     bool const auctionDue = BotAuction::SoakVisitDue(botAI, bot);
     // BT-323: Dual Talent Specialization for its PvP set is bought at a class trainer, like a player.
     bool const wantsDualSpec = BotPvpTalents::WantsDualSpec(bot);
+    // BT-776: a recipe the bot knows would raise a skill: the station it needs (0 for none) is a target of the errand.
+    uint32 craftFocus = 0;
+    bool const craftWanted = BotCrafting::SkillVisitWanted(botAI, bot, craftFocus);
+    std::vector<Creature*> townFolk;
     std::list<Unit*> units;
     Skyfire::AnyUnitInObjectRangeCheck unitCheck(bot, ERRAND_RANGE);
     Skyfire::UnitListSearcher<Skyfire::AnyUnitInObjectRangeCheck> unitSearcher(bot, units, unitCheck);
@@ -1145,6 +1154,10 @@ ErrandTargets FindErrandTargets(PlayerbotAI* botAI, Player* bot, ErrandPolicy::T
         if (!creature || !creature->IsInWorld() || !creature->IsAlive() || creature->IsHostileTo(bot) ||
             creature->IsInCombat())
             continue;
+        if (craftWanted && craftFocus &&
+            creature->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_REPAIR | UNIT_NPC_FLAG_VENDOR | UNIT_NPC_FLAG_BANKER |
+                                                    UNIT_NPC_FLAG_AUCTIONEER | UNIT_NPC_FLAG_INNKEEPER | UNIT_NPC_FLAG_TRAINER))
+            townFolk.push_back(creature);
         if (creature->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_REPAIR))
             Keep(targets, Errand::Repair, creature, bot);
         if (creature->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_VENDOR))
@@ -1175,8 +1188,32 @@ ErrandTargets FindErrandTargets(PlayerbotAI* botAI, Player* bot, ErrandPolicy::T
     Skyfire::GameObjectListSearcher<Skyfire::GameObjectInRangeCheck> objectSearcher(bot, objects, objectCheck);
     bot->VisitNearbyGridObject(ERRAND_RANGE, objectSearcher);
     for (GameObject* object : objects)
-        if (object && object->IsInWorld() && object->isSpawned() && object->GetGoType() == GAMEOBJECT_TYPE_MAILBOX)
+    {
+        if (!object || !object->IsInWorld() || !object->isSpawned())
+            continue;
+        if (object->GetGoType() == GAMEOBJECT_TYPE_MAILBOX)
             Keep(targets, Errand::Mailbox, object, bot);
+        // The station is a real object in town (a cooking fire, an anvil, a forge) the core's spell focus check will find.
+        else if (craftWanted && craftFocus && object->GetGoType() == GAMEOBJECT_TYPE_SPELL_FOCUS &&
+                 object->GetGOInfo()->spellFocus.focusId == craftFocus &&
+                 SkillCraftPolicy::FocusReachable(object->GetGOInfo()->spellFocus.dist))
+            for (Creature* folk : townFolk)
+                if (object->GetExactDist(folk) <= CRAFT_TOWN_YARDS)
+                {
+                    Keep(targets, Errand::Craft, object, bot);
+                    break;
+                }
+    }
+    // A recipe that needs no station is made in a corner of town where people wait: the inn, else a mailbox or the bank.
+    if (craftWanted && !craftFocus)
+    {
+        for (Errand corner : { Errand::Inn, Errand::Mailbox, Errand::Bank })
+            if (targets[size_t(corner)])
+            {
+                targets[size_t(Errand::Craft)] = targets[size_t(corner)];
+                break;
+            }
+    }
 
     town.needsRepair = BotRepair::NeedsRepair(bot);
     town.needsVendor = BotSale::TripWanted(botAI, bot);
@@ -1189,6 +1226,8 @@ ErrandTargets FindErrandTargets(PlayerbotAI* botAI, Player* bot, ErrandPolicy::T
     town.banker = targets[size_t(Errand::Bank)] != nullptr;
     town.auctioneer = targets[size_t(Errand::Auction)] != nullptr;
     town.innkeeper = targets[size_t(Errand::Inn)] != nullptr;
+    town.needsCraft = craftWanted;
+    town.craftSpot = targets[size_t(Errand::Craft)] != nullptr;
     town.auctionDue = town.auctioneer && auctionDue;
     return targets;
 }
@@ -1276,6 +1315,8 @@ bool NewRpgWanderNpcAction::Execute(Event /*event*/)
         data.npcOrGo = npcOrGo;
         data.lastReach = 0;
         data.errand = uint8(errand);
+        if (errand == Errand::Craft)
+            BotCrafting::OnVisitChosen(bot);
         data.dwellMs = errand != Errand::None ? ErrandPolicy::DwellMs(errand, urand(0, 99)) : npcStayTime;
         if (WorldObject* s = ObjectAccessor::GetWorldObject(*bot, npcOrGo))
         {
@@ -1298,14 +1339,17 @@ bool NewRpgWanderNpcAction::Execute(Event /*event*/)
         data.lastReach = 0;
         return false;
     }
-    bool const within = IsWithinInteractionDist(object);
+    Errand const errand = Errand(data.errand);
+    // A station works when the bot stands inside half its range (the core's spell focus search), so a crafting visit
+    // arrives at the spot in front of it, not at the 5.5 yards of an NPC conversation.
+    bool const within = errand == Errand::Craft ? bot->GetExactDist(object) <= ERRAND_STAND_YARDS + 1.0f
+                                                : IsWithinInteractionDist(object);
     if (debugBot)
         SF_LOG_DEBUG("playerbots", "[RPGNPC] %s npc=%s object=%d withinDist=%d waitingMove=%d dist=%.1f",
                      bot->GetName().c_str(), data.npcOrGo.ToString().c_str(), object ? 1 : 0, within ? 1 : 0,
                      IsWaitingForLastMove(MovementPriority::MOVEMENT_NORMAL) ? 1 : 0,
                      object ? bot->GetExactDist(object) : -1.0f);
 
-    Errand const errand = Errand(data.errand);
     if (within)
     {
         if (!data.lastReach)
@@ -1327,6 +1371,9 @@ bool NewRpgWanderNpcAction::Execute(Event /*event*/)
             // Design decision 0033: at the auctioneer or a mailbox a random bot does business; the work runs on the world thread.
             if (errand == Errand::Auction || errand == Errand::Mailbox)
                 BotAuction::OnErrandArrival(botAI, bot, object, errand == Errand::Auction);
+            // BT-776: at its station a bot makes what raises a skill (CraftableSkillTrigger) for as long as it works.
+            if (errand == Errand::Craft)
+                BotCrafting::OnVisitStart(bot);
             return true;
         }
 
@@ -1335,9 +1382,11 @@ bool NewRpgWanderNpcAction::Execute(Event /*event*/)
         // The bound is a guard only: a visit that never ends (the world thread stalled) must not hold a bot for good.
         bool const doingBusiness = (errand == Errand::Auction || errand == Errand::Mailbox) &&
                                    stayed < data.dwellMs + AuctionVisitPolicy::VISIT_TIMEOUT_MS + 15000 && BotAuction::VisitWorking(bot);
-        if (stayed < data.dwellMs || doingBusiness)
+        bool const crafting = errand == Errand::Craft && stayed < data.dwellMs + SkillCraftPolicy::VISIT_MAX_MS &&
+                              BotCrafting::VisitWorking(bot);
+        if (stayed < data.dwellMs || doingBusiness || crafting)
         {
-            if (errand != Errand::None && stayed >= data.nextGestureMs && bot->IsStandState())
+            if (errand != Errand::None && !crafting && stayed >= data.nextGestureMs && bot->IsStandState())
             {
                 bot->HandleEmoteCommand(IdleGesture());
                 data.nextGestureMs = stayed + ErrandPolicy::NextGestureMs(urand(0, 99));
@@ -1347,6 +1396,8 @@ bool NewRpgWanderNpcAction::Execute(Event /*event*/)
 
         // Done here: one more errand, or leave town (the next status is drawn as usual).
         BotAuction::OnErrandEnd(bot);
+        if (errand == Errand::Craft)
+            BotCrafting::OnVisitEnd(bot);
         if (!bot->IsStandState())
             bot->SetStandState(UNIT_STAND_STATE_STAND);
         data.npcOrGo = BotGuid::Empty;

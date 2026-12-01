@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Random bots craft to raise their profession skills, behind a switch** (2026-12-01)
+  - Summary: With `AiPlayerbot.RandomBotsCraftForSkill = 1` a random bot in town that knows a recipe which still gives a skill point and carries its reagents takes a crafting errand (`ErrandPolicy::Errand::Craft`): it walks to the station the recipe needs (a cooking fire, an anvil or a forge near town folk) or to the inn for a recipe that needs none, casts the surest recipe (orange before yellow before green, fewer reagents first, the lagging skill first) for up to 30 casts or 150 seconds, and leaves; the next visit comes 8 to 15 minutes later. The core takes the reagents and gives the skill point; only plain item recipes count (no enchanting of a target, no transmutes), Mining's smelting included. Pure rules in `SkillCraftPolicy.h` with tests; the recipe index, trigger `craftable skill`, action `craft for skill` and strategy `craft skill` extend `BotCrafting`; one `[CRAFT]` info line per finished visit. Default off (BT-776).
+  - Why: The census of 2026-12-01 (`docs/economy/profession-skillup.md`) found 76 percent of Blacksmithing, 74 percent of Enchanting, 68 percent of Cooking and 59 percent of First Aid bots at skill 1 at any level, while gathering skills rise normally: bots never craft, though about 150 carry what a recipe needs.
 - **First Aid bots keep their cloth** (2026-12-01)
   - Summary: `PROFESSION_FIRST_AID` joins the professions whose materials the vendor trip keeps (cloth, up to 60 per item), so a bot that makes bandages is not sold out of its cloth (BT-777).
   - Why: Cloth was kept for tailors only, though 441 bots have First Aid and 262 carry cloth.

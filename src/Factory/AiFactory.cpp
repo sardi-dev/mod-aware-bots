@@ -886,6 +886,11 @@ void AiFactory::AddDefaultNonCombatStrategies(Player* player, PlayerbotAI* const
         if (BotTraining::RandomBotsEnabled())
             nonCombatEngine->addStrategy("train", false);
 
+        // BT-776: and raise their crafting and secondary skills by making what they know from what they carry, on a
+        // crafting visit of a town errand (BotCrafting.h); off unless AiPlayerbot.RandomBotsCraftForSkill is set.
+        if (BotCrafting::SkillEnabled())
+            nonCombatEngine->addStrategy("craft skill", false);
+
         // The default action of a bot that leads a hand-formed dungeon party (BotLfm.h); idle for every other bot.
         nonCombatEngine->addStrategy("lfm lead", false);
 

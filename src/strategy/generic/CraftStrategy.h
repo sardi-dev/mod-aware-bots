@@ -17,4 +17,14 @@ public:
     std::string const getName() override { return "craft"; }
 };
 
+// BT-776: "craft skill": a random bot makes what it knows to raise a skill, on the crafting visit of a town errand.
+class CraftSkillStrategy : public Strategy
+{
+public:
+    CraftSkillStrategy(PlayerbotAI* botAI) : Strategy(botAI) {}
+
+    void InitTriggers(std::vector<TriggerNode*>& triggers) override;
+    std::string const getName() override { return "craft skill"; }
+};
+
 #endif

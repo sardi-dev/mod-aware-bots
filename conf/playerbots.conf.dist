@@ -2391,6 +2391,14 @@ AiPlayerbot.AltBotTrainerRange = 100
 # Default: 1 (enabled)
 AiPlayerbot.RandomBotsVisitTrainers = 1
 
+# Random bots raise their crafting and secondary skills like a player (BT-776): in town a bot that knows a recipe which
+# still gives it a skill point and carries the reagents for it takes a crafting errand (to a cooking fire, an anvil or a
+# forge, or to the inn for a recipe that needs none), makes things there for up to 2.5 minutes, and leaves; the next
+# visit comes 8 to 15 minutes later. The core takes the reagents and gives the skill point; nothing is handed out. The
+# recipes are plain item recipes (no enchanting of a target, no transmutes). With 0 random bots never craft for skill.
+# Default: 0 (off until the unit tests and the soak pass)
+AiPlayerbot.RandomBotsCraftForSkill = 0
+
 # Random bots buy gear upgrades for their spec at the vendor they visit to sell, repair or buy food and drink, with
 # their own money (gear budget only, repairs come first), and equip them. Parity item 4.
 # Default: 1 (enabled)
