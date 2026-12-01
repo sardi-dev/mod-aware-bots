@@ -147,6 +147,7 @@ namespace
     {
         bool tried = false;
         uint32 lastTryMs = 0;
+        uint32 gapMs = ProfessionTrainerPolicy::TRY_GAP_MS;
         uint32 cachedAtMs = 0;
         bool cached = false;
         uint32 skill = 0;
@@ -292,17 +293,18 @@ uint32 BotTraining::LearnAffordable(PlayerbotAI* botAI, Player* bot, Creature* t
         if (!Teachable(bot, spells, trainerSpell) || !sSpellMgr->GetSpellInfo(trainerSpell.spell))
             continue;
 
-        // The money a player would keep for repairs and travel stays untouched, as in TrainerAction::Learn.
-        uint32 const cost = uint32(std::floor(trainerSpell.spellCost * discount));
-        uint32 const freeMoney = botAI->GetAiObjectContext()->GetValue<uint32>("free money for",
-            int32(NeedMoneyFor::spells))->Get();
-        if (freeMoney < cost)
-            continue;
-
         // BT-778: a first rank is a skill the bot does not have yet; asked before the learn, which adds the skill.
         uint32 const firstRankSkill = EarnFirstRanks() && sRandomPlayerbotMgr->IsRandomBot(bot) ?
             BotFactory::TrainerSpellProfession(&trainerSpell) : 0;
         bool const firstRank = firstRankSkill && !bot->HasSkill(firstRankSkill);
+
+        // The money a player would keep for repairs and travel stays untouched, as in TrainerAction::Learn. A first rank
+        // (10 copper) is paid from the bot's own money whatever the reserve says (ProfessionTrainerPolicy::Affordable).
+        uint32 const cost = uint32(std::floor(trainerSpell.spellCost * discount));
+        uint32 const freeMoney = firstRank ? bot->GetMoney() : botAI->GetAiObjectContext()->GetValue<uint32>("free money for",
+            int32(NeedMoneyFor::spells))->Get();
+        if (freeMoney < cost)
+            continue;
 
         bot->ModifyMoney(-int64(cost));
         // The branch the core's own trainer handler takes (Handlers/NPCHandler.cpp).
@@ -323,7 +325,7 @@ uint32 BotTraining::LearnAffordable(PlayerbotAI* botAI, Player* bot, Creature* t
 
 // BT-778 -------------------------------------------------------------------------------------------------------------
 
-uint32 BotTraining::FirstRankWanted(PlayerbotAI* botAI, Player* bot)
+uint32 BotTraining::FirstRankWanted(PlayerbotAI* /*botAI*/, Player* bot)
 {
     if (!EarnFirstRanks() || !RandomBotsEnabled() || !sRandomPlayerbotMgr->IsRandomBot(bot) || !bot->IsAlive() ||
         bot->InBattleground() || bot->InArena() || bot->GetMap()->Instanceable())
@@ -333,7 +335,7 @@ uint32 BotTraining::FirstRankWanted(PlayerbotAI* botAI, Player* bot)
     {
         std::lock_guard<std::mutex> guard(sFirstRankLock);
         FirstRankState& state = sFirstRank[bot->GetGUID()];
-        if (!ProfessionTrainerPolicy::TryDue(state.tried, state.lastTryMs, now))
+        if (!ProfessionTrainerPolicy::TryDue(state.tried, state.lastTryMs, now, state.gapMs))
             return 0;
         if (state.cached && ProfessionTrainerPolicy::ElapsedMs(state.cachedAtMs, now) < FIRST_RANK_CACHE_MS)
             return state.skill;
@@ -347,8 +349,7 @@ uint32 BotTraining::FirstRankWanted(PlayerbotAI* botAI, Player* bot)
                                                         bot->GetFreePrimaryProfessionPoints());
     if (skill)
     {
-        uint32 const freeMoney = botAI->GetAiObjectContext()->GetValue<uint32>("free money for", int32(NeedMoneyFor::spells))->Get();
-        if (!ProfessionTrainerPolicy::Affordable(freeMoney))
+        if (!ProfessionTrainerPolicy::Affordable(bot->GetMoney()))
             skill = 0;
     }
 
@@ -406,11 +407,12 @@ void BotTraining::ClearFirstRankTry(Player* bot)
     state.cached = false;
 }
 
-void BotTraining::NoteFirstRankTry(Player* bot)
+void BotTraining::NoteFirstRankTry(Player* bot, bool noTrainerFound)
 {
     std::lock_guard<std::mutex> guard(sFirstRankLock);
     FirstRankState& state = sFirstRank[bot->GetGUID()];
     state.tried = true;
     state.lastTryMs = getMSTime();
+    state.gapMs = noTrainerFound ? ProfessionTrainerPolicy::NO_TRAINER_GAP_MS : ProfessionTrainerPolicy::TRY_GAP_MS;
     state.cached = false;
 }

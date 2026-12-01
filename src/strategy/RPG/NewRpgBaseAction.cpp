@@ -7,6 +7,9 @@
  */
 
 #include "NewRpgBaseAction.h"
+#include "BotCrafting.h"  // BT-811
+#include "BotTraining.h"  // BT-811
+#include "ProfessionTrainerPolicy.h"  // BT-811
 #include "GatherNodeMgr.h"
 #include "GearEarnPolicy.h"
 
@@ -2633,9 +2636,12 @@ static_assert(RPG_GO_GRIND == 1 && RPG_GO_CAMP == 2 && RPG_WANDER_RANDOM == 3 &&
 
 // The draw weight of a status for this bot: the global RpgStatusProbWeight, leaned by the bot's lasting playstyle when
 // AiPlayerbot.Social.Playstyle.Enable is on (design decision 0033 point 15). A weight of 0 stays 0.
-static int32 DrawWeight(Player* bot, NewRpgStatus status)
+static int32 DrawWeight(Player* bot, NewRpgStatus status, bool firstRankNeed = false, bool craftNeed = false)
 {
-    int32 const base = sPlayerbotAIConfig->RpgStatusProbWeight[status];
+    int32 base = sPlayerbotAIConfig->RpgStatusProbWeight[status];
+    // BT-811: a bot with a trade to learn or a recipe to craft draws the wandering status (the town errands) more often.
+    if (status == RPG_WANDER_NPC)
+        base = ProfessionTrainerPolicy::WanderNpcWeight(base, firstRankNeed, craftNeed);
     PlaystylePolicy::Activity activity = PlaystylePolicy::Activity::DoQuest;
     if (base <= 0 || !sPlayerbotAIConfig->socialPlaystyleEnable || !bot || !SocialLog::InScope(bot) ||
         !PlaystylePolicy::ActivityOfStatus(status, activity))
@@ -2660,17 +2666,26 @@ bool NewRpgBaseAction::RandomChangeStatus(std::vector<NewRpgStatus> candidateSta
     if (sPlayerbotAIConfig->rpgQuestHubSearchEnable)
         QuestHubSearch::ClearTrip(bot);
 
+    // BT-811: what pulls the bot to a town: a profession of its pair to learn (BotTraining), a recipe to craft (BotCrafting).
+    bool const firstRankNeed = BotTraining::FirstRankWanted(botAI, bot) != 0;
+    bool craftNeed = false;
+    if (!firstRankNeed)
+    {
+        std::vector<uint32> foci;
+        craftNeed = BotCrafting::SkillVisitWanted(botAI, bot, foci);
+    }
+
     std::vector<NewRpgStatus> availableStatus;
     uint32 probSum = 0;
     for (NewRpgStatus status : candidateStatus)
     {
-        if (DrawWeight(bot, status) == 0)
+        if (DrawWeight(bot, status, firstRankNeed, craftNeed) == 0)
             continue;
 
         if (CheckRpgStatusAvailable(status))
         {
             availableStatus.push_back(status);
-            probSum += DrawWeight(bot, status);
+            probSum += DrawWeight(bot, status, firstRankNeed, craftNeed);
         }
     }
 
@@ -2700,7 +2715,7 @@ bool NewRpgBaseAction::RandomChangeStatus(std::vector<NewRpgStatus> candidateSta
             if (!QuestLevelingPolicy::KeepInDraw(drawOf(status), true))
                 continue;
             kept.push_back(status);
-            probSum += DrawWeight(bot, status);
+            probSum += DrawWeight(bot, status, firstRankNeed, craftNeed);
         }
         availableStatus.swap(kept);
     }
@@ -2720,7 +2735,7 @@ bool NewRpgBaseAction::RandomChangeStatus(std::vector<NewRpgStatus> candidateSta
     NewRpgStatus chosenStatus = RPG_STATUS_END;
     for (NewRpgStatus status : availableStatus)
     {
-        accumulate += DrawWeight(bot, status);
+        accumulate += DrawWeight(bot, status, firstRankNeed, craftNeed);
         if (accumulate >= rand)
         {
             chosenStatus = status;
@@ -2957,7 +2972,8 @@ bool NewRpgBaseAction::CheckRpgStatusAvailable(NewRpgStatus status)
         {
             // Upstream wants a handful of NPCs around before it is worth walking between them.
             GuidVector possibleTargets = AI_VALUE(GuidVector, "possible new rpg targets");
-            return possibleTargets.size() >= 3;
+            // BT-778: a bot with a profession to learn may walk to its trainer from anywhere on its map.
+            return ProfessionTrainerPolicy::WanderNpcAvailable(possibleTargets.size() >= 3, BotTraining::FirstRankWanted(botAI, bot) != 0);
         }
         case RPG_DO_QUEST:
         {

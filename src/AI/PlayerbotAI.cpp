@@ -1886,6 +1886,12 @@ bool PlayerbotAI::AllowActive(ActivityType activityType)
     if (RoamTransport::OnTransportLeg(bot))
         return true;
 
+    // BT-778 and BT-811: a bot on its walk to a profession trainer or to a town for a crafting visit stays active: at the 10 percent
+    // of the rotation a walk of several minutes would take an hour and a half.
+    if (auto const* walk = std::get_if<NewRpgInfo::WanderNpc>(&GetRpgInfo().data))
+        if (walk->farActive)
+            return true;
+
     // all bots forced active, no rotation or scaling needed
     if (sPlayerbotAIConfig->botActiveAlone >= 100 && !sPlayerbotAIConfig->botActiveAloneSmartScale)
         return true;

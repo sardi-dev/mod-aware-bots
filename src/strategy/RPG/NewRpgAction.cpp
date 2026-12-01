@@ -661,7 +661,10 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
         }
         case RPG_WANDER_NPC:
         {
-            if (info.HasStatusPersistedActive(statusWanderNpcDuration, botAI->GetQuestClockMs()))
+            // BT-778 and BT-811: a bot on its walk to a trainer or a town keeps the status for the walk's time.
+            auto const* walk = std::get_if<NewRpgInfo::WanderNpc>(&info.data);
+            int32 const wanderDuration = walk && walk->farActive ? int32(ProfessionTrainerPolicy::FAR_STATUS_MS) : statusWanderNpcDuration;
+            if (info.HasStatusPersistedActive(wanderDuration, botAI->GetQuestClockMs()))
             {
                 auto const* errandData = std::get_if<NewRpgInfo::WanderNpc>(&info.data);
                 if (errandData && !errandData->npcOrGo.IsEmpty() && !errandData->lastReach &&
@@ -1355,10 +1358,12 @@ bool NewRpgWanderNpcAction::Execute(Event /*event*/)
                 }
                 else if (!town.professionTrainer)
                 {
-                    BotTraining::NoteFirstRankTry(bot);
                     uint32 trainerMap = 0, trainerEntry = 0;
                     float x = 0, y = 0, z = 0;
-                    if (!data.farTried && BotTraining::FindFarTrainer(bot, wanted, trainerMap, x, y, z, trainerEntry))
+                    bool const found = !data.farTried && BotTraining::FindFarTrainer(bot, wanted, trainerMap, x, y, z, trainerEntry);
+                    // No trainer on this map: the answer holds until the bot moves, so the next try waits longer.
+                    BotTraining::NoteFirstRankTry(bot, !data.farTried && !found);
+                    if (found)
                     {
                         data.farActive = true;
                         data.farTried = true;
@@ -1374,6 +1379,29 @@ bool NewRpgWanderNpcAction::Execute(Event /*event*/)
                                     bot->GetName().c_str(), uint32(bot->getLevel()), wanted, bot->GetMapId());
                 }
             }
+        // BT-811: a recipe the bot could craft but no station or corner in reach: walk to the nearest town (an innkeeper) on this map
+        // once in a while; the crafting errand is chosen there.
+        if (npcOrGo.IsEmpty() && !data.farTried && BotCrafting::HubTripDue(botAI, bot))
+        {
+            ErrandPolicy::Town town;
+            FindErrandTargets(botAI, bot, town);
+            if (town.needsCraft && !town.craftSpot)
+            {
+                BotCrafting::NoteHubTrip(bot);
+                uint32 hubMap = 0, hubEntry = 0;
+                float x = 0, y = 0, z = 0;
+                if (BotCrafting::FindFarHub(bot, hubMap, x, y, z, hubEntry))
+                {
+                    data.farActive = true;
+                    data.farTried = true;
+                    data.farSinceMs = getMSTime();
+                    data.farDest = WorldPosition(hubMap, x, y, z);
+                    SF_LOG_INFO("playerbots", "[CRAFT] %s level=%u walks to town %u to craft (%.0f yd)", bot->GetName().c_str(),
+                                uint32(bot->getLevel()), hubEntry, bot->GetExactDist(&data.farDest));
+                    return true;
+                }
+            }
+        }
         if (npcOrGo.IsEmpty())
             npcOrGo = ChooseNpcOrGameObjectToInteract(true);
         if (npcOrGo.IsEmpty() && !BotScenario::PickNearest(bot))

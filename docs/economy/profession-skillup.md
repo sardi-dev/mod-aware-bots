@@ -322,3 +322,51 @@ WHERE a.username LIKE 'RNDBOT%' AND k.skill=129;
 ```
 
 (2026-12-01: 178, 100, 80, 64, 62 of 444.)
+
+## 9. Why the errands ran so rarely on build 71, and the fix (BT-811)
+
+Build 71, 60 minutes with 500 bots: 11 `[CRAFT]` lines from 10 bots, 2 `[PROFESSION]` lines (one bot, "no trainer on map 1 within
+reach"), no purchase, while 233 bots lack a primary profession. What the code and the log say:
+
+1. **Bots act 10 percent of the time.** `AiPlayerbot.BotActiveAlone = 10` with a rotation slot of 30 seconds
+   (`BotActiveAloneDurationSeconds`): away from a player a bot ticks in 1 slot of 10, so every walk of the town errands takes ten
+   times its length (`PlayerbotAI::AllowActive`, `GetFixedBotNumber`). A 5 minute walk is 50 minutes.
+2. **The errands run only in the wandering status.** `NewRpgWanderNpcAction` is drawn with weight 10 against 70 for quests, 25
+   for grinding and 10 for gathering (about 7 percent of the draws), and only with 3 or more NPCs around
+   (`CheckRpgStatusAvailable`). A bot's status draws come once a status ends (a quest or a grind lasts minutes of its own active time), so a
+   draw of the wandering status is rare per bot and hour (an estimate: the log has no counter of status draws). One bot in 233
+   reached the profession block in 75 minutes.
+3. **The profession walk was too short.** `FAR_TRAINER_YARDS` was 1500: a bot in the Barrens or Stonetalon finds the nearest
+   Mining trainer further away and logs "no trainer within reach" (Vellach, level 24, skill 186, map 1). It then retried every
+   6 minutes, and the status ended after 5 minutes whatever the walk.
+4. **The first rank waited for the reserve.** `FirstRankWanted` and `LearnAffordable` used "free money for spells", the money
+   above the reserves of repairs, gear and travel. The cohort has 40 silver or more (level 0 to 29: 4,000 to 30,000 copper
+   on average), so the reserve was not the blocker here, but a poorer bot would never have bought 10 copper of training.
+5. **Crafting needs a town.** A crafting visit is chosen in a town only (a station near town folk, or the inn), but the wandering
+   status is drawn wherever the bot stands, mostly in quest zones.
+
+What changed:
+
+| Gate | Before | After |
+|------|--------|-------|
+| Draw weight of the wandering status for a bot with a profession to learn | 10 | 60 |
+| Same for a bot with a recipe to craft (NPCs around) | 10 | 30 |
+| Wandering status with fewer than 3 NPCs around | not drawn | drawn for a bot with a profession to learn (the walk needs no NPCs) |
+| Reach of the walk to a trainer | 1500 yd, 5 min | 4500 yd, 15 min (status 15 min) |
+| A bot on such a walk | ticks 1 slot in 10 | ticks every slot (like a bot on a roam trip's transport leg) |
+| Next try after "no trainer on this map" | 6 min | 30 min |
+| First rank money | free money above the reserves | the bot's own money (10 copper) |
+| Crafting visit with no station or corner in reach | skipped | walk to the nearest innkeeper on the map (4500 yd), one walk per 20 minutes, the crafting errand is chosen there |
+
+Expected rates (estimates from the draw weights, the 10 percent activity and the cohort, not measured): the profession draw
+share rises from about 7 percent to about 30 percent of the draws and the walk no longer stalls, so of the 233 bots about
+60 to 100 reach a trainer or start a far walk in the first hour, and the purchases follow within the hour for those on a map
+with a trainer at their level (all 11 professions have trainers on Eastern Kingdoms, Kalimdor and Outland for both factions,
+section 6); the cohort should be done within about 4 hours. Crafting visits: about 3 times the draws, so about 30 per hour with
+the same 150 bots with reagents, and fewer once those have used them.
+
+How to check on the next build: `[PROFESSION]` lines (goes to, walks to, no trainer, learns) and `[CRAFT]` lines (walks to
+town, visit ends); the census of bots with fewer than two primary rows (`craft_check.sh`). A probe for the lead: `.botprobe
+Vellach on` (level 24, wants Mining, map 1) and watch for `[PROFESSION] Vellach ... walks to trainer` within a few minutes of
+its next wandering draw, then the `learns` line when it arrives; for a bot without a stored pair the first line never comes
+(the pair is in the closed `playerbots` table, which the read-only user cannot read, so it was not inspected).

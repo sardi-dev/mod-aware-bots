@@ -39,7 +39,8 @@ namespace BotTraining
     bool FindFarTrainer(Player* bot, uint32 skill, uint32& mapId, float& x, float& y, float& z, uint32& entry);
 
     // The bot set out for (or chose) a first rank errand: the next one waits ProfessionTrainerPolicy::TRY_GAP_MS.
-    void NoteFirstRankTry(Player* bot);
+    // `noTrainerFound`: the nearest trainer search came up empty, so the next try waits longer.
+    void NoteFirstRankTry(Player* bot, bool noTrainerFound = false);
 
     // The walk to a far trainer ended at the trainer's town: the errand there may be chosen at once.
     void ClearFirstRankTry(Player* bot);

@@ -98,3 +98,57 @@ TEST(profession_trainer_the_caller_decides_who_is_friendly_and_ties_are_stable)
     CHECK(NearestSpawn(spawns, 0, 0, 0, 0, MINING, 2500.0f, horde) == 1);
     CHECK(NearestSpawn(spawns, 0, 0, 0, 0, MINING, 2500.0f, alliance) == 0);
 }
+
+TEST(profession_trainer_a_need_raises_the_wandering_draw_and_a_switched_off_status_stays_off)
+{
+    CHECK(WanderNpcWeight(10, false, false) == 10);
+    CHECK(WanderNpcWeight(10, true, false) == DRAW_WEIGHT_FIRST_RANK);
+    CHECK(WanderNpcWeight(10, false, true) == DRAW_WEIGHT_CRAFT);
+    CHECK(WanderNpcWeight(10, true, true) == DRAW_WEIGHT_FIRST_RANK);
+    CHECK(DRAW_WEIGHT_FIRST_RANK > DRAW_WEIGHT_CRAFT);
+    // A weight already above the need's stays; 0 (or less) is the config's way of switching the status off.
+    CHECK(WanderNpcWeight(90, true, false) == 90);
+    CHECK(WanderNpcWeight(0, true, true) == 0);
+    CHECK(WanderNpcWeight(-1, true, false) == -1);
+}
+
+TEST(profession_trainer_a_bot_with_a_trade_to_learn_may_wander_with_no_npcs_around)
+{
+    CHECK(WanderNpcAvailable(true, false));
+    CHECK(!WanderNpcAvailable(false, false));
+    CHECK(WanderNpcAvailable(false, true));
+}
+
+TEST(profession_trainer_no_trainer_on_the_map_waits_longer_than_a_normal_try)
+{
+    CHECK(NO_TRAINER_GAP_MS > TRY_GAP_MS);
+    CHECK(!TryDue(true, 1000, 1000 + TRY_GAP_MS, NO_TRAINER_GAP_MS));
+    CHECK(TryDue(true, 1000, 1000 + NO_TRAINER_GAP_MS, NO_TRAINER_GAP_MS));
+    CHECK(TryDue(true, 1000, 1000 + TRY_GAP_MS));
+}
+
+TEST(profession_trainer_a_walk_across_the_map_is_allowed_and_keeps_its_status)
+{
+    // Kalimdor towns lie 3000 to 4500 yards apart; at 7 yards a second that is 7 to 11 minutes.
+    CHECK(FAR_TRAINER_YARDS >= 4000.0f);
+    CHECK(FAR_TRIP_MAX_MS >= 10u * 60u * 1000u);
+    CHECK(FAR_STATUS_MS >= FAR_TRIP_MAX_MS);
+    CHECK(HUB_TRIP_GAP_MS > TRY_GAP_MS);
+}
+
+TEST(profession_trainer_the_town_for_a_crafting_visit_is_the_nearest_innkeeper_on_the_map)
+{
+    std::vector<Spawn> hubs;
+    Spawn a; a.entry = 1; a.map = 1; a.x = 3000; a.skills = HUB_BIT;
+    Spawn b; b.entry = 2; b.map = 1; b.x = 1000; b.skills = HUB_BIT;
+    Spawn c; c.entry = 3; c.map = 0; c.x = 10; c.skills = HUB_BIT;           // nearest, other map
+    Spawn d; d.entry = 4; d.map = 1; d.x = 200; d.skills = SkillBit(MINING);  // a trainer, not a town
+    hubs = {a, b, c, d};
+    CHECK(NearestSpawnByMask(hubs, 1, 0, 0, 0, HUB_BIT, HUB_YARDS, Everyone) == 1);
+    CHECK(NearestSpawnByMask(hubs, 1, 2900, 0, 0, HUB_BIT, HUB_YARDS, Everyone) == 0);
+    CHECK(NearestSpawnByMask(hubs, 1, 0, 0, 0, HUB_BIT, 500.0f, Everyone) == -1);
+    CHECK(NearestSpawnByMask(hubs, 1, 0, 0, 0, 0, HUB_YARDS, Everyone) == -1);
+    // The hub bit is no skill bit.
+    for (std::uint32_t skill : {164u, 165u, 171u, 182u, 186u, 197u, 202u, 333u, 393u, 755u, 773u})
+        CHECK(!(SkillBit(skill) & HUB_BIT));
+}

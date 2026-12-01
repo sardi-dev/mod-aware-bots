@@ -46,6 +46,12 @@ namespace BotCrafting
     // The bot picked the visit as its errand; it may not pick it again for a few minutes if it never arrives.
     void OnVisitChosen(Player* bot);
 
+    // BT-811: a crafting visit has no station or corner in reach, so the bot may walk to a town (the nearest innkeeper on its
+    // map) for it: due when the switch is on, a recipe could be made, and the last such walk is long enough ago.
+    bool HubTripDue(PlayerbotAI* botAI, Player* bot);
+    bool FindFarHub(Player* bot, uint32& mapId, float& x, float& y, float& z, uint32& entry);
+    void NoteHubTrip(Player* bot);
+
     // The visit begins when the bot reaches its spot and ends with the errand.
     void OnVisitStart(Player* bot);
     void OnVisitEnd(Player* bot);

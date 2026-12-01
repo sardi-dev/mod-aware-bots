@@ -7,6 +7,8 @@
 
 #include "BotAuctionPolicy.h"
 #include "BotSkillGrants.h"
+#include "NewRpgSpawnIndex.h"
+#include "ProfessionTrainerPolicy.h"
 #include "CellImpl.h"
 #include "Config.h"
 #include "DBCStores.h"
@@ -545,4 +547,113 @@ bool CraftForSkillAction::Execute(Event /*event*/)
     bool const started = botAI->CastSpell(spellId, bot);
     BotCrafting::NoteSkillCast(bot, spellId, started);
     return started;
+}
+
+// BT-811 -------------------------------------------------------------------------------------------------------------
+
+namespace
+{
+    // One spawn per innkeeper of the open world, built once: a town to walk to for a crafting visit.
+    std::vector<ProfessionTrainerPolicy::Spawn> BuildHubs()
+    {
+        std::vector<ProfessionTrainerPolicy::Spawn> spawns;
+        for (auto const& row : sObjectMgr->GetAllCreatureData())
+        {
+            CreatureData const& data = row.second;
+            CreatureTemplate const* creature = sObjectMgr->GetCreatureTemplate(data.id);
+            if (!data.dbData || data.phaseid || data.phaseGroup || !RpgSpawnIndex::OpenWorld(data.mapid) || !creature ||
+                !((creature->npcflag | data.npcflag) & UNIT_NPC_FLAG_INNKEEPER))
+                continue;
+
+            ProfessionTrainerPolicy::Spawn spawn;
+            spawn.entry = data.id;
+            spawn.map = data.mapid;
+            spawn.x = data.posX;
+            spawn.y = data.posY;
+            spawn.z = data.posZ;
+            spawn.skills = ProfessionTrainerPolicy::HUB_BIT;
+            spawn.faction = creature->faction_A;
+            spawns.push_back(spawn);
+        }
+        return spawns;
+    }
+
+    std::vector<ProfessionTrainerPolicy::Spawn> const& Hubs()
+    {
+        static std::vector<ProfessionTrainerPolicy::Spawn> const spawns = BuildHubs();
+        return spawns;
+    }
+
+    struct HubState
+    {
+        uint32 lastLookMs = 0;
+        bool looked = false;
+        uint32 lastTripMs = 0;
+        bool tripped = false;
+    };
+
+    // A look at the errand targets is a 200 yard scan: at most this often per bot while the wandering status asks.
+    constexpr uint32 HUB_LOOK_GAP_MS = 60 * 1000;
+
+    std::mutex sHubLock;
+    std::unordered_map<uint64, HubState> sHubStates;
+}
+
+bool BotCrafting::HubTripDue(PlayerbotAI* botAI, Player* bot)
+{
+    if (!SkillEnabled() || !sRandomPlayerbotMgr->IsRandomBot(bot))
+        return false;
+
+    uint32 const now = getMSTime();
+    {
+        std::lock_guard<std::mutex> guard(sHubLock);
+        HubState& state = sHubStates[bot->GetGUID()];
+        if (state.looked && SkillCraftPolicy::ElapsedMs(state.lastLookMs, now) < HUB_LOOK_GAP_MS)
+            return false;
+        if (state.tripped && SkillCraftPolicy::ElapsedMs(state.lastTripMs, now) < ProfessionTrainerPolicy::HUB_TRIP_GAP_MS)
+            return false;
+    }
+
+    std::vector<uint32> foci;
+    if (!SkillVisitWanted(botAI, bot, foci))
+        return false;
+
+    std::lock_guard<std::mutex> guard(sHubLock);
+    HubState& state = sHubStates[bot->GetGUID()];
+    state.looked = true;
+    state.lastLookMs = now;
+    return true;
+}
+
+bool BotCrafting::FindFarHub(Player* bot, uint32& mapId, float& x, float& y, float& z, uint32& entry)
+{
+    FactionTemplateEntry const* botFaction = bot->GetFactionTemplateEntry();
+    if (!botFaction)
+        return false;
+
+    auto const& hubs = Hubs();
+    int const pick = ProfessionTrainerPolicy::NearestSpawnByMask(
+        hubs, bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), ProfessionTrainerPolicy::HUB_BIT,
+        ProfessionTrainerPolicy::HUB_YARDS, [&](ProfessionTrainerPolicy::Spawn const& spawn) {
+            FactionTemplateEntry const* faction = sFactionTemplateStore.LookupEntry(spawn.faction);
+            return faction && faction->IsFriendlyTo(*botFaction);
+        });
+    if (pick < 0)
+        return false;
+
+    ProfessionTrainerPolicy::Spawn const& spawn = hubs[size_t(pick)];
+    mapId = spawn.map;
+    x = spawn.x;
+    y = spawn.y;
+    z = spawn.z;
+    entry = spawn.entry;
+    return true;
+}
+
+void BotCrafting::NoteHubTrip(Player* bot)
+{
+    std::lock_guard<std::mutex> guard(sHubLock);
+    HubState& state = sHubStates[bot->GetGUID()];
+    state.tripped = true;
+    state.lastTripMs = getMSTime();
 }

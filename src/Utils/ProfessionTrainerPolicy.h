@@ -39,21 +39,29 @@ constexpr std::uint32_t TRY_GAP_MS = 6 * 60 * 1000;
 
 constexpr std::uint32_t ElapsedMs(std::uint32_t sinceMs, std::uint32_t nowMs) { return nowMs - sinceMs; }
 
-constexpr bool TryDue(bool triedBefore, std::uint32_t lastTryMs, std::uint32_t nowMs)
+// After a try that found no trainer on the bot's map the next one waits longer: the answer does not change until the bot moves.
+constexpr std::uint32_t NO_TRAINER_GAP_MS = 30 * 60 * 1000;
+
+constexpr bool TryDue(bool triedBefore, std::uint32_t lastTryMs, std::uint32_t nowMs, std::uint32_t gapMs = TRY_GAP_MS)
 {
-    return !triedBefore || ElapsedMs(lastTryMs, nowMs) >= TRY_GAP_MS;
+    return !triedBefore || ElapsedMs(lastTryMs, nowMs) >= gapMs;
 }
 
 // What the first rank costs at the least (copper): every first rank in the data is 10 copper before a reputation discount.
 constexpr std::uint64_t FIRST_RANK_COPPER = 10;
 
-constexpr bool Affordable(std::uint64_t freeMoney) { return freeMoney >= FIRST_RANK_COPPER; }
+// The first rank is paid from the bot's own money, whatever the reserve for repairs, gear and travel says: the owner's rule keeps
+// 25 percent of a visit's gold and a reserve for upkeep from the auction house; a bot with 10 copper to its name can still learn
+// a trade, and every bot of the reset cohort carries 40 silver or more (2026-12-01).
+constexpr bool Affordable(std::uint64_t money) { return money >= FIRST_RANK_COPPER; }
 
 // The walk to a trainer outside the town: only on the bot's own map, within this many yards, and for at most this long
 // (the town wandering status ends after 5 minutes anyway; a walk cut short starts again from where the bot stands after
 // the next try, so a longer way is walked in legs).
-constexpr float FAR_TRAINER_YARDS = 1500.0f;
-constexpr std::uint32_t FAR_TRIP_MAX_MS = 5 * 60 * 1000;
+constexpr float FAR_TRAINER_YARDS = 4500.0f;
+constexpr std::uint32_t FAR_TRIP_MAX_MS = 15 * 60 * 1000;
+// The wandering status of a bot on such a walk lasts this long instead of 5 minutes, so one draw can bring it to the trainer.
+constexpr std::uint32_t FAR_STATUS_MS = FAR_TRIP_MAX_MS;
 // From here the trainer's grid is loaded around the bot and the town errand finds it (the errand scans 200 yards).
 constexpr float FAR_ARRIVE_YARDS = 120.0f;
 
@@ -61,6 +69,25 @@ constexpr bool FarTripMayContinue(std::uint32_t startedMs, std::uint32_t nowMs, 
 {
     return sameMap && ElapsedMs(startedMs, nowMs) < FAR_TRIP_MAX_MS;
 }
+
+// The status draw (RandomChangeStatus). A bot with a profession of its pair to learn draws the wandering status often and may draw
+// it with no NPCs around (the walk to the trainer needs none); a bot with a recipe to craft draws it more often when NPCs are
+// around. A weight of 0 or less (the status switched off in the config) stays as it is.
+constexpr std::int32_t DRAW_WEIGHT_FIRST_RANK = 60;
+constexpr std::int32_t DRAW_WEIGHT_CRAFT = 30;
+
+constexpr std::int32_t WanderNpcWeight(std::int32_t base, bool firstRankNeed, bool craftNeed)
+{
+    if (base <= 0)
+        return base;
+    if (firstRankNeed)
+        return base > DRAW_WEIGHT_FIRST_RANK ? base : DRAW_WEIGHT_FIRST_RANK;
+    if (craftNeed)
+        return base > DRAW_WEIGHT_CRAFT ? base : DRAW_WEIGHT_CRAFT;
+    return base;
+}
+
+constexpr bool WanderNpcAvailable(bool npcsAround, bool firstRankNeed) { return npcsAround || firstRankNeed; }
 
 // The primary skills a trainer spawn can serve, one bit each.
 constexpr std::uint32_t SkillBit(std::uint32_t skill)
@@ -98,10 +125,10 @@ struct Spawn
 // The nearest spawn on the bot's map that teaches the skill and that the caller finds friendly, within maxYards, or -1.
 // Ties go to the lower entry so the choice is stable.
 template <class Friendly>
-int NearestSpawn(std::vector<Spawn> const& spawns, std::uint32_t map, float x, float y, float z, std::uint32_t skill,
-                 float maxYards, Friendly friendly)
+int NearestSpawnByMask(std::vector<Spawn> const& spawns, std::uint32_t map, float x, float y, float z, std::uint32_t mask,
+                       float maxYards, Friendly friendly)
 {
-    std::uint32_t const bit = SkillBit(skill);
+    std::uint32_t const bit = mask;
     if (!bit)
         return -1;
 
@@ -122,6 +149,20 @@ int NearestSpawn(std::vector<Spawn> const& spawns, std::uint32_t map, float x, f
     }
     return pick;
 }
+
+template <class Friendly>
+int NearestSpawn(std::vector<Spawn> const& spawns, std::uint32_t map, float x, float y, float z, std::uint32_t skill,
+                 float maxYards, Friendly friendly)
+{
+    return NearestSpawnByMask(spawns, map, x, y, z, SkillBit(skill), maxYards, friendly);
+}
+
+// A town for a recipe that needs a station (a cooking fire, an anvil): the nearest innkeeper on the bot's map. The spawn index
+// of the innkeepers marks each with this bit.
+constexpr std::uint32_t HUB_BIT = 1u << 31;
+// A bot walks to a town for a crafting visit at most this often, and for at most the far trip's time.
+constexpr std::uint32_t HUB_TRIP_GAP_MS = 20 * 60 * 1000;
+constexpr float HUB_YARDS = 4500.0f;
 }  // namespace ProfessionTrainerPolicy
 
 #endif
