@@ -247,6 +247,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Roam trips stop waiting for boats the core does not spawn and for docks that keep timing out** (2026-12-01)
+  - Summary: The travel graph no longer links the stops of a boat or zeppelin that has no `transports` row (Moonspray 176244, Rut'theran to Auberdine), neither when generated nor when loaded from the stored graph. A dock wait that stays "not-found" gives up after a minute (`transport-missing`) and blocks routes through that transport for two hours. Three dock-wait timeouts at one transport within six hours block it the same way (`transport-blocked` in route validation). The first "no-deck-point" of a wait logs where the deck is (`no-deck-point-probe`). The decisions are in `TransportDockPolicy` with unit tests (BT-788).
+  - Why: In the build 70 log 89 dock waits of 12 minutes ended at the Moonspray dock with "not-found", because the boat does not exist on 5.4.8, and 37 more ended at the Orgrimmar elevator 206608 with "no-deck-point". Each wasted a bot's trip for 12 minutes.
 - **Siege of Niuzao Temple audit note** (2026-12-01)
   - Summary: `docs/dungeons/pandaria-snt.md` records the check of the four bosses against the scripts of the fork, the spell data and the Wowhead and wiki pages: 19 rows right, none wrong, one missing (the Amberwing Bombard step-off, which cannot be read from an instant missile). No strategy change.
   - Why: The owner asked for every Pandaria dungeon mechanic to be checked against more than one source; this dungeon already used the core's own numbers and the check found nothing to correct.

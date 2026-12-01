@@ -26,6 +26,7 @@
 #include "Random.h"
 #include "SharedDefines.h"
 #include "TravelMgr.h"
+#include "TransportDockPolicy.h"
 #include "TransportMgr.h"
 #include "DatabaseEnv.h"
 #include "Unit.h"
@@ -1887,8 +1888,41 @@ void TravelNodeMap::generateAreaTriggerNodes()
     }
 }
 
+namespace
+{
+    // BT-788: the transports the core spawns on a continent (`transports` table). Empty when the query fails, and then
+    // callers must not judge any transport by it.
+    std::unordered_set<uint32> LoadSpawnedTransportEntries()
+    {
+        std::unordered_set<uint32> spawned;
+        if (QueryResult result = WorldDatabase.Query("SELECT entry FROM transports"))
+        {
+            do
+            {
+                spawned.insert(result->Fetch()[0].GetUInt32());
+            } while (result->NextRow());
+        }
+        return spawned;
+    }
+
+    // Does the boat or zeppelin `entry` run at a stop on `mapId`? A stop of a transport the core never spawns is a dock
+    // nobody can board from (Moonspray 176244: the boat of the Rut'theran dock is gone since 4.0).
+    bool TransportRunsAt(uint32 entry, uint32 mapId, std::unordered_set<uint32> const& spawned)
+    {
+        if (spawned.empty())
+            return true;
+        GameObjectTemplate const* go = sObjectMgr->GetGameObjectTemplate(entry);
+        if (!go)
+            return true;
+        MapEntry const* mapEntry = sMapStore.LookupEntry(mapId);
+        return TransportDockPolicy::RunsOnThisCore(go->type == GAMEOBJECT_TYPE_MO_TRANSPORT,
+                                                   mapEntry && mapEntry->Instanceable(), spawned.count(entry) > 0);
+    }
+}  // namespace
+
 void TravelNodeMap::generateTransportNodes()
 {
+    std::unordered_set<uint32> const spawned = LoadSpawnedTransportEntries();
     for (auto const& itr : *sObjectMgr->GetGameObjectTemplates())
     {
         GameObjectTemplate const* data = &itr.second;
@@ -1924,6 +1958,12 @@ void TravelNodeMap::generateTransportNodes()
 
             if (p.delay > 0)
             {
+                if (!TransportRunsAt(itr.first, p.mapid, spawned))
+                {
+                    SF_LOG_INFO("playerbots", "-Transport %u '%s' is not spawned on this core: no stop node at (%.1f,%.1f,%.1f) map %u",
+                                itr.first, data->name.c_str(), p.x, p.y, p.z, uint32(p.mapid));
+                    continue;
+                }
                 TravelNode* node = TravelNodeMap::instance().addNode(pos, data->name, true, true, true, itr.first);
                 if (!node)
                     continue;
@@ -2479,15 +2519,7 @@ namespace
     // Instance maps are skipped: their transports (ICC gunships) are created by scripts, not from `transports`.
     void AuditTransportStops(std::vector<TravelNode*> const& allNodes)
     {
-        std::unordered_set<uint32> spawned;
-        if (QueryResult result = WorldDatabase.Query("SELECT entry FROM transports"))
-        {
-            do
-            {
-                Field* fields = result->Fetch();
-                spawned.insert(fields[0].GetUInt32());
-            } while (result->NextRow());
-        }
+        std::unordered_set<uint32> const spawned = LoadSpawnedTransportEntries();
 
         uint32 stops = 0, offStop = 0, notSpawned = 0;
         for (TravelNode* node : allNodes)
@@ -2559,6 +2591,10 @@ void TravelNodeMap::loadNodeStore()
 
     std::unordered_map<uint32, TravelNode*> saveNodes;
     m_nodeIds.clear();
+    // BT-788: the stored graph keeps the stops of transports this core does not spawn (the store is only rebuilt when the
+    // data version changes), so their links are left out here. The nodes stay as isolated points.
+    std::unordered_set<uint32> const spawnedTransports = LoadSpawnedTransportEntries();
+    uint32 prunedTransportLinks = 0;
 
     {
         if (PreparedQueryResult result =
@@ -2605,6 +2641,13 @@ void TravelNodeMap::loadNodeStore()
                 if (!startNode || !endNode)
                     continue;
 
+                if (fields[2].GetUInt8() == uint8(TravelNodePathType::transport) &&
+                    !TransportRunsAt(uint32(fields[3].GetUInt64()), startNode->getMapId(), spawnedTransports))
+                {
+                    ++prunedTransportLinks;
+                    continue;
+                }
+
                 startNode->setPathTo(
                     endNode,
                     TravelNodePath(fields[4].GetFloat(), fields[6].GetFloat(), fields[2].GetUInt8(),
@@ -2618,7 +2661,8 @@ void TravelNodeMap::loadNodeStore()
 
             } while (result->NextRow());
 
-            SF_LOG_INFO("playerbots", ">> Loaded " UI64FMTD " travelNode paths.", result->GetRowCount());
+            SF_LOG_INFO("playerbots", ">> Loaded " UI64FMTD " travelNode paths (%u links of transports that are not spawned left out).",
+                        result->GetRowCount(), prunedTransportLinks);
         }
         else
         {

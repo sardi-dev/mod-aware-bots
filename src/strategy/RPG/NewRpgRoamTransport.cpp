@@ -54,6 +54,7 @@
 #include "Transport.h"
 #include "TravelMgr.h"
 #include "CrossMapTripPolicy.h"
+#include "TransportDockPolicy.h"
 #include "TransportWalkPolicy.h"
 #include "NoRouteCache.h"
 #include "TransportMgr.h"
@@ -217,6 +218,18 @@ namespace
     // threads, so the cache has its own lock).
     std::mutex g_noRouteMutex;
     NoRouteCache::Cache g_noRoute;
+
+    // BT-788: transports whose dock waits keep timing out (an elevator whose deck a bot cannot step onto) or that are
+    // not there at all (a boat the core never spawns). Routes through a blocked one are refused for a while instead of
+    // every bot waiting its 12 minutes. Map threads read and write it, so it has its own lock.
+    std::mutex g_dockFailureMutex;
+    TransportDockPolicy::DockFailureMemory g_dockFailures;
+
+    bool TransportBlocked(uint32 entry)
+    {
+        std::lock_guard<std::mutex> lock(g_dockFailureMutex);
+        return g_dockFailures.Blocked(entry, getMSTime());
+    }
 
     // Fast path for MoveFarTo: with no trip running anywhere, a call that may not start one skips the locked lookup.
     void SetActive(RoamTrip& trip, bool on)
@@ -1066,6 +1079,9 @@ namespace
                     return "hearth-map";
                 if (pts[i].type == NODE_TRANSPORT || pts[i].type == NODE_PORTAL || pts[i].type == NODE_TELEPORT)
                     transportLeg = true;
+                // BT-788: a transport whose dock waits timed out again and again, or that is not spawned, is not a route.
+                if (pts[i].type == NODE_TRANSPORT && pts[i].entry && TransportBlocked(pts[i].entry))
+                    return "transport-blocked";
                 // Wave 36: a flight leg needs a flight master this bot can use (FlightMasterUsable). Only legs on the
                 // bot's own map are judged: the area lookup must stay on the map this thread updates.
                 if (pts[i].type == NODE_FLIGHTPATH && curMap == bot->GetMapId() && !FlightMasterUsable(bot, pts[i].point))
@@ -2282,7 +2298,27 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
                                 bot->GetName().c_str(), from.entry, bot->GetMapId(), from.point.GetPositionX(),
                                 from.point.GetPositionY(), from.point.GetPositionZ(), bot->GetPositionX(),
                                 bot->GetPositionY(), bot->GetPositionZ(), trip.lastWaitWhy);
+                    {
+                        std::lock_guard<std::mutex> lock(g_dockFailureMutex);
+                        g_dockFailures.RecordTimeout(from.entry, now);
+                    }
                     return abandon("dock-wait-timeout");
+                }
+
+                // BT-788: a transport that stays "not-found" at its dock is not spawned on this core (Moonspray 176244 has no
+                // `transports` row on 5.4.8: 89 waits of 12 minutes in the w70 log). Give up after a minute and block it.
+                if (TransportDockPolicy::GiveUpOnMissing((!t || !t->IsInWorld()) && !std::strcmp(trip.lastWaitWhy, "not-found"),
+                                                         getMSTimeDiff(trip.dockWaitStartMs ? trip.dockWaitStartMs : trip.phaseMs, now)))
+                {
+                    SF_LOG_INFO("playerbots", "[ROAMTRIP] %s dock-transport-missing transport=%u map=%u node=(%.1f,%.1f,%.1f) bot=(%.1f,%.1f,%.1f)",
+                                bot->GetName().c_str(), from.entry, bot->GetMapId(), from.point.GetPositionX(),
+                                from.point.GetPositionY(), from.point.GetPositionZ(), bot->GetPositionX(),
+                                bot->GetPositionY(), bot->GetPositionZ());
+                    {
+                        std::lock_guard<std::mutex> lock(g_dockFailureMutex);
+                        g_dockFailures.RecordMissing(from.entry, now);
+                    }
+                    return abandon("transport-missing");
                 }
 
                 // Wave 51 (#218): w50's two dock waits (Blanuel 867 s, Ophele 650+ s, Telredor 183177) and w47's
@@ -2329,7 +2365,21 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
                 float dx = 0.0f, dy = 0.0f, dz = 0.0f, ex = 0.0f, ey = 0.0f;
                 if (!FindDeckPoint(t, bot, dx, dy, dz, ex, ey))
                 {
+                    bool const firstNoDeck = !(trip.waitWhy & 4);
                     waitWhy(4, "no-deck-point", t, 0, 0);
+                    if (firstNoDeck)
+                    {
+                        // BT-788 (Orgrimmar elevator 206608: 37 timeouts, every one "no-deck-point", the bots 3-7 yd below the
+                        // bottom landing): log where the deck is once per wait, at INFO so it reaches the log file, to tell a
+                        // deck above the standing floor from a missing model.
+                        float upZ = 0.0f, originZ = 0.0f;
+                        bool const above = DeckZAt(t, bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ() + 12.0f, 14.0f, upZ);
+                        bool const atOrigin = DeckZAt(t, t->GetPositionX(), t->GetPositionY(), t->GetPositionZ() + 3.0f, 6.0f, originZ);
+                        SF_LOG_INFO("playerbots", "[ROAMTRIP] %s no-deck-point-probe transport=%u bot=(%.1f,%.1f,%.1f) platform=(%.1f,%.1f,%.1f) deck_over_bot=%s z=%.1f deck_at_origin=%s z=%.1f",
+                                    bot->GetName().c_str(), from.entry, bot->GetPositionX(), bot->GetPositionY(),
+                                    bot->GetPositionZ(), t->GetPositionX(), t->GetPositionY(), t->GetPositionZ(),
+                                    above ? "yes" : "no", upZ, atOrigin ? "yes" : "no", originZ);
+                    }
                     // #890 (w88 Z3 Eraimo at (1738.7,-4367.9,39.6), 34 yd from 206610 on the ramp below its landing,
                     // platform z 45.5): FindDeckPoint only looks 2.5 yd above the bot's feet and down, so a static deck
                     // above a bot that waits on a lower level is never found and the bot waited for nothing. While the
