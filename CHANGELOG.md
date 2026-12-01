@@ -226,6 +226,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Siege of Niuzao Temple audit note** (2026-12-01)
+  - Summary: `docs/dungeons/pandaria-snt.md` records the check of the four bosses against the scripts of the fork, the spell data and the Wowhead and wiki pages: 19 rows right, none wrong, one missing (the Amberwing Bombard step-off, which cannot be read from an instant missile). No strategy change.
+  - Why: The owner asked for every Pandaria dungeon mechanic to be checked against more than one source; this dungeon already used the core's own numbers and the check found nothing to correct.
 - **Gate of the Setting Sun: Strafing Run clearance read from the damage spell** (2026-12-01)
   - Summary: The clearance around Ga'dok's lit lane stalkers looked up the radius on the aura 116298, which has none, and fell back to 6 yd plus margin; it now reads the 5 yd of the damage spell 116297 it ticks (6.5 yd clearance). Pure constants in `MopGssPolicy.h` with a test; the full audit of the dungeon is in `docs/dungeons/pandaria-gss.md` (22 rows right, one wrong, one missing: the Acid Bomb step-off).
   - Why: Bots left a lane by more than the bomb reaches and spent the run moving instead of fighting.
