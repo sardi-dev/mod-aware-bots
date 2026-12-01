@@ -130,7 +130,8 @@ namespace
                 PvpSpells::DrCategory const category = PvpSpells::DrCategoryOf(k.spellId);
                 if (category != PvpSpells::DrCategory::NONE)
                     if (std::shared_ptr<PvpAware::Book> const book = PvpAwareness::ViewOf(bot))
-                        if (!PvpAware::ControlWorthCasting(book->DrStep(enemy->GetGUID(), category, getMSTime())))
+                        if (!PvpAware::ControlWorthCasting(book->DrStep(enemy->GetGUID(), category, getMSTime())) ||
+                            book->ControlHeld(enemy->GetGUID(), category, getMSTime()))  // BT-770: two casts did not land
                             continue;
             }
             bool ok = true;

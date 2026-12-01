@@ -480,3 +480,42 @@ TEST(pvp_aware_control_is_not_cast_into_the_immune_step)
     CHECK(PvpAware::ControlWorthCasting(2));
     CHECK(!PvpAware::ControlWorthCasting(3));
 }
+
+// BT-770: two control casts that did not land on one target within 10 s hold the category on it for 6 s.
+TEST(pvp_aware_two_missed_controls_hold_the_category_for_six_seconds)
+{
+    Book b(OBS, Tier::EXPERT);
+    CHECK(!b.ControlHeld(US, DrCategory::FEAR, T0));
+    b.NoteCcMissed(US, DrCategory::FEAR, T0);
+    CHECK(!b.ControlHeld(US, DrCategory::FEAR, T0 + 100));          // one miss is a resist
+    b.NoteCcMissed(US, DrCategory::FEAR, T0 + 8000);                 // the second inside 10 s
+    CHECK(b.ControlHeld(US, DrCategory::FEAR, T0 + 8000));
+    CHECK(b.ControlHeld(US, DrCategory::FEAR, T0 + 8000 + 5999));
+    CHECK(!b.ControlHeld(US, DrCategory::FEAR, T0 + 8000 + 6000));
+    CHECK(!b.ControlHeld(US, DrCategory::STUN, T0 + 8000));          // another category
+    CHECK(!b.ControlHeld(US + 1, DrCategory::FEAR, T0 + 8000));      // another target
+}
+
+TEST(pvp_aware_misses_far_apart_or_followed_by_a_landing_do_not_hold)
+{
+    Book b(OBS, Tier::EXPERT);
+    b.NoteCcMissed(US, DrCategory::FEAR, T0);
+    b.NoteCcMissed(US, DrCategory::FEAR, T0 + 10001);               // the first is forgotten
+    CHECK(!b.ControlHeld(US, DrCategory::FEAR, T0 + 10001));
+    b.NoteCcLandedOwn(US, DrCategory::FEAR);
+    b.NoteCcMissed(US, DrCategory::FEAR, T0 + 12000);
+    CHECK(!b.ControlHeld(US, DrCategory::FEAR, T0 + 12000));        // the landing cleared the count
+    b.NoteCcMissed(US, DrCategory::NONE, T0 + 12100);
+    b.NoteCcMissed(US, DrCategory::NONE, T0 + 12200);
+    CHECK(!b.ControlHeld(US, DrCategory::NONE, T0 + 12200));
+}
+
+TEST(pvp_aware_a_hold_is_pruned_after_it_ends)
+{
+    Book b(OBS, Tier::EXPERT);
+    b.NoteCcMissed(US, DrCategory::FEAR, T0);
+    b.NoteCcMissed(US, DrCategory::FEAR, T0 + 1000);
+    CHECK(b.ControlHeld(US, DrCategory::FEAR, T0 + 2000));
+    b.Prune(T0 + 30000);
+    CHECK(!b.ControlHeld(US, DrCategory::FEAR, T0 + 30000));
+}

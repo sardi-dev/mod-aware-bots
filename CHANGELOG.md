@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **A control that did not land is held after two misses** (2026-12-01)
+  - Summary: When the bot's own control cast (Fear, Mortal Coil, a root) goes off and leaves no aura of it on the target, the awareness book counts a miss; two misses of one category on one target within 10 s hold that category on that target for 6 s, and any cast that lands clears the count. The warlock Fear edge and the 1v1 engine's root and slow rows ask `ControlHeld`. Pure rule in `PvpAwarenessPolicy.h` (`NoteCcMissed`, `NoteCcLandedOwn`, `ControlHeld`) with tests (BT-770).
+  - Why: In the duel audit rerun a warlock cast Fear four times in 14 s on a Frost death knight that never showed a feared state (`docs/duels/audit-2026-11-30.md`); the diminishing returns book only counts effects that landed.
 - **Crowd control before big pulls reaches the controllers** (2026-12-01)
   - Summary: The tank's control marks (moon, square, triangle) now also go up in a group led by a player who set only the skull (a player who set any icon from star to square keeps the plan); a pack of three counts (one control, two for four or more) and casters and healers are controlled first. The `cc` strategy joins the non-combat engine of mage, hunter, rogue, priest, shaman, paladin and druid in a group, so the controllers can cast before the pull; the tank waits up to 8 seconds (was 3) for the controls to show. The marks go when the skull is dead and nothing uncontrolled attacks for 2 seconds, or when the controller is gone, so the group kills the controlled mobs instead of standing idle (BT-715).
   - Why: Every dungeon proof run of 2026-11-30 (Slave Pens, Underbog) cast no Polymorph, trap, Sap or Repentance, and the groups wiped on big pulls: the marking returned at once for a player leader, and the controllers acted on the combat engine only, while the marks are set before the pull.

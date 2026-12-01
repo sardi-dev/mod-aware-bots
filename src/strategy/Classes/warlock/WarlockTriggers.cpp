@@ -432,7 +432,8 @@ bool WarlockPvpFearTrigger::IsActive()
 
     // BT-763: no Fear into the immune step of its diminishing returns (five casts in 13 s on one target in the audit).
     if (std::shared_ptr<PvpAware::Book> const book = PvpAwareness::ViewOf(bot))
-        if (!PvpAware::ControlWorthCasting(book->DrStep(target->GetGUID(), PvpSpells::DrCategory::FEAR, getMSTime())))
+        if (!PvpAware::ControlWorthCasting(book->DrStep(target->GetGUID(), PvpSpells::DrCategory::FEAR, getMSTime())) ||
+            book->ControlHeld(target->GetGUID(), PvpSpells::DrCategory::FEAR, getMSTime()))  // BT-770: two Fears did not land
             return false;
 
     return target->GetVictim() == bot && bot->IsWithinDistInMap(target, 5.0f) &&

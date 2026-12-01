@@ -270,7 +270,16 @@ namespace
 
             uint32 durationMs = 0;
             if (!Confirm(actor, target, *entry, raw.atMs, nowMs, durationMs))
+            {
+                // BT-770: the bot's own control cast went off and left no aura on the target (immune, resisted): the book
+                // counts the miss, two inside 10 s hold the category on that target for 6 s.
+                if (crowdControl && own)
+                {
+                    SpellInfo const* missed = sSpellMgr->GetSpellInfo(raw.spellId);
+                    slot.book.NoteCcMissed(raw.target, PvpSpells::DrCategoryFor(raw.spellId, missed ? missed->GetAllEffectsMechanicMask() : 0), nowMs);
+                }
                 continue;
+            }
 
             PvpAware::Event ev;
             ev.seq = raw.seq;
@@ -294,6 +303,8 @@ namespace
                 SpellInfo const* spellInfo = sSpellMgr->GetSpellInfo(raw.spellId);
                 PvpSpells::DrCategory const category = PvpSpells::DrCategoryFor(
                     raw.spellId, spellInfo ? spellInfo->GetAllEffectsMechanicMask() : 0);
+                if (own)
+                    slot.book.NoteCcLandedOwn(raw.target, category);
                 slot.book.ObserveCcLanded(ev, category, durationMs, sight, interest, nowMs);
             }
             else

@@ -51,6 +51,12 @@ constexpr std::uint32_t COOLDOWN_SURE_PERCENT = 85;
 
 // The diminishing returns reset the bots plan with (the core resets 15 s after the last effect ended).
 constexpr std::uint32_t DR_RESET_MS = 18000;
+// BT-770: a control that did not land. Two casts of a category that did not land on the same target within this long hold the
+// category on that target for MISS_HOLD_MS (the target is immune or resists it: Fear on a death knight with Lichborne was cast
+// four times in 14 s in the duel audit).
+constexpr std::uint32_t MISS_WINDOW_MS = 10000;
+constexpr std::uint32_t MISS_HOLD_MS = 6000;
+constexpr std::size_t MAX_MISSES = 32;
 // Steps: full, half, quarter, immune. The fourth effect of a category inside the reset does not land.
 constexpr std::uint32_t DR_IMMUNE_STEP = 3;
 
@@ -207,6 +213,15 @@ inline Reading CooldownReading(std::uint32_t usedMs, std::uint32_t cooldownMs, s
 // ---------------------------------------------------------------------------------------------------------------------
 // Diminishing returns.
 // ---------------------------------------------------------------------------------------------------------------------
+struct MissRecord
+{
+    std::uint64_t target = 0;
+    DrCategory category = DrCategory::NONE;
+    std::uint8_t count = 0;         // misses inside the window since the last hold
+    std::uint32_t lastMs = 0;       // the last miss
+    std::uint32_t heldUntilMs = 0;  // 0: not held
+};
+
 struct DrRecord
 {
     std::uint64_t target = 0;
@@ -354,6 +369,46 @@ public:
         dr.lastEndMs = Stamp(at + durationMs);
         dr.touchedMs = Stamp(nowMs);
         return true;
+    }
+
+    // The bot's own control cast did not land (no aura of it on the target after the cast): the second one within MISS_WINDOW_MS
+    // of the previous miss holds the category on that target for MISS_HOLD_MS. Any cast of the category that lands clears it.
+    void NoteCcMissed(std::uint64_t target, DrCategory category, std::uint32_t nowMs)
+    {
+        if (category == DrCategory::NONE)
+            return;
+        MissRecord* r = FindMiss(target, category);
+        if (!r)
+        {
+            if (m_miss.size() >= MAX_MISSES)
+                m_miss.erase(m_miss.begin());
+            m_miss.push_back({ target, category, 0, 0, 0 });
+            r = &m_miss.back();
+        }
+        if (r->count > 0 && Elapsed(nowMs, r->lastMs) > MISS_WINDOW_MS)
+            r->count = 0;
+        ++r->count;
+        r->lastMs = Stamp(nowMs);
+        if (r->count >= 2)
+        {
+            r->heldUntilMs = Stamp(nowMs + MISS_HOLD_MS);
+            r->count = 0;
+        }
+    }
+
+    void NoteCcLandedOwn(std::uint64_t target, DrCategory category)
+    {
+        m_miss.erase(std::remove_if(m_miss.begin(), m_miss.end(), [&](MissRecord const& r)
+            { return r.target == target && r.category == category; }), m_miss.end());
+    }
+
+    // Whether the category is held on this target after misses.
+    bool ControlHeld(std::uint64_t target, DrCategory category, std::uint32_t nowMs) const
+    {
+        for (MissRecord const& r : m_miss)
+            if (r.target == target && r.category == category && r.heldUntilMs && static_cast<std::int32_t>(r.heldUntilMs - nowMs) > 0)
+                return true;
+        return false;
     }
 
     // The effect ended before its time (broken by damage, dispelled, trinketed): the reset clock starts now.
@@ -524,6 +579,9 @@ public:
             { return static_cast<std::int32_t>(l.untilMs - nowMs) <= 0; }), m_locks.end());
         m_dr.erase(std::remove_if(m_dr.begin(), m_dr.end(), [&](DrRecord const& d)
             { return DrStepOf(d, nowMs) == 0 && Elapsed(nowMs, d.touchedMs) > DR_RESET_MS; }), m_dr.end());
+        m_miss.erase(std::remove_if(m_miss.begin(), m_miss.end(), [&](MissRecord const& r)
+            { return Elapsed(nowMs, r.lastMs) > MISS_WINDOW_MS && static_cast<std::int32_t>(r.heldUntilMs - nowMs) <= 0; }),
+            m_miss.end());
     }
 
     std::size_t ActorCount() const { return m_actors.size(); }
@@ -619,6 +677,14 @@ private:
         m_locks.push_back({ e.target, mask, Stamp(e.atMs + entry.lockoutMs) });
     }
 
+    MissRecord* FindMiss(std::uint64_t target, DrCategory category)
+    {
+        for (MissRecord& r : m_miss)
+            if (r.target == target && r.category == category)
+                return &r;
+        return nullptr;
+    }
+
     DrRecord const* FindDr(std::uint64_t target, DrCategory category) const
     {
         for (DrRecord const& d : m_dr)
@@ -652,6 +718,7 @@ private:
     std::vector<ActorRecord> m_actors;
     std::vector<LockRecord> m_locks;
     std::vector<DrRecord> m_dr;
+    std::vector<MissRecord> m_miss;
 };
 }  // namespace PvpAware
 
