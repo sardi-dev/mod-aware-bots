@@ -34,6 +34,8 @@
 #include "ItemVisitors.h"
 #include "NewRpgDuelSpot.h"  // #201 (#612): sDuelSpotMgr
 #include "NewRpgRoamTransport.h"  // #218 (beyond AC)
+#include "QuestGiverDetourPolicy.h"
+#include "StaleMovePolicy.h"
 #include "NewRpgSpawnIndex.h"
 #include "Map.h"
 #include "MoveSpline.h"
@@ -305,6 +307,7 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
         info.SetMoveFarTo(dest);
         info.moveFarMap = bot->GetMapId();
     }
+    ++info.moveFarCalls;
 
     // #218 (BEYOND AC, MoP only - NewRpgRoamTransport.h): a destination on another continent (only the #218 camp
     // pick makes one; AC never leaves the map) or a trip already running is driven over the travel graph by boat,
@@ -317,7 +320,10 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
         if (auctionTrip && !AuctionTripOwns(dest))
             return true;
         if (trip >= 0)
+        {
+            info.moveFarExit = MoveFarTrace::Exit::RoamTrip;
             return trip != 0;
+        }
         if (crossMap)
         {
             // No route (or the trip was abandoned): walking cannot reach another map, so drop the objective the way
@@ -338,7 +344,10 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
         if (auctionTrip && !AuctionTripOwns(dest))
             return true;
         if (trip >= 0)
+        {
+            info.moveFarExit = MoveFarTrace::Exit::RoamTrip;
             return trip != 0;
+        }
     }
 
     uint32 const activeNow = botAI->GetQuestClockMs();
@@ -366,6 +375,7 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
     // performance optimization
     if (IsWaitingForLastMove(MovementPriority::MOVEMENT_NORMAL))
     {
+        info.moveFarExit = MoveFarTrace::Exit::WaitingLastMove;
         return false;
     }
 
@@ -391,9 +401,27 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
         if (bot->isMoving() && lastMove.lastMoveToMapId == bot->GetMapId())
         {
             float remaining = bot->GetExactDist(lastMove.lastMoveToX, lastMove.lastMoveToY, lastMove.lastMoveToZ);
-            if (remaining > 10.0f)
+            // BT-790: the core reports "moving" while any movement flag is set, also after a spline that ended or was
+            // cut without clearing it. A move that has not changed the bot's position for 15 s is not running: clear it
+            // and go on to the stuck check and a new leg instead of returning for ever.
+            if (remaining > 10.0f &&
+                !StaleMovePolicy::Stale(info.moveFarStale, bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(),
+                                        getMSTime()))
+            {
+                info.moveFarExit = MoveFarTrace::Exit::LetRunFinish;
                 return true;
+            }
+            if (remaining > 10.0f)
+            {
+                ++info.moveFarStaleResets;
+                info.moveFarExit = MoveFarTrace::Exit::StaleRunReset;
+                bot->StopMoving();
+                bot->GetMotionMaster()->Clear();
+                lastMove.clear();
+            }
         }
+        else
+            StaleMovePolicy::NotMoving(info.moveFarStale);
     }
 
     // stuck check
@@ -422,6 +450,7 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
         // its RPG objective instead of oscillating indefinitely.
         info.stuckTs = activeNow;
         info.stuckAttempts = 0;
+        info.moveFarExit = MoveFarTrace::Exit::StuckFail;
         // BT-210 (owner rule: no teleport on a quest trip): a stuck hand-in trip fails and is retried later.
         if (AuctionTripOwns(dest))
         {
@@ -487,6 +516,7 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
 
     if (dis < pathFinderDis)
     {
+        info.moveFarExit = MoveFarTrace::Exit::Direct;
         if (sPlayerbotAIConfig->debugBotNames.count(bot->GetName()) || BotScenario::WantsTrail(bot))
             SF_LOG_DEBUG("playerbots",
                      "[MOVEFAR] %s direct from (%.1f,%.1f,%.1f) to (%.1f,%.1f,%.1f) (map %u)",
@@ -504,6 +534,7 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
         if (LongLegTarget(bot, dest, disToDest, leg) &&
             MoveTo(bot->GetMapId(), leg.x, leg.y, leg.z, false, false, false, true))
         {
+            info.moveFarExit = MoveFarTrace::Exit::LongLeg;
             if (sPlayerbotAIConfig->debugBotNames.count(bot->GetName()) || BotScenario::WantsTrail(bot))
                 SF_LOG_DEBUG("playerbots", "[MOVEFAR] %s route leg from (%.1f,%.1f,%.1f) to (%.1f,%.1f,%.1f) (map %u)",
                              bot->GetName().c_str(), bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(),
@@ -537,7 +568,10 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
             G3D::Vector3 leg;
             if (LongLegTarget(bot, dest, disToDest, leg) &&
                 MoveTo(bot->GetMapId(), leg.x, leg.y, leg.z, false, false, false, true))
+            {
+                info.moveFarExit = MoveFarTrace::Exit::LongLeg;
                 return true;
+            }
         }
         bool canReach = !(type & (~typeOk));
         if (canReach)
@@ -556,6 +590,7 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
                              "[MOVEFAR] %s commit from (%.1f,%.1f,%.1f) to (%.1f,%.1f,%.1f) type %u points %u (map %u)",
                              bot->GetName().c_str(), bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(),
                              endPos.x, endPos.y, endPos.z, uint32(type), uint32(path.GetPath().size()), bot->GetMapId());
+                info.moveFarExit = MoveFarTrace::Exit::Route;
                 return MoveTo(bot->GetMapId(), endPos.x, endPos.y, endPos.z, false, false, false, true);
             }
         }
@@ -604,11 +639,13 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
         if (sPlayerbotAIConfig->debugBotNames.count(bot->GetName()) || BotScenario::WantsTrail(bot))
             SF_LOG_DEBUG("playerbots", "[MOVEFAR] %s cone from (%.1f,%.1f,%.1f) to (%.1f,%.1f,%.1f) (map %u)",
                          bot->GetName().c_str(), x, y, z, rx, ry, rz, bot->GetMapId());
+        info.moveFarExit = MoveFarTrace::Exit::Cone;
         return MoveTo(bot->GetMapId(), rx, ry, rz, false, false, false, true);
     }
     // #814: no ground path from where the flyer hovers - fly instead of waiting for the stuck teleport.
     if (bot->IsFlying())
         return flyLeg("nopath");
+    info.moveFarExit = MoveFarTrace::Exit::NoMove;
     return false;
 }
 
@@ -830,8 +867,10 @@ bool NewRpgBaseAction::MoveWorldObjectTo(BotGuid guid, float distance)
     return MoveTo(mapId, x, y, z, false, false, false, true);
 }
 
-bool NewRpgBaseAction::InteractWithNpcOrGameObjectForQuest(BotGuid guid)
+bool NewRpgBaseAction::InteractWithNpcOrGameObjectForQuest(BotGuid guid, bool* progressed)
 {
+    if (progressed)
+        *progressed = false;
     WorldObject* object = ObjectAccessor::GetWorldObject(*bot, guid);
     if (!object || !bot->CanInteractWithQuestGiver(object))
         return false;
@@ -842,6 +881,7 @@ bool NewRpgBaseAction::InteractWithNpcOrGameObjectForQuest(BotGuid guid)
         return true;
 
     bool accepted = false;  // #872
+    bool turnedIn = false;  // BT-790
     for (uint32 idx = 0; idx < menu.GetMenuItemCount(); ++idx)
     {
         QuestMenuItem const& item = menu.GetItem(idx);
@@ -867,6 +907,7 @@ bool NewRpgBaseAction::InteractWithNpcOrGameObjectForQuest(BotGuid guid)
         {
             if (TurnInQuest(quest, guid))
             {
+                turnedIn = true;
                 LogEventQuest(bot, quest, "complete");
                 // The same line as a turn-in by talking to the quest giver, so completions per bot-hour can be counted.
                 SF_LOG_INFO("playerbots", "[QUEST] %s turns in %u %s (level %u)", bot->GetName().c_str(),
@@ -877,6 +918,9 @@ bool NewRpgBaseAction::InteractWithNpcOrGameObjectForQuest(BotGuid guid)
             SF_LOG_DEBUG("playerbots", "[New RPG] %s turned in quest %u", bot->GetName().c_str(), quest->GetQuestId());
         }
     }
+
+    if (progressed)
+        *progressed = accepted || turnedIn;
 
     // #872, fix inside the #843 extension (BEYOND AC): a quest hub trip exists only to put a doable quest in the log.
     // Once the bot has taken one on that trip, end it at IDLE so AC's next draw sees DO_QUEST through AC's own check
@@ -1336,12 +1380,35 @@ bool NewRpgBaseAction::OrganizeQuestLog()
     return true;
 }
 
+void NewRpgBaseAction::LogGiverSkipped(BotGuid giver, char const* why)
+{
+    WorldObject* object = ObjectAccessor::GetWorldObject(*bot, giver);
+    SF_LOG_INFO("playerbots", "[QUEST] %s leaves quest giver %s (%u) alone for %u min: %s, %.0f yd away map=%u pos=(%.1f,%.1f,%.1f)",
+                bot->GetName().c_str(), object ? object->GetName().c_str() : "?", giver.GetEntry(),
+                QuestGiverDetourPolicy::BLOCK_MS / 60000, why, object ? bot->GetExactDist(object) : -1.0f, bot->GetMapId(),
+                bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
+}
+
 bool NewRpgBaseAction::SearchQuestGiverAndAcceptOrReward()
 {
     OrganizeQuestLog();
 
     if (BotGuid npcOrGo = ChooseNpcOrGameObjectToInteract(true, 80.0f))
     {
+        // BT-790: a giver the detour has walked to or talked to without a result is left alone for a while, so the
+        // trip's own walk runs instead of the detour taking every tick.
+        NewRpgInfo& info = botAI->GetRpgInfo();
+        uint64 const giverKey = npcOrGo.GetRawValue();
+        uint32 const clock = botAI->GetQuestClockMs();
+        if (QuestGiverDetourPolicy::IsBlocked(info.giverDetour, giverKey, clock))
+            return false;
+        if (QuestGiverDetourPolicy::OnPick(info.giverDetour, giverKey, clock))
+        {
+            LogGiverSkipped(npcOrGo, "walk did not arrive");
+            return false;
+        }
+        ++info.giverDetourTicks;
+
         WorldObject* object = ObjectAccessor::GetWorldObject(*bot, npcOrGo);
 
         // issue #61: .botscenario wander/free-mode target trace. BotScenario::LogTarget de-dupes
@@ -1352,8 +1419,11 @@ bool NewRpgBaseAction::SearchQuestGiverAndAcceptOrReward()
 
         if (object && bot->CanInteractWithQuestGiver(object))
         {
-            InteractWithNpcOrGameObjectForQuest(npcOrGo);
+            bool progressed = false;
+            InteractWithNpcOrGameObjectForQuest(npcOrGo, &progressed);
             ForceToWait(5000);
+            if (QuestGiverDetourPolicy::OnVisit(info.giverDetour, giverKey, clock, progressed))
+                LogGiverSkipped(npcOrGo, "visits took and handed in nothing");
             return true;
         }
 
@@ -2303,12 +2373,15 @@ std::string NewRpgBaseAction::QuestTripDiagnostics(WorldPosition const& dest)
 {
     NewRpgInfo const& info = botAI->GetRpgInfo();
     QuestMoveProgress::Watch const& leg = info.moveFarProgress;
-    char text[512];
+    char text[640];
     std::snprintf(text, sizeof(text),
-                  " map=%u pos=(%.1f,%.1f,%.1f) dest_map=%u dest=(%.1f,%.1f,%.1f) leg_known=%u leg=(%.1f,%.1f,%.1f) path_type=%d spline=%u",
+                  " map=%u pos=(%.1f,%.1f,%.1f) dest_map=%u dest=(%.1f,%.1f,%.1f) leg_known=%u leg=(%.1f,%.1f,%.1f) path_type=%d spline=%u"
+                  " exit=%s calls=%u stale_resets=%u detour_ticks=%u core_moving=%u",
                   bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), dest.GetMapId(),
                   dest.GetPositionX(), dest.GetPositionY(), dest.GetPositionZ(), unsigned(leg.hasTarget),
-                  leg.x, leg.y, leg.z, info.moveFarPathType, unsigned(bot->movespline && !bot->movespline->Finalized()));
+                  leg.x, leg.y, leg.z, info.moveFarPathType, unsigned(bot->movespline && !bot->movespline->Finalized()),
+                  MoveFarTrace::Name(info.moveFarExit), info.moveFarCalls, info.moveFarStaleResets, info.giverDetourTicks,
+                  unsigned(bot->isMoving()));
     return text;
 }
 

@@ -12,9 +12,12 @@
 
 #include "BotGuid.h"
 #include "PlayerbotAIConfig.h"
+#include "MoveFarTrace.h"
 #include "QuestClockPolicy.h"
+#include "QuestGiverDetourPolicy.h"
 #include "QuestMoveProgress.h"
 #include "RoamPolicy.h"
+#include "StaleMovePolicy.h"
 #include "Timer.h"
 #include "WorldPosition.h"
 
@@ -140,6 +143,14 @@ struct NewRpgInfo
     uint32 moveFarMap{0};
     QuestMoveProgress::Watch moveFarProgress;
     int32 moveFarPathType{-1};  // last path computed by MoveFarTo; -1 means none
+    // BT-790: which exit MoveFarTo took last, how often it ran for this destination and how often the quest-giver
+    // detour took the tick; the route and cone branches are the only ones that write moveFarPathType.
+    MoveFarTrace::Exit moveFarExit{MoveFarTrace::Exit::None};
+    uint32 moveFarCalls{0};
+    uint32 moveFarStaleResets{0};
+    StaleMovePolicy::Watch moveFarStale;
+    QuestGiverDetourPolicy::State giverDetour;
+    uint32 giverDetourTicks{0};
     // END MOVE_FAR
 
     // BT-254: where and since when the bot has stood still while its status wants it to move

@@ -60,7 +60,8 @@ protected:
     /* QUEST RELATED CHECK */
     BotGuid ChooseNpcOrGameObjectToInteract(bool questgiverOnly = false, float distanceLimit = 0.0f);
     bool HasQuestToAcceptOrReward(WorldObject* object);
-    bool InteractWithNpcOrGameObjectForQuest(BotGuid guid);
+    // progressed (BT-790): set when the visit took a quest or handed one in.
+    bool InteractWithNpcOrGameObjectForQuest(BotGuid guid, bool* progressed = nullptr);
     bool CanInteractWithQuestGiver(Object* questGiver);
     bool IsWithinInteractionDist(Object* object);
     uint32 BestRewardIndex(Quest const* quest);
@@ -69,6 +70,7 @@ protected:
 
     /* QUEST RELATED ACTION */
     bool SearchQuestGiverAndAcceptOrReward();
+    void LogGiverSkipped(BotGuid giver, char const* why);
     bool AcceptQuest(Quest const* quest, BotGuid guid);
     bool TurnInQuest(Quest const* quest, BotGuid guid);
     bool OrganizeQuestLog();

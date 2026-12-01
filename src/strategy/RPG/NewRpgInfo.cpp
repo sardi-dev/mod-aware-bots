@@ -115,6 +115,10 @@ void NewRpgInfo::SetMoveFarTo(WorldPosition pos)
     moveFarSerial = serial;
     moveFarProgress = QuestMoveProgress::Watch{};
     moveFarPathType = -1;
+    moveFarExit = MoveFarTrace::Exit::None;
+    moveFarCalls = 0;
+    moveFarStaleResets = 0;
+    moveFarStale = StaleMovePolicy::Watch{};
 }
 
 NewRpgStatus NewRpgInfo::StatusFromString(std::string const& name)

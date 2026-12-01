@@ -54,6 +54,7 @@
 #include "Transport.h"
 #include "TravelMgr.h"
 #include "CrossMapTripPolicy.h"
+#include "RouteWalkPolicy.h"
 #include "TransportDockPolicy.h"
 #include "TransportWalkPolicy.h"
 #include "NoRouteCache.h"
@@ -161,6 +162,7 @@ namespace
         uint32 phaseMs = 0;
         uint32 progressMs = 0;
         TransportWalkPolicy::ActiveStallWatch walkStallWatch;
+        RouteWalkPolicy::Refusal walkRefusal;  // BT-789: refused walks to one route point
         float bestDist = 0.0f;
         uint32 transportEntry = 0;
         BotGuid transportGuid;
@@ -1860,6 +1862,8 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
         trip.phase = TripPhase::Walk;
         trip.startMs = trip.phaseMs = trip.progressMs = now;
         trip.walkStallWatch = {};
+        trip.walkRefusal = {};
+        trip.walkRefusal = {};
         trip.bestDist = -1.0f;
         trip.legs = 0;
         trip.transportEntry = 0;
@@ -2760,12 +2764,36 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
     if (MoveTo(tp.GetMapId(), tp.GetPositionX(), tp.GetPositionY(), tp.GetPositionZ(), false, false, false, true))
     {
         trip.walkTarget = target;
+        RouteWalkPolicy::Accepted(trip.walkRefusal);
         return 1;
     }
     trip.walkTarget = trip.idx;
     // Wave 30 walk-stall: the look-ahead point can be unreachable from here (graph paths are AC-era geometry); retry
     // with the next route point before the stall timer gives the trip up.
-    if (target != trip.idx)
-        return MoveTo(cur.GetMapId(), cur.GetPositionX(), cur.GetPositionY(), cur.GetPositionZ(), false, false, false, true) ? 1 : 0;
+    if (target != trip.idx &&
+        MoveTo(cur.GetMapId(), cur.GetPositionX(), cur.GetPositionY(), cur.GetPositionZ(), false, false, false, true))
+    {
+        RouteWalkPolicy::Accepted(trip.walkRefusal);
+        return 1;
+    }
+
+    // BT-789: both targets were refused. A route point the bot is near and cannot path to (off the navmesh of this
+    // terrain, or on another level) is walked past like a marker a player cannot reach: the next point takes over.
+    // A far point is left to the stall timer.
+    size_t const next = trip.idx + 1;
+    bool const hasNext = next < trip.pts.size() && !IsLegStart(trip.pts, next) && IsWalkPoint(trip.pts[next]) &&
+                         trip.pts[next].point.GetMapId() == bot->GetMapId();
+    if (RouteWalkPolicy::SkipRefusedPoint(trip.walkRefusal, trip.idx, Dist2d(bot, cur), hasNext, now))
+    {
+        SF_LOG_INFO("playerbots", "[ROAMTRIP] %s walk-skip entry=%u map=%u bot=(%.1f,%.1f,%.1f) point=(%.1f,%.1f,%.1f) %u/%u refused for %u s",
+                    bot->GetName().c_str(), trip.pts[trip.idx].entry, bot->GetMapId(), bot->GetPositionX(),
+                    bot->GetPositionY(), bot->GetPositionZ(), cur.GetPositionX(), cur.GetPositionY(), cur.GetPositionZ(),
+                    uint32(trip.idx), uint32(trip.pts.size()), RouteWalkPolicy::SKIP_AFTER_MS / IN_MILLISECONDS);
+        trip.idx = next;
+        trip.walkTarget = next;
+        trip.progressMs = now;
+        trip.bestDist = -1.0f;
+        return 1;
+    }
     return 0;
 }
