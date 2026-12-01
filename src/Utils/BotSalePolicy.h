@@ -50,7 +50,8 @@ enum ProfessionBit : uint32_t
     PROFESSION_INSCRIPTION = 1u << 4,
     PROFESSION_JEWELCRAFTING = 1u << 5,
     PROFESSION_LEATHERWORKING = 1u << 6,
-    PROFESSION_TAILORING = 1u << 7
+    PROFESSION_TAILORING = 1u << 7,
+    PROFESSION_FIRST_AID = 1u << 8
 };
 
 // What a trade good or gem is, from the core's item class and subclass.
@@ -86,7 +87,7 @@ inline bool ProfessionUses(uint32_t professions, MaterialKind kind)
         case MaterialKind::Leather:
             return professions & PROFESSION_LEATHERWORKING;
         case MaterialKind::Cloth:
-            return professions & PROFESSION_TAILORING;
+            return professions & (PROFESSION_TAILORING | PROFESSION_FIRST_AID);
         case MaterialKind::Meat:
             return professions & PROFESSION_COOKING;
         case MaterialKind::Gem:
@@ -97,8 +98,8 @@ inline bool ProfessionUses(uint32_t professions, MaterialKind kind)
     return false;
 }
 
-// Bots never craft yet, so what a profession "uses" is kept only up to a cap per item; the rest is sold. The same for
-// the food and drink a bot keeps. keptSoFar counts the items of that entry already kept in this pass.
+// What a profession "uses" is kept only up to a cap per item (a bot crafts for skill in small amounts, BT-776); the rest is
+// sold. The same for the food and drink a bot keeps. keptSoFar counts the items of that entry already kept in this pass.
 constexpr uint32_t PROFESSION_MATERIAL_KEEP_MAX = 60;
 constexpr uint32_t FOOD_DRINK_KEEP_MAX = 40;
 

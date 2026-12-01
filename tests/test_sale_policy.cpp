@@ -68,6 +68,9 @@ TEST(sale_policy_professions_use_their_own_materials)
     CHECK(ProfessionUses(PROFESSION_LEATHERWORKING, MaterialKind::Leather));
     CHECK(!ProfessionUses(PROFESSION_BLACKSMITHING, MaterialKind::Leather));
     CHECK(ProfessionUses(PROFESSION_TAILORING, MaterialKind::Cloth));
+    // BT-776: First Aid makes bandages from cloth, so a first aider keeps its cloth like a tailor.
+    CHECK(ProfessionUses(PROFESSION_FIRST_AID, MaterialKind::Cloth));
+    CHECK(!ProfessionUses(PROFESSION_FIRST_AID, MaterialKind::Meat));
     CHECK(ProfessionUses(PROFESSION_COOKING, MaterialKind::Meat));
     CHECK(ProfessionUses(PROFESSION_JEWELCRAFTING, MaterialKind::Gem));
     CHECK(!ProfessionUses(PROFESSION_NONE, MaterialKind::Herb));
