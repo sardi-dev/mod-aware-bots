@@ -2385,6 +2385,13 @@ AiPlayerbot.AltBotsVisitTrainers = 1
 # Default: 100
 AiPlayerbot.AltBotTrainerRange = 100
 
+# Random bots with Enchanting disenchant the gear they would sell anyway (BT-780): what the vendor trip lists for sale (every
+# protection of that trip applies), soulbound or uncommon, within what Disenchant lets their skill do. They cast it standing
+# still in the open world, at most 8 items in a run and a run every 5 minutes; the dust goes into their bags for their recipes
+# or the auction house. A "[DISENCHANT]" line per finished run.
+# Default: 0 (off until the unit tests and the soak pass)
+AiPlayerbot.RandomBotsDisenchant = 0
+
 # One INFO line per window with the gathering of the random bots (BT-779): nodes gathered, bots that gathered and skill points
 # gained, by skill (herbalism, mining, fishing, skinning), as "[GATHER] summary: ...". Counters only, no line per bot. In seconds;
 # 0 switches the line off.

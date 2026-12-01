@@ -68,6 +68,7 @@
 #include "PvpTalentSetAction.h"
 #include "VisitRepairerAction.h"
 #include "BotCrafting.h"
+#include "BotDisenchant.h"
 #include "NewRpgAction.h"
 #include "NewRpgDuelSpot.h"  // #201 (#612)
 #include "NewRpgDoGather.h"
@@ -296,6 +297,7 @@ public:
         creators["pvp talent set"] = &ActionContext::pvp_talent_set;  // BT-320
         creators["craft upgrade"] = &ActionContext::craft_upgrade;
         creators["craft for skill"] = &ActionContext::craft_for_skill;  // BT-776
+        creators["disenchant junk"] = &ActionContext::disenchant_junk;  // BT-780
         creators["announce training"] = &ActionContext::announce_training;
         // #151 (AC ActionContext.h:127-150): the rest of the loot-stack actions.
         creators["add loot"] = &ActionContext::add_loot;
@@ -595,6 +597,7 @@ private:
     static Action* pvp_talent_set(PlayerbotAI* botAI) { return new PvpTalentSetAction(botAI); }
     static Action* craft_upgrade(PlayerbotAI* botAI) { return new CraftUpgradeAction(botAI); }
     static Action* craft_for_skill(PlayerbotAI* botAI) { return new CraftForSkillAction(botAI); }
+    static Action* disenchant_junk(PlayerbotAI* botAI) { return new DisenchantJunkAction(botAI); }
     static Action* announce_training(PlayerbotAI* botAI) { return new AnnounceTrainingAction(botAI); }
     static Action* add_loot(PlayerbotAI* botAI) { return new AddLootAction(botAI); }
     static Action* add_all_loot(PlayerbotAI* botAI) { return new AddAllLootAction(botAI); }

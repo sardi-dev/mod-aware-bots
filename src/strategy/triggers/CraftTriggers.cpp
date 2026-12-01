@@ -5,6 +5,8 @@
 #include "CraftTriggers.h"
 
 #include "BotCrafting.h"
+#include "BotDisenchant.h"
+#include "Map.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
@@ -31,4 +33,19 @@ bool CraftableSkillTrigger::IsActive()
         return false;
 
     return BotCrafting::VisitWorking(bot) && BotCrafting::FindSkillCraft(botAI, bot) != 0;
+}
+
+bool DisenchantJunkTrigger::IsActive()
+{
+    if (!BotDisenchant::Enabled() || !bot->IsAlive())
+        return false;
+
+    // Open loot of a disenchanted item is taken whatever else happens; the cast itself only between fights, standing still.
+    if (BotDisenchant::LootOpen(bot))
+        return true;
+
+    if (bot->IsInCombat() || bot->isMoving() || bot->GetGroup() || bot->GetMap()->Instanceable() || bot->IsNonMeleeSpellCasted(false))
+        return false;
+
+    return BotDisenchant::FindCandidate(botAI, bot) != nullptr;
 }

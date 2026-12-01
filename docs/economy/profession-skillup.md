@@ -255,3 +255,28 @@ creature spawns of those entries in open-world maps (phase 0), the faction templ
 Re-measure when the switch goes on: `grep "\[PROFESSION\]" logs/world/Server.log` (goes to, walks to, no trainer, learns);
 census: bots with fewer than two primary skill rows should fall, and the new cohort's pairs should match their stored
 pair instead of 232 of 232 Blacksmithing and Enchanting (the existing rows need the reset in section 4).
+
+## 7. Dust for the Enchanting bots (BT-780, `AiPlayerbot.RandomBotsDisenchant`) and the gathering summary (BT-779)
+
+Census of 2026-12-01: 322 bots hold Enchanting (29 percent of the primary slots) and 0 of them know Disenchant (spell 13262),
+or any of the four spells the profession gives at skill 1 (`SkillLineAbility.dbc`, acquire method 1). The core's
+`Player::learnSkillRewardedSpells` should hand them out when the skill is set; it did not for these bots (the same census
+shows only 130 of 441 First Aid bots knowing a bandage recipe that is also learned with the skill). The cause is not found
+(no live run was possible); the disenchant action asks `learnSkillRewardedSpells(333, value)` once for a bot that lacks the spell,
+which is the core's own rule for what the profession brings, and looks again after half an hour if the bot still lacks it.
+
+What a bot disenchants (`DisenchantPolicy.h`, `BotDisenchant.cpp`): a bag item that `BotSale::SelectItemsToSell` lists (so
+nothing the vendor trip protects: equipped, upgrades, quest items, tools, materials, food), a weapon or armor of quality
+uncommon to epic with a disenchant table, soulbound or uncommon (a tradable rare or epic stays for the vendor trip and the
+auction), and only when the bot's Enchanting skill reaches what the item's level asks: the item data carries it, filled from
+`ItemDisenchantLoot.dbc` by item class, quality and item level (`ObjectMgr::FillDisenchantFields`), and the spell's own
+check refuses a low skill (`SPELL_FAILED_LOW_CASTLEVEL`). There is no skill-up in Disenchant. The easier item goes first.
+A bot looks at its bags every 90 seconds at most, casts standing still outside instances and groups, at most 8 items in a
+run and a run every 5 minutes. The open loot is stored as a gathered node's loot is, and the item goes with the loot release.
+
+The `[GATHER] summary` line (BT-779): `window=3600s nodes=N bots=B points=P herbalism=nodes/bots/points mining=... fishing=...
+skinning=...`, once an hour; the bots' skill rows no longer need two snapshots to show gathering.
+
+Re-measure: `grep "\[GATHER\] summary" logs/world/Server.log` (the first line comes an hour after the start);
+`grep "\[DISENCHANT\]"` for the run ends; census: Enchanting bots that know spell 13262, and the `character_inventory` count of
+trade goods of subclass 12 (dust, essence, shard) on Enchanting bots.

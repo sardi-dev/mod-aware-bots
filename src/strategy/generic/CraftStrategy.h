@@ -27,4 +27,14 @@ public:
     std::string const getName() override { return "craft skill"; }
 };
 
+// BT-780: "disenchant": a random bot with Enchanting disenchants the gear it would sell anyway (BotDisenchant.h).
+class DisenchantStrategy : public Strategy
+{
+public:
+    DisenchantStrategy(PlayerbotAI* botAI) : Strategy(botAI) {}
+
+    void InitTriggers(std::vector<TriggerNode*>& triggers) override;
+    std::string const getName() override { return "disenchant"; }
+};
+
 #endif

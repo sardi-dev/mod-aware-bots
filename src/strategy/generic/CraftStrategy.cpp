@@ -16,3 +16,8 @@ void CraftSkillStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
 {
     triggers.push_back(new TriggerNode("craftable skill", NextAction::array(0, new NextAction("craft for skill", 4.0f), nullptr)));
 }
+
+void DisenchantStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
+{
+    triggers.push_back(new TriggerNode("junk to disenchant", NextAction::array(0, new NextAction("disenchant junk", 3.5f), nullptr)));
+}

@@ -11,6 +11,7 @@
 
 #include "BotAIObjectContext.h"
 #include "BotCrafting.h"
+#include "BotDisenchant.h"
 #include "BotPvpTalents.h"
 #include "BotShopping.h"
 #include "BotTraining.h"
@@ -890,6 +891,10 @@ void AiFactory::AddDefaultNonCombatStrategies(Player* player, PlayerbotAI* const
         // crafting visit of a town errand (BotCrafting.h); off unless AiPlayerbot.RandomBotsCraftForSkill is set.
         if (BotCrafting::SkillEnabled())
             nonCombatEngine->addStrategy("craft skill", false);
+
+        // BT-780: and disenchant the gear they would sell anyway when they have Enchanting (BotDisenchant.h).
+        if (BotDisenchant::Enabled())
+            nonCombatEngine->addStrategy("disenchant", false);
 
         // The default action of a bot that leads a hand-formed dungeon party (BotLfm.h); idle for every other bot.
         nonCombatEngine->addStrategy("lfm lead", false);

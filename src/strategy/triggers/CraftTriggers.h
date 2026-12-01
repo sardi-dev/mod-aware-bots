@@ -27,4 +27,13 @@ public:
     bool IsActive() override;
 };
 
+// BT-780: a random bot with Enchanting has gear it would sell anyway that it may disenchant, or the loot of one is open.
+class DisenchantJunkTrigger : public Trigger
+{
+public:
+    DisenchantJunkTrigger(PlayerbotAI* botAI) : Trigger(botAI, "junk to disenchant") {}
+
+    bool IsActive() override;
+};
+
 #endif
