@@ -39,8 +39,7 @@ was learned and never raised):
 The gathering skills move (Mining, Herbalism, Skinning have the spread a player has: low at the level, higher with
 level), so **gathering works**. The production skills do not: three of four Blacksmithing and Enchanting bots, and two
 of three Cooking and First Aid bots, sit at value 1 however high their level, because nothing ever makes an item.
-Bots below level 30 hold no fire-or-anvil recipe materials that they use, and above 30 the older bots' values come from the
-free skills of the cheat era (section 2).
+The production values above level 30 belong to the old cohort (section 2).
 
 What the bots carry (inventories of the 548): meat 30,385 pieces on 436 bots, cloth 4,931 on 262, metal and stone 9,878 on 147,
 herbs 6,634 on 88, enchanting materials 79 pieces on 79 bots. The recipes known: Cooking 428 bots, First Aid 130,
@@ -67,19 +66,55 @@ gear crafting (`BotCrafting`, `AltBotsCraftGear`). Cooking and Blacksmithing rec
 forged ones a forge (focus 3). First Aid, Tailoring, Leatherworking, Alchemy, Enchanting (item recipes), Jewelcrafting and
 Inscription need none.
 
-## 2. BT-197 (free skill increases)
+## 2. BT-197 (free skill increases) and what it left
 
-Snapshot 1 (2026-12-01 10:56) and snapshot 2 are in section 5. The shape of the data tells the story:
+Two snapshots of every skill row of the RNDBOT accounts, 45 minutes apart (2026-12-01 10:56 and 11:42; saves to the
+database lag the server by up to a few minutes in both):
 
-* All 15 profession skills except Fishing have a rank cap on every row (75, 150, 225, 300, 375): 0 non-standard caps for
-  First Aid, Cooking, Blacksmithing, Leatherworking, Alchemy, Herbalism, Mining and Tailoring.
-* Fishing has 208 rows with a cap that is 5 times a level (80, 85 ... 330) and `value = cap`; the other professions have
-  17 such rows in total (Engineering 1, Enchanting 3, Skinning 3, Jewelcrafting 4, Inscription 3, Archaeology 3).
-  Those are the rows the old free-skill writer left before the fix of 2026-11-16 (`SetRandomSkill` raised the cap to
-  5 times the level at every level-up and the skill-ups ran into it). They do not move: Fishing needs a fishing action,
-  and a random bot has none (the `go fishing` action belongs to the master's fishing strategy).
+| Skill | Rows | Rows that rose | Points | Largest rise |
+|-------|------|----------------|--------|--------------|
+| Herbalism | 93 | 4 | 12 | 4 |
+| Mining | 106 | 1 | 6 | 6 |
+| Skinning | 52 | 1 | 2 | 2 |
+| Every other row (First Aid, Cooking, Blacksmithing, Enchanting, Fishing, Riding, Archaeology and the five other production skills) | 2,783 | 0 | 0 | 0 |
 
-So the writer is gone and the residue stays until the lead resets it (section 4).
+No row jumped, no cap changed, no value reached its cap: **the writer is gone**, the 20 points that moved are gathering.
+Inventories agree (herbs +48 on 4 bots, metal and stone +41 on 2, leather -3).
+
+What is left is residue of the cheat era, and it is a fixed cohort: the 316 bots with a character guid up to 370 (created
+before the fix of 2026-11-16) hold every row that looks unearned. The 232 bots created since (guid above 370, 232 of 232
+with Blacksmithing and Enchanting) have value 1 and a rank cap of 75 on every row of those skills, Cooking and
+Fishing; First Aid shows up on 20 of 126 (bandages applied) and on 20 level 55 to 59 death knights (270, the class quest
+reward). In the old cohort Fishing has 315 of 315 rows above 1, 233 at the cap and 208 with a cap that is not a rank cap
+(80, 85 ... 330, always 5 times a level); the other skills have 17 such rows (Engineering 1, Enchanting 3, Skinning 3,
+Jewelcrafting 4, Inscription 3, Archaeology 3) and Tailoring, Engineering and Jewelcrafting values are high at every
+level. The earlier measure "fishing at value = cap on 287 of 329 bots" is this same cohort; nothing new joins it.
+
+Fishing does not move because a random bot has no fishing action (`go fishing` belongs to the master's fishing strategy).
+
+## 2b. A second leak: every new bot is a Blacksmith and an Enchanter (BT-778)
+
+All 232 bots created since the fix hold exactly Blacksmithing and Enchanting, 0 of them any other pair, although the
+factory's pair tables never give that pair (`GetClassProfessionPairs`, `GetRandomProfessionPairs`: Blacksmithing goes with
+Mining, Enchanting with Tailoring). The old cohort has 15 different pairs. All 232 also know spells 2018 and 7411
+(Apprentice Blacksmithing and Enchanting).
+
+The cause: the free trainer sweep (`InitAvailableSpells`, at randomization and on level-up) skips trainers whose cached type
+is "trade skill" (`TrainerSpellData::trainerType`), and the core sets that type only for a trainer that teaches a spell
+with a learn-spell effect of a profession (`ObjectMgr::AddSpellToTrainer`). Lien Farner (creature 47384, "Profession
+Trainer", Goldshire) lists the apprentice spells of all eleven professions directly (skill-step effects 47 and 118), so
+he is cached as a plain trainer, passes `IsTrainerSpellAllowedForBot`, and the sweep teaches every random bot the first
+two apprentice spells it reaches (2018, 7411) until the two primary slots are full. Cooking and First Aid apprentices
+are on other trainers and are learned the earned way (142 and 106 of the 232).
+
+Consequence: the population grows only in Blacksmiths and Enchanters who cannot gather, so the gatherers (86 of the 316
+old bots hold Mining, Herbalism or Skinning) are not replaced as old bots log out of the world's economy, and there will
+be no supply for any crafting. With `AiPlayerbot.RandomBotsEarnFirstRanks = 1` (default 0) the sweep teaches a random bot no
+trade skill spell whatever trainer lists it, and a bot pays at the unclassed profession trainers like at any other
+(`SweepMayTeach`, `ProfessionTrainerFor` in `BotProfessionProgress.h`, tests). It leaves the 232 bots as they are; their
+two rows are at value 1 and could be removed at a restart so they pick their stored pair at a trainer (section 4).
+Open question for the owner: the data has only one trainer for the apprentice ranks (Alliance, Goldshire) and four
+Blacksmithing trainers in the whole world, so with the switch on most new bots will go without a profession for a long time.
 
 ## 3. The gap and the fix
 
@@ -118,19 +153,34 @@ errand (once a minute at most, cached) and while it stands at its spot (once per
 2. **Disenchanting** for the 315 Enchanting bots (unwanted green and better gear into dust) and **Enchant item** recipes
    (needs a target item): size M each.
 3. **Fishing** at a pool or shore for the 532 Fishing bots (no random bot fishes): size M.
-4. **Reset of the BT-197 residue** (section 2): a SQL the lead may run after the owner's yes, below.
+4. **Reset of the cheat-era residue** (section 2) and **of the 232 free Blacksmith-Enchanters** (section 2b): SQL the lead may run
+   at a restart after the owner's yes, below.
 5. **Rank training for production bots** works only if the bot has the skill value the next rank asks (Journeyman asks
    50), which crafting now makes possible.
 
-The reset SQL (not run; a bot's Fishing row with a cap that is not a rank cap and a value above 75 goes back to a
-first-rank value; characters must be offline, so the lead runs it at a restart):
+The reset SQL (not run; characters must be offline, so the lead runs it at a restart). Fishing rows of the old cohort back
+to a first rank, and the two free apprentice rows of the new cohort removed with their spells and recipes so the bot
+walks to a trainer for its stored pair:
 
 ```sql
+-- 1. old cohort: a Fishing cap that is not a rank cap goes back to the first rank
 UPDATE characters.character_skills cs
 JOIN characters.characters c ON c.guid = cs.guid
 JOIN auth.account a ON a.id = c.account
 SET cs.value = LEAST(cs.value, 75), cs.max = 75
 WHERE a.username LIKE 'RNDBOT%' AND cs.skill = 356 AND cs.max NOT IN (75, 150, 225, 300, 375, 450, 525, 600) AND cs.value > 75;
+
+-- 2. new cohort (guid above 370): Blacksmithing and Enchanting at value 1, never raised
+DELETE cs FROM characters.character_skills cs
+JOIN characters.characters c ON c.guid = cs.guid
+JOIN auth.account a ON a.id = c.account
+WHERE a.username LIKE 'RNDBOT%' AND c.guid > 370 AND cs.skill IN (164, 333) AND cs.value <= 1;
+-- and the two apprentice spells, or the trainer sees them as known; the recipes the sweep added stay (a recipe of a skill the
+-- bot lacks cannot be cast, and BotCrafting skips it)
+DELETE sp FROM characters.character_spell sp
+JOIN characters.characters c ON c.guid = sp.guid
+JOIN auth.account a ON a.id = c.account
+WHERE a.username LIKE 'RNDBOT%' AND c.guid > 370 AND sp.spell IN (2018, 7411);
 ```
 
 ## 5. How to measure after a deploy
@@ -141,6 +191,6 @@ WHERE a.username LIKE 'RNDBOT%' AND cs.skill = 356 AND cs.max NOT IN (75, 150, 2
    hour has passed, a few casts each, with `value` rising for the lagging skills.
 3. Census SQL (read only), twice 60 minutes apart: the `value <= 1` count for skills 185, 129, 164, 333 (target: it falls),
    and no `value = cap` jump bigger than crafting can give (a recipe gives 1 point per cast, so at most 30 per visit).
-4. Station arrivals: `[CRAFT]` lines whose `casts` is 0 do not exist (an empty visit writes nothing); count the errands with
-   `[ERRAND]` debug on a named bot (`AiPlayerbot.DebugBots`), target type "craft".
+4. Station arrivals: an empty visit writes no `[CRAFT]` line; count the errands with `[ERRAND]` debug on a named bot
+   (`AiPlayerbot.DebugBots`), target type "craft".
 5. Cost: tick times in `[PMON]` unchanged (the visit adds nothing to bots that are not in town).

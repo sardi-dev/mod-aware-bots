@@ -1,5 +1,6 @@
 #include "BotFactory.h"
 #include "BotProfessionProgress.h"
+#include "BotTraining.h"
 #include "BotPvpTalents.h"
 #include "LfgFill.h"
 #include "SpecRolePolicy.h"
@@ -1696,12 +1697,18 @@ static uint16 GetTrainerSpellTradeSkill(TrainerSpell const* trainerSpell)
 
 static bool IsTrainerSpellAllowedForBot(Player* bot, TrainerSpellData const* trainer, TrainerSpell const* trainerSpell)
 {
-    if (trainer->trainerType != TRAINER_TYPE_TRADESKILLS || !sRandomPlayerbotMgr->IsRandomBot(bot))
+    if (!sRandomPlayerbotMgr->IsRandomBot(bot))
+        return true;
+
+    // BT-778: the cached trainer type is "trade skill" only for a trainer that teaches a learn-spell effect of a profession,
+    // so the apprentice trainer (skill-step spells) passed as a plain trainer. With the switch on the spell decides.
+    bool const cachedTradeSkill = trainer->trainerType == TRAINER_TYPE_TRADESKILLS;
+    if (!cachedTradeSkill && !BotTraining::EarnFirstRanks())
         return true;
 
     uint16 const skillId = GetTrainerSpellTradeSkill(trainerSpell);
     if (!skillId)
-        return false;
+        return !cachedTradeSkill;
 
     if (IsSecondaryTradeSkill(skillId))
         return true;
@@ -1799,6 +1806,10 @@ static void InitAvailableSpells(Player* bot)
                 if (bot->GetTrainerSpellState(trainerSpell) != TRAINER_SPELL_GREEN)
                     continue;
                 if (!IsTrainerSpellAllowedForBot(bot, trainers[t].second, trainerSpell))   // #745, AC :3481
+                    continue;
+                // BT-778: no trade skill spell comes free to a random bot from a trainer the cache calls plain.
+                if (BotTraining::EarnFirstRanks() && sRandomPlayerbotMgr->IsRandomBot(bot) &&
+                    !BotProfessionProgress::SweepMayTeach(true, true, GetTrainerSpellTradeSkill(trainerSpell) != 0))
                     continue;
 
                 if (trainerSpell->IsCastable())

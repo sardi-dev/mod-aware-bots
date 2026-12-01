@@ -38,6 +38,25 @@ inline bool MayTrain(bool primary, bool secondary, std::uint32_t skill, StoredPa
     return hasSkill;
 }
 
+// BT-778 (live census of 2026-12-01): every random bot created after the BT-197 fix knows Apprentice Blacksmithing and
+// Apprentice Enchanting at skill 1, whatever pair the factory chose. The free trainer sweep (level-up and randomization) skips
+// trainers whose cached type is "trade skill", and the cache sets that type only for a trainer that teaches a spell with a
+// learn-spell effect of a profession; the one trainer that lists the apprentice spells themselves (a skill-step effect) is
+// cached as a plain trainer, so the sweep taught the first two it reached. With "earn first ranks" on, the sweep teaches
+// a random bot nothing that belongs to a trade skill, whatever kind of trainer lists it; the bot pays for it at a trainer.
+inline bool SweepMayTeach(bool earnFirstRanks, bool randomBot, bool tradeSkillSpell)
+{
+    return !earnFirstRanks || !randomBot || !tradeSkillSpell;
+}
+
+// The trainers a random bot walks to for professions: those the template calls trade skill trainers, and, with "earn first
+// ranks" on, the unclassed ones (trainer class 0) that list profession spells, which the template does not mark.
+inline bool ProfessionTrainerFor(bool earnFirstRanks, bool templateTradeSkill, bool templateClassTrainer,
+                                 std::uint32_t trainerClass)
+{
+    return templateTradeSkill || (earnFirstRanks && templateClassTrainer && !trainerClass);
+}
+
 // The primary profession slots still free: the realm's limit minus the primary professions the bot really knows.
 // Chosen but unlearned professions keep their slot free, or the trainer would refuse their first rank.
 inline std::uint32_t FreePrimarySlots(std::uint32_t maxPrimary, std::uint32_t knownPrimary)

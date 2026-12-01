@@ -23,6 +23,10 @@ namespace BotTraining
     // AiPlayerbot.RandomBotsVisitTrainers (default 1): random bots learn their professions at trainers (BT-197).
     bool RandomBotsEnabled();
 
+    // AiPlayerbot.RandomBotsEarnFirstRanks (default 0, BT-778): the free trainer sweep teaches random bots no trade skill
+    // spell, and they pay for their first ranks at the unclassed profession trainers too.
+    bool EarnFirstRanks();
+
     // The setting that applies to this bot: RandomBotsEnabled for a random bot, Enabled for an alt.
     bool EnabledFor(Player* bot);
 

@@ -2391,6 +2391,15 @@ AiPlayerbot.AltBotTrainerRange = 100
 # Default: 1 (enabled)
 AiPlayerbot.RandomBotsVisitTrainers = 1
 
+# Random bots earn their first profession ranks (BT-778). With 1 the free trainer sweep teaches a random bot no trade skill
+# spell, whatever kind of trainer lists it, and a bot pays at the unclassed profession trainer (the one that lists the
+# apprentice spells themselves) like at any other. With 0 (the old behaviour) that trainer is swept for free: every random
+# bot created after BT-197 knows Apprentice Blacksmithing and Apprentice Enchanting at skill 1 whatever pair the factory chose
+# (232 of 232 on 2026-12-01). Turning it on leaves bots without a profession until they reach a trainer: check
+# docs/economy/profession-skillup.md section 4 first.
+# Default: 0 (off)
+AiPlayerbot.RandomBotsEarnFirstRanks = 0
+
 # Random bots raise their crafting and secondary skills like a player (BT-776): in town a bot that knows a recipe which
 # still gives it a skill point and carries the reagents for it takes a crafting errand (to a cooking fire, an anvil or a
 # forge, or to the inn for a recipe that needs none), makes things there for up to 2.5 minutes, and leaves; the next

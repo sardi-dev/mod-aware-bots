@@ -49,3 +49,28 @@ TEST(profession_free_slots_count_only_learned_primaries)
     CHECK(BotProfessionProgress::FreePrimarySlots(2, 2) == 0);
     CHECK(BotProfessionProgress::FreePrimarySlots(2, 3) == 0);
 }
+
+TEST(profession_the_sweep_teaches_a_random_bot_no_trade_skill_spell_when_earned)
+{
+    using BotProfessionProgress::SweepMayTeach;
+    // Off: the old behaviour, nothing changes.
+    CHECK(SweepMayTeach(false, true, true));
+    // On: a random bot gets no trade skill spell from the free sweep; everything else, and every other bot, is untouched.
+    CHECK(!SweepMayTeach(true, true, true));
+    CHECK(SweepMayTeach(true, true, false));
+    CHECK(SweepMayTeach(true, false, true));
+}
+
+TEST(profession_a_random_bot_walks_to_unclassed_profession_trainers_when_earned)
+{
+    using BotProfessionProgress::ProfessionTrainerFor;
+    // A trade skill trainer always counts.
+    CHECK(ProfessionTrainerFor(false, true, false, 0));
+    CHECK(ProfessionTrainerFor(true, true, false, 0));
+    // The apprentice trainer is a plain (type 0) trainer with no class: only with the switch on.
+    CHECK(!ProfessionTrainerFor(false, false, true, 0));
+    CHECK(ProfessionTrainerFor(true, false, true, 0));
+    // A class trainer of some class is not a profession trainer.
+    CHECK(!ProfessionTrainerFor(true, false, true, 8));
+    CHECK(!ProfessionTrainerFor(true, false, false, 0));
+}

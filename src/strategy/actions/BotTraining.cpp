@@ -6,6 +6,7 @@
 #include "BotTraining.h"
 
 #include "BotFactory.h"
+#include "BotProfessionProgress.h"
 #include "BotGuid.h"
 #include "BudgetValues.h"
 #include "Config.h"
@@ -77,7 +78,11 @@ namespace
         // own race only), paid like any trainer spell.
         if (info.trainer_type == TRAINER_TYPE_MOUNTS)
             return !info.trainer_race || info.trainer_race == bot->getRace();
-        return info.trainer_type == TRAINER_TYPE_TRADESKILLS;
+        // BT-778: the apprentice trainer is a plain trainer without a class (trainer type 0), so the template alone does not
+        // call it a profession trainer; what it may teach a random bot is decided per spell (BotFactory::MayLearnTrainerSpell).
+        return BotProfessionProgress::ProfessionTrainerFor(BotTraining::EarnFirstRanks(),
+                                                           info.trainer_type == TRAINER_TYPE_TRADESKILLS,
+                                                           info.trainer_type == TRAINER_TYPE_CLASS, info.trainer_class);
     }
 
     // Learnable now (level, prerequisites, known spells, free profession slots; money is not checked) and, at a trade
@@ -102,6 +107,12 @@ namespace
 bool BotTraining::Enabled()
 {
     static bool const enabled = sConfigMgr->GetBoolDefault("AiPlayerbot.AltBotsVisitTrainers", true);
+    return enabled;
+}
+
+bool BotTraining::EarnFirstRanks()
+{
+    static bool const enabled = sConfigMgr->GetBoolDefault("AiPlayerbot.RandomBotsEarnFirstRanks", false);
     return enabled;
 }
 
