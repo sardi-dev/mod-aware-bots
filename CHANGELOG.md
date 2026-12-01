@@ -226,6 +226,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Stormstout Brewery: cones are avoided as wide as the core hits them** (2026-12-01)
+  - Summary: Ground Pound, Carrot Breath and Gushing Brew were avoided as 35, 20 and 10 degree cones; the core takes every cone-target spell as 45 degrees to each side, so the rules now use that angle plus a margin (Carrot Breath also a lead for its sweep). Pure rule in `MopSsbPolicy.h` with tests, audit in `docs/dungeons/pandaria-ssb.md`.
+  - Why: Bots stepped to the edge of the retail angle and were hit by the cone they thought they had left.
 - **Temple of the Jade Serpent: Wash Away, Hydrolance blast, Jade Fire and Figments of Doubt** (2026-12-01)
   - Summary: Wash Away is now avoided as the quarter-turn cone the core really hits (plus 0.6 s of the beam's turn) with no height exemption; the Hydrolance ripple lane starts and ends where the pulses land, the blast points of the right and left side are avoided, and the zone stays live 800 ms after the ripples end; Jade Fire pools (Yu'lon's breath and the Jade Serpent wave trail) are avoided; while Bounds of Reality holds the Sha, every fighter that is not a healer attacks the Figment of Doubt closest to bursting, one on a healer first. Pure rules in `MopTjsPolicy.h` with tests, audit in `docs/dungeons/pandaria-tjs.md`.
   - Why: The beam was taken as 12 degrees wide, so bots stood on the edge of a 90 degree cone; the blast hit the melee ring right after the lane hazard ended; Jade Fire was not a hazard at all; figments were left to burst for the whole group (30 stacks, damage on everyone and 10 to 15 percent healing for the Sha).

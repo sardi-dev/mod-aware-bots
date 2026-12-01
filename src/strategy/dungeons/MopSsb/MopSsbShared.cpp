@@ -16,10 +16,10 @@
 //   - what THIS core casts: src/server/scripts/Pandaria/StormstoutBrewery/boss_*.cpp, plus the 5.4.8 DBC
 //     (SpellEffect / SpellRadius / SpellTargetRestrictions) for radii, cone angles and cast times used below.
 // Edges per boss (a mechanic the fork's script never casts has NO edge - see the issue comment for the gaps):
-//   Ook-Ook      Ground Pound cone (35 degrees, 30 yd, channeled at the victim); Rolling Barrel lanes (50k explosion)
-//   Hoptallus    Furlwind (8 yd spin), Carrot Breath (20 degree cone, 30 yd), lit Explosive Hoppers (10 yd, 5 s fuse),
+//   Ook-Ook      Ground Pound cone (45 degrees each side as the core hits it, 30 yd, channeled at the victim); Rolling Barrel lanes (50k explosion)
+//   Hoptallus    Furlwind (8 yd spin), Carrot Breath (45 degrees each side, sweeping, 30 yd), lit Explosive Hoppers (10 yd, 5 s fuse),
 //                skull on the nearest hopper
-//   Yan-Zhu      Blackout Brew (keep moving: 10 stacks stun for 10 s), Bloat/Gushing Brew cones (10 degrees, 8 yd),
+//   Yan-Zhu      Blackout Brew (keep moving: 10 stacks stun for 10 s), Bloat/Gushing Brew cones (45 degrees each side, 8 yd),
 //                skull on the Yeasty Brew Alementals
 
 #include "MopSsbShared.h"
@@ -89,8 +89,8 @@ void CollectOokOok(Player* bot, std::vector<Hazard>& out)
     }
 }
 
-// Hoptallus: Furlwind is a self-centred 8 yd spin that the boss cannot melee through, Carrot Breath a slowly turning
-// 20 degree cone, and every Explosive Hopper blows up 5 s after it lights its fuse.
+// Hoptallus: Furlwind is a self-centred 8 yd spin that the boss cannot melee through, Carrot Breath a sweeping
+// quarter-turn cone, and every Explosive Hopper blows up 5 s after it lights its fuse.
 void CollectHoptallus(Player* bot, std::vector<Hazard>& out)
 {
     if (Creature* hoptallus = bot->FindNearestCreature(NPC_HOPTALLUS, SCAN_RANGE, true))

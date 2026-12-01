@@ -16,16 +16,17 @@
 //   - what THIS core casts: src/server/scripts/Pandaria/StormstoutBrewery/boss_*.cpp, plus the 5.4.8 DBC
 //     (SpellEffect / SpellRadius / SpellTargetRestrictions) for radii, cone angles and cast times used below.
 // Edges per boss (a mechanic the fork's script never casts has NO edge - see the issue comment for the gaps):
-//   Ook-Ook      Ground Pound cone (35 degrees, 30 yd, channeled at the victim); Rolling Barrel lanes (50k explosion)
-//   Hoptallus    Furlwind (8 yd spin), Carrot Breath (20 degree cone, 30 yd), lit Explosive Hoppers (10 yd, 5 s fuse),
+//   Ook-Ook      Ground Pound cone (45 degrees each side as the core hits it, 30 yd, channeled at the victim); Rolling Barrel lanes (50k explosion)
+//   Hoptallus    Furlwind (8 yd spin), Carrot Breath (45 degrees each side, sweeping, 30 yd), lit Explosive Hoppers (10 yd, 5 s fuse),
 //                skull on the nearest hopper
-//   Yan-Zhu      Blackout Brew (keep moving: 10 stacks stun for 10 s), Bloat/Gushing Brew cones (10 degrees, 8 yd),
+//   Yan-Zhu      Blackout Brew (keep moving: 10 stacks stun for 10 s), Bloat/Gushing Brew cones (45 degrees each side, 8 yd),
 //                skull on the Yeasty Brew Alementals
 
 #ifndef PLAYERBOTS_MOPSSBSHARED_H
 #define PLAYERBOTS_MOPSSBSHARED_H
 
 #include "Define.h"
+#include "MopSsbPolicy.h"
 #include "BotGuid.h"
 #include <algorithm>
 #include <cmath>
@@ -60,23 +61,23 @@ constexpr uint32 SPELL_CARROT_BREATH = 112944;   // 3 s cast + 15 s aura, trigge
 constexpr uint32 SPELL_LIT_FUSE = 114290;        // on a Hopper from the moment it starts Explosive Brew
 constexpr uint32 SPELL_EXPLOSIVE_BREW = 114291;  // 5 s cast, 10 yd blast + knock down
 constexpr uint32 SPELL_BLACKOUT_BREW = 106851;   // stacking aura: +1 per second standing still, -1 moving
-constexpr uint32 SPELL_GUSHING_BREW = 106549;    // aura on the stalkers: 106560 every 500 ms (10 degree cone, 8 yd)
+constexpr uint32 SPELL_GUSHING_BREW = 106549;    // aura on the stalkers: 106560 every 500 ms (a cone of 8 yd)
 constexpr uint32 SPELL_CARBONATION = 115003;     // 3 s cast, then 20 s of silence + damage below caster z + 4.9 (spell_carbonation)
 constexpr uint32 SPELL_FIZZY_FLIGHT = 114459;    // aura from clicking a Fizzy Bubble: 20 s of flight (spell_fizzi_buble)
 constexpr uint32 SPELL_SUDSY = 114468;           // on every player when Yan-Zhu has the Sudsy brew: a jump becomes a high leap
 constexpr uint32 SPELL_BUBBLE_SHIELD = 106563;   // Yan-Zhu's aura: 10% damage reduction per bubble left
 
 // Geometry from the 5.4.8 DBC (SpellRadius / SpellTargetRestrictions) plus a margin where the shape moves.
-constexpr float GROUND_POUND_HALF_ANGLE = 0.48f;    // 106808 is a 35 degree cone; +10 degrees
+constexpr float GROUND_POUND_HALF_ANGLE = MopSsbPolicy::GROUND_POUND_HALF_ANGLE;  // the core hits 45 degrees each side
 constexpr float GROUND_POUND_LENGTH = 32.0f;        // 30 yd
 constexpr float BARREL_HALF_WIDTH = 3.5f;           // the barrel explodes within 3.3 yd of a unit; blast 3-5 yd
 constexpr float BARREL_FORWARD = 14.0f;
 constexpr float BARREL_BACK = 2.0f;
 constexpr float FURLWIND_RADIUS = 8.0f;             // 112993
-constexpr float CARROT_HALF_ANGLE = 0.49f;          // 112945 is a 20 degree cone; +18 degrees (the boss turns)
+constexpr float CARROT_HALF_ANGLE = MopSsbPolicy::CARROT_HALF_ANGLE;  // the core hits 45 degrees each side, and the beam sweeps
 constexpr float CARROT_LENGTH = 32.0f;              // 30 yd
 constexpr float HOPPER_BLAST_RADIUS = 10.0f;        // 114291
-constexpr float BLOAT_HALF_ANGLE = 0.23f;           // 106560 is a 10 degree cone; +8 degrees
+constexpr float BLOAT_HALF_ANGLE = MopSsbPolicy::BLOAT_HALF_ANGLE;  // the core hits 45 degrees each side
 constexpr float BLOAT_LENGTH = 10.0f;               // 8 yd
 
 constexpr uint32 BLACKOUT_MOVE_STACKS = 6;          // the 10th stack stuns for 10 s (spell_blackout_brew)
