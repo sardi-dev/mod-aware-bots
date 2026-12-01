@@ -2409,6 +2409,17 @@ AiPlayerbot.RandomBotsDisenchant = 0
 # Default: 3600
 AiPlayerbot.GatherSummarySeconds = 3600
 
+# Freed heap goes back to the operating system (glibc malloc_trim) once the startup wave is over and then from time to time.
+# The grids a bot leaves and the grids the travel caches touch at startup are freed inside the heap, and the allocator keeps
+# those pages resident (about 0.8 GB at 500 bots on the profiled run). Each trim writes one "[MEM] malloc_trim" line with the
+# resident size before and after. In minutes after the server started; 0 switches the trim off.
+# Default: 10
+AiPlayerbot.MemoryTrim.FirstMinutes = 10
+
+# Minutes between the later trims; 0 trims once only.
+# Default: 30
+AiPlayerbot.MemoryTrim.IntervalMinutes = 30
+
 # Random bots learn their professions like a player (BT-197): the factory only picks the pair; when a trainer of one of
 # those professions (or of a secondary skill) is within AltBotTrainerRange yards, they walk to it and pay for each rank
 # they can afford. Their skill rises only by gathering and crafting. With 0 random bots never learn a profession.

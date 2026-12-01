@@ -20,6 +20,7 @@
 #include "cs_playerbots.h"
 #include "Group.h"
 #include "LikingStore.h"
+#include "MemoryTrim.h"
 #include "Log.h"
 #include "Player.h"
 #include "ScriptMgr.h"
@@ -204,6 +205,8 @@ public:
         // Design decision 0033: the bots' auction visits work here for the same reason (strategy/actions/BotAuction.h).
         BotAuction::OnUpdate(diff);
         PlayerbotHolder::PollAbandonedLogins();
+        // Freed grid memory goes back to the system once the startup wave is over, then from time to time (MemoryTrim.h).
+        MemoryTrim::Update(diff);
 
         // LoA updated each master's bot sessions from the master's WorldSession::Update; here the world tick does it
         // for every master (bot sessions are owned by the module, not by World's session map).
