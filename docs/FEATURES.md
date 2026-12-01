@@ -72,6 +72,7 @@ The module builds on mod-playerbots for AzerothCore and the Legends of Azeroth 5
 | Feature | What it does | Source | State |
 |---------|--------------|--------|-------|
 | Raid strategies | Strategies for 20 raids, from Molten Core to the Ruby Sanctum, active only on their map; every spell id checked in the 5.4.8 data | `docs/raids.md` | not run live (mostly inherited) |
+| Terrace of Endless Spring | A strategy for the two normal difficulties (map 996): the protectors' kill order and add duties, Tsulong's Sunbeam turns and day healing, Lei Shi's Get Away, Hide and Protect, Sha of Fear's Wall of Light and shrines (In development) | `docs/raids/terrace-of-endless-spring.md`, `src/strategy/raids/ToES/`, `tests/test_toes_policy.cpp` | not run live |
 | Cheat audit | Every teleport, aura removal, forced kill and speed boost of the ported raid code was removed or turned into a walk | `docs/raids.md` ("Removed cheats" columns) | not run live |
 
 ## Classes and roles
