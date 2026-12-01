@@ -390,13 +390,14 @@ bool Engine::DoNextAction(Unit* unit, uint32 depth, bool minimal)
         LootObject loot = aiObjectContext->GetValue<LootObject>("loot target")->Get();
         WorldObject* lootObject = loot.IsEmpty() ? nullptr : loot.GetWorldObject(bot);
         SF_LOG_INFO("playerbots", "[FOLLOW] bot=%s leader=%s dist=%.1f far_for=%us follow=%s stay=%u moving=%u "
-                    "resting=%u minimal=%u loot=%u loot_dist=%.1f trigger=%s decision=%s",
+                    "resting=%u minimal=%u loot=%u loot_dist=%.1f regroup=%u casting=%u trigger=%s decision=%s",
                     bot->GetName().c_str(), followLeader->GetName().c_str(), followDistance,
                     unsigned(currentTime - followState.farSince),
                     !follow ? "none" : (follow->isUseful() ? "useful" : "not useful"),
                     uint32(botAI->HasStrategy("stay", BOT_STATE_NON_COMBAT)), uint32(bot->isMoving()),
                     uint32(followResting), uint32(minimal),
                     lootObject ? lootObject->GetEntry() : 0u, lootObject ? bot->GetDistance(lootObject) : 0.0f,
+                    uint32(botAI->DungeonRegroupDue()), uint32(bot->IsNonMeleeSpellCasted(false, false, true)),
                     defendTrigger.c_str(), defendDecision.c_str());
     }
 

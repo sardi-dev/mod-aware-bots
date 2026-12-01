@@ -6,6 +6,7 @@
 
 #include "BotTerrain.h"
 #include "BotVoice.h"
+#include "FoodRecovery.h"
 #include "Group.h"
 #include <vector>
 #include "Map.h"
@@ -109,9 +110,16 @@ bool FarFromMasterInInstanceTrigger::IsActive()
         bot->IsInWater())
         return false;
 
-    // A bot told to stay, or sitting to eat or drink, is behind on purpose.
-    if (botAI->HasStrategy("stay", botAI->GetState()) || bot->IsSitState())
+    // A bot told to stay, or sitting to eat or drink, is behind on purpose. A bot that sits with no food or drink aura
+    // (a sit left behind by a loot or a break) is not: the regroup stands it up and the walk below must count it.
+    if (botAI->HasStrategy("stay", botAI->GetState()))
         return false;
+    if (bot->IsSitState())
+    {
+        FoodRecoveryPolicy::Auras const auras = FoodRecovery::ReadAuras(bot);
+        if (auras.food || auras.drink)
+            return false;
+    }
 
     Player* master = InstanceMaster(botAI, bot);
     return master && !master->IsInCombat() && !bot->IsWithinDistInMap(master, BEHIND_DISTANCE);

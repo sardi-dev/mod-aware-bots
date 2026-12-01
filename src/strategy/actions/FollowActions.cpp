@@ -994,6 +994,26 @@ bool FollowAction::Execute(Event event)
         MovementPriority priority = botAI->GetState() == BOT_STATE_COMBAT ? MovementPriority::MOVEMENT_COMBAT : MovementPriority::MOVEMENT_NORMAL;
         moved = MoveTo(loc.GetMapId(), loc.GetPositionX(), loc.GetPositionY(), loc.GetPositionZ(), false, false, false,
             true, priority, true);
+
+        // The place behind the leader is walked with an exact path, and that move says false without a word when the path
+        // to the place is refused (FollowFallbackPolicy.h: the healer stood 44 s at 41 yd in the Slave Pens). A bot far
+        // from its leader then walks to the leader himself, the way the unstuck walk does after 15 s.
+        if (master && !bot->IsInCombat() && master->IsInWorld() && master->FindMap() == bot->FindMap() &&
+            !bot->GetTransport() && !master->GetTransport())
+        {
+            unsigned const nowMs = getMSTime();
+            float const leaderDistance = bot->GetDistance(master);
+            if (FollowFallbackPolicy::Due(fallback, moved, bot->isMoving(), leaderDistance, nowMs))
+            {
+                bool const second = MoveTo(master, FollowFallbackPolicy::ARRIVE_YARDS, priority);
+                if (FollowFallbackPolicy::LogDue(fallback, nowMs))
+                    SF_LOG_INFO("playerbots", "[FOLLOW] %s walks to %s: the place behind him %.1f yd away was not walked to, "
+                                "leader %.1f yd, result=%s", bot->GetName().c_str(), master->GetName().c_str(),
+                                bot->GetDistance(loc.GetPositionX(), loc.GetPositionY(), loc.GetPositionZ()),
+                                leaderDistance, second ? "walking" : "refused");
+                moved = moved || second;
+            }
+        }
     }
 
     if (Pet* pet = bot->GetPet())
