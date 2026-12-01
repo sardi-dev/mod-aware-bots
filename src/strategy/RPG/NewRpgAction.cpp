@@ -48,6 +48,7 @@
 #include "TravelMgr.h"
 #include <algorithm>
 #include <functional>
+#include <map>
 #include <queue>
 #include <unordered_map>
 #include <limits>
@@ -1141,8 +1142,10 @@ ErrandTargets FindErrandTargets(PlayerbotAI* botAI, Player* bot, ErrandPolicy::T
     // BT-323: Dual Talent Specialization for its PvP set is bought at a class trainer, like a player.
     bool const wantsDualSpec = BotPvpTalents::WantsDualSpec(bot);
     // BT-776: a recipe the bot knows would raise a skill: the station it needs (0 for none) is a target of the errand.
-    uint32 craftFocus = 0;
-    bool const craftWanted = BotCrafting::SkillVisitWanted(botAI, bot, craftFocus);
+    std::vector<uint32> craftFoci;
+    bool const craftWanted = BotCrafting::SkillVisitWanted(botAI, bot, craftFoci);
+    bool const craftNeedsStation = std::any_of(craftFoci.begin(), craftFoci.end(), [](uint32 f) { return f != 0; });
+    std::map<uint32, WorldObject*> stations;  // nearest town station of each kind the recipes need
     std::vector<Creature*> townFolk;
     std::list<Unit*> units;
     Skyfire::AnyUnitInObjectRangeCheck unitCheck(bot, ERRAND_RANGE);
@@ -1154,7 +1157,7 @@ ErrandTargets FindErrandTargets(PlayerbotAI* botAI, Player* bot, ErrandPolicy::T
         if (!creature || !creature->IsInWorld() || !creature->IsAlive() || creature->IsHostileTo(bot) ||
             creature->IsInCombat())
             continue;
-        if (craftWanted && craftFocus &&
+        if (craftNeedsStation &&
             creature->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_REPAIR | UNIT_NPC_FLAG_VENDOR | UNIT_NPC_FLAG_BANKER |
                                                     UNIT_NPC_FLAG_AUCTIONEER | UNIT_NPC_FLAG_INNKEEPER | UNIT_NPC_FLAG_TRAINER))
             townFolk.push_back(creature);
@@ -1194,25 +1197,40 @@ ErrandTargets FindErrandTargets(PlayerbotAI* botAI, Player* bot, ErrandPolicy::T
         if (object->GetGoType() == GAMEOBJECT_TYPE_MAILBOX)
             Keep(targets, Errand::Mailbox, object, bot);
         // The station is a real object in town (a cooking fire, an anvil, a forge) the core's spell focus check will find.
-        else if (craftWanted && craftFocus && object->GetGoType() == GAMEOBJECT_TYPE_SPELL_FOCUS &&
-                 object->GetGOInfo()->spellFocus.focusId == craftFocus &&
+        else if (craftNeedsStation && object->GetGoType() == GAMEOBJECT_TYPE_SPELL_FOCUS &&
+                 std::find(craftFoci.begin(), craftFoci.end(), object->GetGOInfo()->spellFocus.focusId) != craftFoci.end() &&
                  SkillCraftPolicy::FocusReachable(object->GetGOInfo()->spellFocus.dist))
             for (Creature* folk : townFolk)
                 if (object->GetExactDist(folk) <= CRAFT_TOWN_YARDS)
                 {
-                    Keep(targets, Errand::Craft, object, bot);
+                    WorldObject*& slot = stations[object->GetGOInfo()->spellFocus.focusId];
+                    if (!slot || bot->GetExactDist(object) < bot->GetExactDist(slot))
+                        slot = object;
                     break;
                 }
     }
-    // A recipe that needs no station is made in a corner of town where people wait: the inn, else a mailbox or the bank.
-    if (craftWanted && !craftFocus)
+    // The first kind of recipe (the surest skill point) with a place in this town: its station, or for a recipe that needs
+    // none a corner of town where people wait (the inn, else a mailbox or the bank).
+    for (uint32 focus : craftFoci)
     {
+        if (focus)
+        {
+            auto const station = stations.find(focus);
+            if (station != stations.end())
+            {
+                targets[size_t(Errand::Craft)] = station->second;
+                break;
+            }
+            continue;
+        }
         for (Errand corner : { Errand::Inn, Errand::Mailbox, Errand::Bank })
             if (targets[size_t(corner)])
             {
                 targets[size_t(Errand::Craft)] = targets[size_t(corner)];
                 break;
             }
+        if (targets[size_t(Errand::Craft)])
+            break;
     }
 
     town.needsRepair = BotRepair::NeedsRepair(bot);

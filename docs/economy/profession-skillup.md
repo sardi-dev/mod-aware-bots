@@ -91,7 +91,10 @@ works. The fix stays inside the earned-world rules:
   system) when a recipe it knows still gives a skill point and it carries the reagents. Needs (repair, vendor, trainer, mail)
   and a due auction visit come first; the visit comes before idle errands.
 * The visit goes to the station the recipe needs (a cooking fire, an anvil, a forge: a real object of the world with the
-  right spell focus, the core's own check) or, for a recipe that needs none, to the inn (else a mailbox or the bank).
+  right spell focus, the core's own check, standing within 40 yards of a vendor, innkeeper, banker, auctioneer, repairer
+  or trainer so a camp fire in the field never counts) or, for a recipe that needs none, to the inn (else a mailbox or
+  the bank). The kinds of recipe are tried best first (`SkillCraftPolicy::OrderedFoci`): a town without an anvil still
+  offers the inn for the bandages a smith can make.
 * At the spot the bot casts the recipe the core would let it cast (`CanCastSpell`: skill, station, tools, reagents,
   cooldown), as long as it still gives a point: orange before yellow before green, fewer reagents first, the lagging skill
   first (`SkillCraftPolicy::Choose`). The core takes the reagents and gives the skill point (`Player::UpdateCraftSkill`).

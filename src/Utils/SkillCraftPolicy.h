@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 // BT-776 (ADR 0016 and 0017): a random bot raises its crafting and secondary skills like a player does, by making things
@@ -128,6 +129,58 @@ inline Pick Choose(std::vector<Candidate> const& candidates, uint32_t stationsHe
         best.color = color;
     }
     return best;
+}
+
+// The stations a visit could go to, best first: the distinct `focus` values (0 for a recipe that needs none) of the recipes that
+// give a skill point, ordered by the surest point they offer, then by the fewest reagents, then by the focus id. A town
+// with no station for the first still has a place for the next.
+inline std::vector<uint32_t> OrderedFoci(std::vector<Candidate> const& candidates)
+{
+    struct Entry
+    {
+        uint32_t focus;
+        uint32_t chance;
+        uint32_t reagents;
+    };
+    std::vector<Entry> entries;
+    for (Candidate const& c : candidates)
+    {
+        if (!GivesSkill(c))
+            continue;
+        uint32_t const chance = ChancePercent(ColorOf(c.skillValue, c.yellowFrom, c.greyFrom));
+        bool found = false;
+        for (Entry& e : entries)
+            if (e.focus == c.focus)
+            {
+                found = true;
+                if (chance > e.chance || (chance == e.chance && c.reagentUnits < e.reagents))
+                {
+                    e.chance = chance;
+                    e.reagents = c.reagentUnits;
+                }
+            }
+        if (!found)
+            entries.push_back({ c.focus, chance, c.reagentUnits });
+    }
+
+    // Insertion sort: a bot has a handful of foci.
+    for (size_t i = 1; i < entries.size(); ++i)
+        for (size_t j = i; j > 0; --j)
+        {
+            Entry const& a = entries[j - 1];
+            Entry const& b = entries[j];
+            bool const swap = b.chance != a.chance ? b.chance > a.chance
+                            : b.reagents != a.reagents ? b.reagents < a.reagents
+                            : b.focus < a.focus;
+            if (!swap)
+                break;
+            std::swap(entries[j - 1], entries[j]);
+        }
+
+    std::vector<uint32_t> foci;
+    for (Entry const& e : entries)
+        foci.push_back(e.focus);
+    return foci;
 }
 
 // Visits ----------------------------------------------------------------------------------------------------------

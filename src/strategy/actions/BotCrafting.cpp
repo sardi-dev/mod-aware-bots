@@ -289,7 +289,7 @@ namespace
     {
         uint32 time = 0;
         bool wanted = false;
-        uint32 focus = 0;
+        std::vector<uint32> foci;
     };
 
     struct CachedPick
@@ -381,9 +381,9 @@ bool BotCrafting::SkillEnabled()
     return enabled;
 }
 
-bool BotCrafting::SkillVisitWanted(PlayerbotAI* botAI, Player* bot, uint32& focus)
+bool BotCrafting::SkillVisitWanted(PlayerbotAI* botAI, Player* bot, std::vector<uint32>& foci)
 {
-    focus = 0;
+    foci.clear();
     if (!SkillEnabled() || !sRandomPlayerbotMgr->IsRandomBot(bot) || !bot->IsAlive() || bot->InBattleground() ||
         bot->InArena())
         return false;
@@ -400,7 +400,7 @@ bool BotCrafting::SkillVisitWanted(PlayerbotAI* botAI, Player* bot, uint32& focu
         auto const plan = sPlans.find(bot->GetGUID());
         if (plan != sPlans.end() && SkillCraftPolicy::ElapsedMs(plan->second.time, now) < PLAN_CACHE_MS)
         {
-            focus = plan->second.focus;
+            foci = plan->second.foci;
             return plan->second.wanted;
         }
     }
@@ -410,17 +410,13 @@ bool BotCrafting::SkillVisitWanted(PlayerbotAI* botAI, Player* bot, uint32& focu
     if (SkillCraftPolicy::BagsHaveRoom(botAI->GetAiObjectContext()->GetValue<uint8>("bag space")->Get()))
     {
         std::vector<SkillCraftPolicy::Candidate> const list = KnownCandidates(bot);
-        SkillCraftPolicy::Pick const pick = SkillCraftPolicy::Choose(list, 0, true);
-        if (pick.found)
-        {
-            plan.wanted = true;
-            plan.focus = list[pick.index].focus;
-        }
+        plan.foci = SkillCraftPolicy::OrderedFoci(list);
+        plan.wanted = !plan.foci.empty();
     }
 
     std::lock_guard<std::mutex> guard(sVisitLock);
     sPlans[bot->GetGUID()] = plan;
-    focus = plan.focus;
+    foci = plan.foci;
     return plan.wanted;
 }
 

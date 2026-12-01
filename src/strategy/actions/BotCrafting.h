@@ -17,6 +17,8 @@
 #include "Action.h"
 #include "Define.h"
 
+#include <vector>
+
 class Player;
 class PlayerbotAI;
 
@@ -37,8 +39,9 @@ namespace BotCrafting
 
     // BT-776: whether this random bot should visit a crafting spot now: the switch is on, its last visit is long
     // enough ago, the bags have room, and a recipe it knows still gives it a skill point from the reagents it carries.
-    // `focus` is the station that recipe needs (SpellFocusObject id), 0 when it needs none. Kept per bot for a minute.
-    bool SkillVisitWanted(PlayerbotAI* botAI, Player* bot, uint32& focus);
+    // `foci` are the stations its recipes need (SpellFocusObject ids, 0 for a recipe that needs none), the surest skill
+    // point first, so a town without the first station can still offer the next. Kept per bot for a minute.
+    bool SkillVisitWanted(PlayerbotAI* botAI, Player* bot, std::vector<uint32>& foci);
 
     // The bot picked the visit as its errand; it may not pick it again for a few minutes if it never arrives.
     void OnVisitChosen(Player* bot);

@@ -200,3 +200,27 @@ TEST(skill_craft_a_station_must_be_reachable)
     CHECK(!FocusReachable(6));
     CHECK(!FocusReachable(2));
 }
+
+TEST(skill_craft_foci_come_best_first_and_once)
+{
+    // A bot that can make a bandage (yellow at 45) and two fire recipes (orange): the fire first, then no station.
+    Candidate fireA = CharredWolfMeat(5);
+    Candidate fireB = CharredWolfMeat(5);
+    fireB.spell = 2540;
+    std::vector<Candidate> list = {LinenBandage(45), fireA, fireB};
+    std::vector<uint32_t> const foci = OrderedFoci(list);
+    CHECK(foci.size() == 2);
+    CHECK(foci[0] == FOCUS_COOKING_FIRE);
+    CHECK(foci[1] == 0);
+
+    // Equal colour: the recipe with fewer reagents decides, then the lower focus id.
+    Candidate anvil = CharredWolfMeat(5);
+    anvil.focus = FOCUS_ANVIL;
+    anvil.reagentUnits = 4;
+    std::vector<Candidate> same = {anvil, CharredWolfMeat(5)};
+    CHECK(OrderedFoci(same)[0] == FOCUS_COOKING_FIRE);
+
+    // A grey recipe offers nothing.
+    CHECK(OrderedFoci({LinenBandage(70)}).empty());
+    CHECK(OrderedFoci({}).empty());
+}
