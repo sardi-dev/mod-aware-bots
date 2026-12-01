@@ -226,6 +226,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Gate of the Setting Sun: Strafing Run clearance read from the damage spell** (2026-12-01)
+  - Summary: The clearance around Ga'dok's lit lane stalkers looked up the radius on the aura 116298, which has none, and fell back to 6 yd plus margin; it now reads the 5 yd of the damage spell 116297 it ticks (6.5 yd clearance). Pure constants in `MopGssPolicy.h` with a test; the full audit of the dungeon is in `docs/dungeons/pandaria-gss.md` (22 rows right, one wrong, one missing: the Acid Bomb step-off).
+  - Why: Bots left a lane by more than the bomb reaches and spent the run moving instead of fighting.
 - **Shado-Pan Monastery: cones as wide as the core hits them, Parry Stance holds only attacks on Snowdrift** (2026-12-01)
   - Summary: Lightning Breath and Fists of Fury are avoided as 45 degrees to each side plus a margin (were 34 and 42 degrees). The Parry Stance multiplier held every harmful spell and every cure or interrupt cast of every bot; it now holds only a harmful action aimed at Master Snowdrift. Pure rules in `MopSpmPolicy.h` with tests, audit in `docs/dungeons/pandaria-spm.md`.
   - Why: The cone angles came from the retail spell data, which this core does not read; the broad hold stopped bots from dispelling, interrupting or hitting Snowdrift's students during the stance.

@@ -69,6 +69,7 @@
 
 #include "Define.h"
 #include "MopDungeonShared.h"
+#include "MopGssPolicy.h"
 #include "BotGuid.h"
 
 class Creature;
@@ -121,6 +122,7 @@ constexpr uint32 GSS_SPELL_SABOTAGE = 107268;
 constexpr uint32 GSS_SPELL_MUNITION_EXPLOSION_AURA = 107216;  // on the explosion bunnies while they run
 constexpr uint32 GSS_SPELL_STRAFING_RUN = 107342;
 constexpr uint32 GSS_SPELL_STRAFING_RUN_DMG = 116298;         // put on the lane stalkers by the strafing script
+constexpr uint32 GSS_SPELL_STRAFING_RUN_BLAST = 116297;       // the 5 yd damage it ticks every second
 constexpr uint32 GSS_SPELL_FRENZIED_ASSAULT = 107120;
 constexpr uint32 GSS_SPELL_BOMBARD = 120559;                  // Krik'thik Saboteur
 constexpr uint32 GSS_SPELL_FIXATE = 111723;

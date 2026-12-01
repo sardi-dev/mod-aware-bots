@@ -409,7 +409,9 @@ bool WorldInFlamesHazard(Player* bot, Hazard& out)
 // Ga'dok's Strafing Run: the lane stalkers carry the damage aura while the run is on; the boss itself flies the lane.
 bool StrafeHazard(Player* bot, Hazard& out)
 {
-    float const safe = ClampedRadius(GSS_SPELL_STRAFING_RUN_DMG, 6.0f, 3.0f, 10.0f) + 1.5f;
+    // The radius is on the damage spell the aura ticks, not on the aura.
+    float const safe = ClampedRadius(GSS_SPELL_STRAFING_RUN_BLAST, MopGssPolicy::STRAFE_BLAST_RADIUS, 3.0f, 10.0f) +
+                       MopGssPolicy::STRAFE_MARGIN;
     auto const lit = [](Creature* creature) { return creature->HasAura(GSS_SPELL_STRAFING_RUN_DMG); };
 
     Creature* nearest = NearestCreature(bot, GSS_NPC_STALKER_NORTH_SOUTH, GSS_SCAN, lit);
