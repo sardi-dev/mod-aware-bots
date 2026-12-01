@@ -84,8 +84,8 @@ Inventories agree (herbs +48 on 4 bots, metal and stone +41 on 2, leather -3).
 What is left is residue of the cheat era, and it is a fixed cohort: the 316 bots with a character guid up to 370 (created
 before the fix of 2026-11-16) hold every row that looks unearned. The 232 bots created since (guid above 370, 232 of 232
 with Blacksmithing and Enchanting) have value 1 and a rank cap of 75 on every row of those skills, Cooking and
-Fishing; First Aid shows up on 20 of 126 (bandages applied) and on 20 level 55 to 59 death knights (270, the class quest
-reward). In the old cohort Fishing has 315 of 315 rows above 1, 233 at the cap and 208 with a cap that is not a rank cap
+Fishing; First Aid is at 1 on 106 of the 126 that have it, and the other 20 are level 55 to 59 death knights (270, the
+class quest reward). In the old cohort Fishing has 315 of 315 rows above 1, 233 at the cap and 208 with a cap that is not a rank cap
 (80, 85 ... 330, always 5 times a level); the other skills have 17 such rows (Engineering 1, Enchanting 3, Skinning 3,
 Jewelcrafting 4, Inscription 3, Archaeology 3) and Tailoring, Engineering and Jewelcrafting values are high at every
 level. The earlier measure "fishing at value = cap on 287 of 329 bots" is this same cohort; nothing new joins it.
