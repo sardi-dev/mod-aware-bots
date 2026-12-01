@@ -4,8 +4,11 @@
 
 #include "BotTerrain.h"
 
+#include "DoorBarrierPolicy.h"
+
 #include "CellImpl.h"
 #include "GameObject.h"
+#include "GameObjectModel.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
 #include "Map.h"
@@ -13,38 +16,53 @@
 
 namespace
 {
-// A door model can be wide (the Deadmines Iron Clad Door box is 9 yd across): the grid is searched this far for a door.
-constexpr float BOT_DOOR_SEARCH_RADIUS = 12.0f;
+// A door model can be wide (the Deadmines Iron Clad Door box is 9 yd across, the Utgarde Keep forge fire slab 59 yd long):
+// the grid is searched this far around the hit for a door whose own model the ray cut.
+constexpr float BOT_DOOR_SEARCH_RADIUS = 40.0f;
 
-// BT-173: the hit counts as the door's only when it lies within this many yards of the door's own display box. Live
-// 2026-11-13 (Deadmines run 3) the ray hit the Defias Cannon, 2.5 to 4.6 yd from the cannon and 8 to 9.5 yd from the
-// door centre, and the old 10 yd test named the door for it; with the box test the cannon no longer reads as a door,
-// the path goes on to the door itself (a real closed door still stops the bot 2 yd short).
-constexpr float BOT_DOOR_HIT_MARGIN = 3.0f;
+// The ray ends a little past the hit, so the model the ray hit first counts and one only behind it does not.
+constexpr float BOT_DOOR_HIT_MARGIN = 0.5f;
 
-class ClosedDoorNearCheck
+class ClosedDoorOnRayCheck
 {
 public:
-    explicit ClosedDoorNearCheck(G3D::Vector3 const& point) : _point(point) { }
+    ClosedDoorOnRayCheck(G3D::Vector3 const& from, G3D::Vector3 const& hit, uint32 phaseMask)
+        : _from(from), _length((hit - from).magnitude() + BOT_DOOR_HIT_MARGIN), _phaseMask(phaseMask)
+    {
+        G3D::Vector3 const toHit = hit - from;
+        _direction = toHit.magnitude() > 1e-6f ? toHit / toHit.magnitude() : G3D::Vector3(1.0f, 0.0f, 0.0f);
+    }
 
     bool operator()(GameObject* go) const
     {
-        return go->GetGoType() == GAMEOBJECT_TYPE_DOOR && go->GetGoState() == GO_STATE_READY &&
-               go->IsInRange(_point.x, _point.y, _point.z, BOT_DOOR_HIT_MARGIN);
+        if (go->GetGoType() != GAMEOBJECT_TYPE_DOOR || go->GetGoState() != GO_STATE_READY)
+            return false;
+        // No model in the dynamic tree, or collision off (open): it cannot have been the hit.
+        GameObjectModel const* model = go->m_model;
+        if (!model || !model->isEnabled())
+            return false;
+        GameObjectTemplate const* info = go->GetGOInfo();
+        if (DoorBarrierPolicy::IsEffectDoodad(info ? info->name : std::string(), model->name))
+            return false;
+        float distance = _length;
+        return model->intersectRay(G3D::Ray::fromOriginAndDirection(_from, _direction), distance, true, _phaseMask);
     }
 
 private:
-    G3D::Vector3 _point;
+    G3D::Vector3 _from;
+    G3D::Vector3 _direction;
+    float _length;
+    uint32 _phaseMask;
 };
 }
 
-uint32 BotClosedDoorEntryNear(Player* bot, G3D::Vector3 const& point)
+uint32 BotClosedDoorEntryOnRay(Player* bot, G3D::Vector3 const& from, G3D::Vector3 const& hit)
 {
     if (!bot || !bot->IsInWorld())
         return 0;
     GameObject* door = nullptr;
-    ClosedDoorNearCheck check(point);
-    Skyfire::GameObjectLastSearcher<ClosedDoorNearCheck> searcher(bot, door, check);
-    bot->GetMap()->VisitGrid(point.x, point.y, BOT_DOOR_SEARCH_RADIUS, searcher);
+    ClosedDoorOnRayCheck check(from, hit, bot->GetPhaseMask());
+    Skyfire::GameObjectLastSearcher<ClosedDoorOnRayCheck> searcher(bot, door, check);
+    bot->GetMap()->VisitGrid(hit.x, hit.y, BOT_DOOR_SEARCH_RADIUS, searcher);
     return door ? door->GetEntry() : 0;
 }

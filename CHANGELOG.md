@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Forge fires and other effect doodads are not doors to the bots** (2026-12-01)
+  - Summary: A closed door-type object now blocks a bot's path only when the ray that hit cuts that object's own collision model (the core's `GameObjectModel::intersectRay`), not when the hit lies inside its display box, and never when its name or its model's names an effect (fire, flame, forge, steam, torch, beam, FX) without a barrier word (door, gate, wall, portcullis, field, ring ...). "Fire Wall", "Large Firewall Door", "Flame Walls" and "Fire Field" keep blocking (BT-812).
+  - Why: The Utgarde Keep forge fires are door-type objects whose closed collision is a slab 59 yards long; the display box (70 yards) named one of them for a hit 34 yards from its centre, and the tank stood 3 minutes at "closed door 186692" with "reach-failed: move refused" until the proof run aborted at pull 14.
 - **Crowd control: a controller out of sight stops at the mark's aggro radius, and says why it does not walk** (2026-12-01)
   - Summary: Out of sight of its mark a controller steps closer only down to the mark's aggro radius plus 4 yards (it used to go down to 12 yards, and once at that distance the shared reach walked it to contact); at that distance it stays and the tank pulls without that control. Spells that reach no farther than that distance (Sap) are not held back. The reach action writes one `[CC] <bot> reach <mob> want= now= los= moved= why=` line every 3 seconds, with the reason the shared reach gave when the controller did not walk (BT-811).
   - Why: Build 71 in Utgarde Keep: the hunter walked 55 to 22.5 yards toward her mark without sight and the group was in combat before the tank pulled; the mage stood at 44.7 yards for 7 seconds in sight of the mark and out of its spell's range, and nothing in the logs said why.

@@ -45,6 +45,10 @@
 - **Says why it waits** (good): after about 10 s of holding a ready mark, one party line naming the reason ("waiting for
   Emidan's mana", "waiting for Walkdraenei"), once per mark. Not done (gap 3). The healer already asks to drink
   (`DungeonChat`); the tank has only the 12 percent "Pulling, get ready" roll (`PullActions.cpp` `BotVoice::BEFORE_PULL`).
+- **Doors that are not doors** (core, BT-812, live check pending). The path check that stops a bot short of a closed door
+  (`BotPathBlockedByClosedDoor`, `BotClosedDoorEntryOnRay`) counts a door-type object only when the ray cuts its own collision
+  model, and not an effect doodad such as the Utgarde Keep forge fires (`Utils/DoorBarrierPolicy.h`: an effect word and no barrier
+  word in the object's or its model's name). Build 71 held the tank 3 minutes at one of them.
 - **Marks only** (core). The pull target is the skull (`RtiValue` default "skull"; `MarkedTargetReadyTrigger` falls back to
   the group's own icon when the "rti target" value cannot see the mark, because it wants sight). Other icons are not pulled.
   The moon (index 4) is the crowd control icon and the tank never attacks it (`TankTargetValue.cpp`

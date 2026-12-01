@@ -114,8 +114,11 @@ constexpr float BOT_DOOR_RAY_HEIGHT = 1.5f;
 
 // BT-166: the dynamic tree holds every game object model (cannons, levers, chests), not only doors, and a bot that
 // took a Deadmines cannon for a closed door stood still for two minutes (live 2026-11-13). A hit only blocks the
-// path when a closed door game object stands near the hit point. Returns that door's entry, or 0.
-uint32 BotClosedDoorEntryNear(Player* bot, G3D::Vector3 const& point);
+// path when a closed door game object's own collision model is cut by the ray that hit (BT-812: the display box of a
+// door-type flame doodad is 70 yd long and named the forge fire of Utgarde Keep for hits 34 yd from its centre), and
+// effect doodads such as the forge fires never count (DoorBarrierPolicy.h). `from` is the ray's start, `hit` its first
+// hit. Returns that door's entry, or 0.
+uint32 BotClosedDoorEntryOnRay(Player* bot, G3D::Vector3 const& from, G3D::Vector3 const& hit);
 
 template<class Points>
 inline bool BotPathBlockedByClosedDoor(Player* bot, Points const& path, size_t& segment, G3D::Vector3& hit,
@@ -129,12 +132,12 @@ inline bool BotPathBlockedByClosedDoor(Player* bot, Points const& path, size_t& 
         if (bot->GetMap()->getObjectHitPos(bot->GetPhaseMask(), a.x, a.y, a.z + BOT_DOOR_RAY_HEIGHT,
             b.x, b.y, b.z + BOT_DOOR_RAY_HEIGHT, x, y, z, 0.0f))
         {
-            G3D::Vector3 const point(x, y, z - BOT_DOOR_RAY_HEIGHT);
-            uint32 const entry = BotClosedDoorEntryNear(bot, point);
+            uint32 const entry = BotClosedDoorEntryOnRay(bot, G3D::Vector3(a.x, a.y, a.z + BOT_DOOR_RAY_HEIGHT),
+                                                         G3D::Vector3(x, y, z));
             if (!entry)
                 continue;
             segment = i - 1;
-            hit = point;
+            hit = G3D::Vector3(x, y, z - BOT_DOOR_RAY_HEIGHT);
             if (doorEntry)
                 *doorEntry = entry;
             return true;
