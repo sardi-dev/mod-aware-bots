@@ -51,18 +51,28 @@ constexpr bool WaitsForControls(unsigned awaited, unsigned set, long elapsedSeco
     return awaited > set && elapsedSeconds < long(CC_WAIT_SECONDS);
 }
 // A controller inside the distance of its spell but without sight of the mark (a castle corridor, a pillar) can neither
-// cast nor walk: the reach action sees it "in range" and stays put. Utgarde Keep proof run of 2026-12-01: the mage and the
-// hunter cast nothing in the 24 s between the marks and the pull. Without sight the walk asks for a distance a few yards
-// closer than now, never closer than the standoff (the pack's aggro radius is about 20 yd) and never farther than normal.
+// cast nor walk: the reach action sees it "in range" and stays put. Utgarde Keep proof run of 2026-12-01 (build 70): the mage
+// and the hunter cast nothing in the 24 s between the marks and the pull. Build 71 walked the hunter closer without sight
+// down to 12 yd and she woke the pack at 22.5 yd (the group was in combat before the tank pulled). The step closer therefore
+// stops at the mark's aggro radius plus a margin: out of sight at that distance the controller stays where it is and the
+// tank pulls without that control.
 constexpr float LOS_STEP_YARDS = 6.0f;
-constexpr float LOS_STANDOFF_YARDS = 12.0f;
-constexpr float ApproachFor(float standard, float distanceNow, bool inSight)
+constexpr float AGGRO_MARGIN_YARDS = 4.0f;
+constexpr float STANDOFF_SLACK_YARDS = 1.5f;
+// A spell that reaches no farther than the standoff (Sap, melee reach) is not held back by it.
+constexpr bool BoundedByStandoff(float standard, float standoff) { return standard > standoff; }
+constexpr float ApproachFor(float standard, float distanceNow, bool inSight, float standoff)
 {
-    if (inSight)
+    if (inSight || !BoundedByStandoff(standard, standoff))
         return standard;
     float const closer = distanceNow - LOS_STEP_YARDS;
-    float const floored = closer > LOS_STANDOFF_YARDS ? closer : LOS_STANDOFF_YARDS;
+    float const floored = closer > standoff ? closer : standoff;
     return floored < standard ? floored : standard;
+}
+// False when the controller has no sight and already stands at the standoff: the reach would walk it to contact.
+constexpr bool CanStepCloser(float standard, float distanceNow, bool inSight, float standoff)
+{
+    return inSight || !BoundedByStandoff(standard, standoff) || distanceNow > standoff + STANDOFF_SLACK_YARDS;
 }
 // A mark counts toward the wait unless it cannot show on the mob before the fight: a trap laid at the hunter's feet. A
 // launched trap lands on the mob and freezes it at once, so it is awaited when its controller has a launcher (BT-796).

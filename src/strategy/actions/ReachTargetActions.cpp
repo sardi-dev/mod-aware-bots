@@ -8,6 +8,7 @@
 #include "AttackersValue.h"
 #include "CcDutyTargetValue.h"
 #include "CrowdControlMarkPolicy.h"
+#include "Timer.h"
 #include "Event.h"
 #include "Group.h"
 #include "PlayerbotAIConfig.h"
@@ -100,9 +101,18 @@ bool ReachCcDutyTargetAction::Execute(Event event)
     if (!target)
         return false;
 
-    distance = CrowdControlMarkPolicy::ApproachFor(CcDuty::ApproachDistance(bot, target), bot->GetDistance(target),
-                                                   bot->IsWithinLOSInMap(target));
-    return ReachTargetAction::Execute(event);
+    distance = CcDuty::ReachDistance(bot, target);
+    bool const moved = ReachTargetAction::Execute(event);
+    // BT-811: why a controller did not walk before the pull; one line per few seconds.
+    uint32 const now = getMSTime();
+    if (!lastLogMs || now - lastLogMs >= CcDuty::DutyDiagMs)
+    {
+        lastLogMs = now ? now : 1;
+        SF_LOG_INFO("playerbots", "[CC] %s reach %s want=%.1f now=%.1f los=%d moved=%d why=%s", bot->GetName().c_str(),
+                    target->GetName().c_str(), distance, bot->GetDistance(target), bot->IsWithinLOSInMap(target) ? 1 : 0,
+                    moved ? 1 : 0, ReachFailure());
+    }
+    return moved;
 }
 
 bool ReachCcDutyTargetAction::isUseful()
@@ -111,8 +121,7 @@ bool ReachCcDutyTargetAction::isUseful()
     if (!target || !CcDuty::NeedsApproach(botAI))
         return false;
 
-    distance = CrowdControlMarkPolicy::ApproachFor(CcDuty::ApproachDistance(bot, target), bot->GetDistance(target),
-                                                   bot->IsWithinLOSInMap(target));
+    distance = CcDuty::ReachDistance(bot, target);
     return ReachTargetAction::isUseful();
 }
 

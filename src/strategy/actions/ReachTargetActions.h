@@ -60,6 +60,9 @@ public:
     std::string const GetTargetName() override { return "cc duty target"; }
     bool Execute(Event event) override;
     bool isUseful() override;
+
+private:
+    uint32 lastLogMs = 0;
 };
 
 class ReachPartyMemberToHealAction : public ReachTargetAction

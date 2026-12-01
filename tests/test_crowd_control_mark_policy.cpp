@@ -187,18 +187,30 @@ TEST(cc_mark_unset_controls_are_dropped_at_the_cap)
         CHECK(WaitsForControls(2, 1, t) != DropUnsetAtCap(2, 1, t));
 }
 
-TEST(cc_mark_controller_without_sight_walks_closer)
+TEST(cc_mark_controller_without_sight_walks_closer_but_not_into_the_aggro)
 {
     using namespace CrowdControlMarkPolicy;
+    float const aggro = 20.0f + AGGRO_MARGIN_YARDS;
     // In sight the normal distance stands.
-    CHECK(ApproachFor(25.0f, 20.0f, true) == 25.0f);
-    // Inside the spell's distance but without sight: the reach asks for a few yards closer than now (BT-796), so it moves.
-    CHECK(ApproachFor(25.0f, 20.0f, false) == 14.0f);
-    CHECK(ApproachFor(25.0f, 20.0f, false) < 20.0f);
-    // Never closer than the standoff, which stays outside the pack's aggro radius of about 20 yd for a caster at range.
-    CHECK(ApproachFor(25.0f, 14.0f, false) == LOS_STANDOFF_YARDS);
-    // Never farther than the normal distance: a long way off the walk keeps the usual stop.
-    CHECK(ApproachFor(25.0f, 60.0f, false) == 25.0f);
-    // Sap walks to melee reach whatever the sight.
-    CHECK(ApproachFor(5.0f, 20.0f, false) == 5.0f);
+    CHECK(ApproachFor(25.0f, 20.0f, true, aggro) == 25.0f);
+    CHECK(ApproachFor(35.0f, 50.0f, true, aggro) == 35.0f);
+    // Out of sight at 40 yd, a hunter's trap reaching 35: a step of 6 yd closer, not past the normal distance.
+    CHECK(ApproachFor(35.0f, 55.0f, false, aggro) == 35.0f);
+    CHECK(ApproachFor(35.0f, 40.0f, false, aggro) == 34.0f);
+    CHECK(ApproachFor(35.0f, 34.8f, false, aggro) < 34.8f);
+    // Never inside the aggro radius plus the margin: build 71's hunter walked to 22.5 yd and woke the pack.
+    CHECK(ApproachFor(35.0f, 27.0f, false, aggro) == aggro);
+    CHECK(ApproachFor(35.0f, 22.5f, false, aggro) == aggro);
+    // A controller at the standoff without sight stays: walking would be a walk to contact.
+    CHECK(CanStepCloser(35.0f, 40.0f, false, aggro));
+    CHECK(!CanStepCloser(35.0f, aggro, false, aggro));
+    CHECK(!CanStepCloser(35.0f, aggro + STANDOFF_SLACK_YARDS, false, aggro));
+    CHECK(CanStepCloser(35.0f, aggro + STANDOFF_SLACK_YARDS + 0.1f, false, aggro));
+    // In sight the controller always walks to its spell's distance.
+    CHECK(CanStepCloser(35.0f, aggro, true, aggro));
+    // Sap walks to melee reach whatever the sight and the standoff.
+    CHECK(ApproachFor(5.0f, 20.0f, false, aggro) == 5.0f);
+    CHECK(CanStepCloser(5.0f, 10.0f, false, aggro));
+    // A mage's Polymorph (30 yd, normal distance 25) is above the standoff of a mob with a 20 yd aggro radius.
+    CHECK(BoundedByStandoff(25.0f, aggro));
 }

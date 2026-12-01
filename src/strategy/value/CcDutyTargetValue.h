@@ -48,6 +48,10 @@ bool InControlRange(Player* bot, Unit* target);
 // spell's maximum range.
 float ApproachDistance(Player* bot, Unit* target);
 
+// The distance the reach action asks for: ApproachDistance, but out of sight a step closer than now and never inside the
+// mark's aggro radius plus a margin (BT-811).
+float ReachDistance(Player* bot, Unit* target);
+
 // True while this bot's duty target is out of the cast range of its control spell and nothing has been pulled yet.
 bool NeedsApproach(PlayerbotAI* botAI);
 
