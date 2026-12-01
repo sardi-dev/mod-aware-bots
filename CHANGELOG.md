@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Feature list names the far hand-in rules** (2026-12-01)
+  - Summary: `docs/FEATURES.md` has a row for the far hand-in wait and the shared far trip book, with their switches (BT-786, BT-787).
+  - Why: The public feature list names every feature the module has.
 - **Far hand-in trips that cannot reach an ender close it for all bots** (2026-12-01)
   - Summary: A hand-in trip of 2,000 yd or more (or over the sea) that ends because the bot could not get there (stuck on the way, stood still, the walk or the wait for a transport failed, no route to the continent) counts against the ender's spawn in a book shared by all bots. After 3 such trips with no far hand-in between, no bot starts a far trip to that spawn for 3 hours; the first trip after that is a try, and one more failure closes it again. A far hand-in clears the count. Bots near the ender are never held, and a quest with another ender spawn takes that one. One `[QUEST] far trips to ... are closed` line per closure. Pure rule in `FarTripBook.h` and `QuestHandInPolicy::NearestOpenSpawn` with tests; `AiPlayerbot.QuestFarHandInBookEnable` (default 1) (BT-787).
   - Why: 82 ender spawns had three or more failed trips and no hand-in in the 9.5 hours after build 70 (567 of the 1,279 give-ups): Thassarian 56 give-ups in 61 trips, Gidwin Goldbraids 24 of 27, Nyse 16 of 19, each bot proving the same road closed on its own. Replayed on that log the rule holds back 217 of the 788 failed far trips (17 hours of play) and 3 of the 18 far hand-ins.
