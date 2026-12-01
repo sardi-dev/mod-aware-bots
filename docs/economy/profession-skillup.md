@@ -194,3 +194,64 @@ WHERE a.username LIKE 'RNDBOT%' AND c.guid > 370 AND sp.spell IN (2018, 7411);
 4. Station arrivals: an empty visit writes no `[CRAFT]` line; count the errands with `[ERRAND]` debug on a named bot
    (`AiPlayerbot.DebugBots`), target type "craft".
 5. Cost: tick times in `[PMON]` unchanged (the visit adds nothing to bots that are not in town).
+
+## 6. The first-rank errand and the trainers (BT-778, `AiPlayerbot.RandomBotsEarnFirstRanks = 1`)
+
+Regular profession trainers teach the apprentice rank through the learn spells of shared lists: an `npc_trainer` row with a
+negative spell points at the list `entry = -spell`, and the core merges the list into the trainer when it loads
+(`ObjectMgr::LoadTrainerSpell`), so `GetNpcTrainerSpells` already returns it. Saru Steelfury (3355, Orgrimmar) has
+`-200401`, and list 200401 starts with 2020 (reqskill 164, cost 10, reqlevel 5), the learn spell that teaches Blacksmithing.
+Both factions have trainers; the errand is what was missing.
+
+How a random bot learns its stored pair (`ProfessionTrainerPolicy.h`, `BotTraining::FirstRankWanted`, `NewRpgWanderNpcAction`):
+
+1. **Wanted.** The first skill of the stored pair (`firstSkill`, `secondSkill`) that the bot does not have, while a primary
+   slot is free and it has 10 copper of free money (the reserve rules of `BudgetValues` apply). Kept per bot for a minute.
+2. **Errand.** `ErrandPolicy::Errand::Profession`, after the class trainer and before mail and idling. In a town the bot picks
+   the nearest trainer within 200 yards whose list teaches it that first rank now (`GetTrainerSpellState` green, the stored pair
+   allows it, level and slot). It stays 20 to 40 seconds and the existing training trigger buys the rank
+   (`[PROFESSION] ... learns skill=...` at INFO).
+3. **Far trainer.** With none in reach, it walks to the nearest friendly trainer on its own map within 1500 yards that teaches
+   that profession at its level (index of the trainer spawns built once from the world data, no per-tick scan), and the town
+   errand takes over 120 yards from it. The walk ends after 5 minutes, on a map change, or when the wandering status
+   ends (5 minutes); the next try, 6 minutes after the last, starts from where the bot stands, so a long way is walked in legs.
+   A trainer on another map is not walked to (no cross-map trip yet): that bot learns when its roaming brings it to a
+   town with a trainer.
+4. **Rank training** is the existing one (`BotTraining`, `AiPlayerbot.RandomBotsVisitTrainers`).
+
+Trainers by faction, read from the world data (`npc_trainer` with the references resolved, creature spawns with the nearest
+`game_tele` name). A profession is served when the trainer's list has its apprentice learn spell or skill-step spell:
+
+| Faction | Town | Trainers (entry) | Covers |
+|---------|------|------------------|--------|
+| Alliance | Goldshire (Elwynn) | Lien Farner (47384, template type 0, apprentice spells directly), Smith Argus, Adele Fielder, Helene Peltskinner | all 11 |
+| Alliance | Dolanaar (Teldrassil) | Iranis Shadebloom (47420), Cyndra Kindwhisper, Malorne Bladeleaf | all 11 |
+| Alliance | Honor Hold (Hellfire) | one trainer per profession (16823, 18771-18777, 18779, 18802, 30721) | all 11 |
+| Alliance | Valgarde, Valiance Keep (Northrend) | one trainer per profession | all 11 |
+| Alliance | Craftsmen's Terrace (Darnassus) | Me'lynn, Ainethil, Telonis, Taladan, Eladriel, Feyden Darkin, Aessa Silverdew | 7 (no Blacksmithing, Herbalism, Mining, Engineering) |
+| Alliance | The Great Forge (Ironforge) | Bengus Deepforge, Geofram Bouldertoe, Fimble Finespindle, Reyna Stonebranch, Jormund Stonebrow, Gimble Thistlefuzz, Balthus Stoneflayer, Elise Brightletter | 8 (no Alchemy, Engineering, Jewelcrafting) |
+| Alliance | Stormwind | Dwarven District, Mage Quarter, Old Town trainers (Therum Deepforge 5511, Simon Tanner 5564, Lilliam Sparkspindle 5518 and others) | spread over its quarters |
+| Horde | Brill (Tirisfal) | Nedric Sallow (47400), Faruza, Carolai Anise, Vance Undergloom | all 11 |
+| Horde | Razor Hill (Durotar) | Runda (47418), Dwukk, Krunn, Mukdrak | all 11 |
+| Horde | Bloodhoof Village (Mulgore) | Lalum Darkmane (47419), Chaw Stronghide, Yonn Deepcut | all 11 |
+| Horde | Vengeance Landing (Northrend) | one trainer per profession | all 11 |
+| Horde | The Drag (Orgrimmar) | Godan, Yelmak, Magar, Karolek, Thuwd, Roxxik, Muraga | 7 (no Blacksmithing, Mining, Jewelcrafting, Inscription; those are elsewhere in the city: Grommash Hold has Opuno Ironhorn 44781, Rento 44782, Hiwahi 44783, Jandi 3404, and Saru Steelfury 3355 stands at 2086, -4837) |
+| Horde | Thunder Bluff | Karn Stonehoof, Brek Stonehoof, Tepa, Una, Teg Dawnstrider, Komin Winterhoof, Mooranta, Engineer Palehoof, Nahari Cloudchaser | 9 (no Alchemy, Inscription) |
+| Horde | Thrallmar (Hellfire) | seven trainers | 7 |
+| Neutral | Shattrath: Aldor Rise, Scryers' Tier | one trainer per profession | all 11 |
+| Neutral | Dalaran | one trainer per profession | all 11 |
+| Neutral | Wandering Isle (map 860) | Whittler Dewei (57620, all 11), Elder Oakpaw (65043, 9) | Pandaren start |
+| Neutral | Jade Forest, Vale (map 870) | Len the Hammer, Lai the Spellpaw, Ni Gentlepaw, Mai the Jade Shaper, Inkmaster Wei and others | per profession |
+
+The three Horde and two Alliance "Profession Trainer" entries in the starting towns (47400, 47418, 47419, 47420, 47384) teach
+all eleven primary professions from one NPC, so a starting bot of either faction finds its pair in or next to its first
+town. Silvermoon (Court of the Sun, Royal Exchange), the Undercity (Magic, Rogues and Trade Quarters, Canals) and the Exodar
+(Crystal Hall) have their trainers in the quarters of the data, one per profession. How it was read: the core's own merge of
+`npc_trainer` (rows with a negative spell resolved to the list `entry = -spell`), the learn or skill-step spells whose
+effect is a primary profession skill (`SpellEffect.dbc`: effect 36 learning an effect 118 spell, or effect 118 itself),
+creature spawns of those entries in open-world maps (phase 0), the faction template's `ourMask`, and the nearest
+`game_tele` name within 250 yards.
+
+Re-measure when the switch goes on: `grep "\[PROFESSION\]" logs/world/Server.log` (goes to, walks to, no trainer, learns);
+census: bots with fewer than two primary skill rows should fall, and the new cohort's pairs should match their stored
+pair instead of 232 of 232 Blacksmithing and Enchanting (the existing rows need the reset in section 4).
