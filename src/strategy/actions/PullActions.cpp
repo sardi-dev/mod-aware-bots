@@ -26,6 +26,7 @@
 #include "PositionValue.h"
 #include "PathGenerator.h"
 #include "PullSightPolicy.h"
+#include "PullStandPolicy.h"
 #include "PullStrategy.h"
 #include "RtiTargetValue.h"
 
@@ -457,6 +458,13 @@ bool ReachPullAction::Execute(Event /*event*/)
     bool const inSight = bot->IsWithinLOSInMap(target);
     if (!inSight)
         reachDistance = std::min(reachDistance, ATTACK_DISTANCE);
+
+    // The place the walk ends, checked before the tank leaves the group for it (PullStandPolicy.h).
+    float const combatDistance = bot->GetCombatReach() + target->GetCombatReach();
+    if (RoomGuard(target, PullStandPolicy::StandDistance(inSight, GetPullReachDistance(bot, target, strategy) + combatDistance,
+                                                         ATTACK_DISTANCE + combatDistance)))
+        return true;
+
     if (ReachCombatTo(target, reachDistance))
         return true;
 
@@ -481,7 +489,108 @@ bool ReachPullAction::Execute(Event /*event*/)
     return false;
 }
 
-bool ReachPullAction::WalkToSightSpot(Unit* target)
+unsigned ReachPullAction::CountWakes(Unit* target, float x, float y, float z, std::string* first)
+{
+    // Eye height of a standing player, for the sight test from a creature to the stand.
+    constexpr float EYE_HEIGHT = 1.5f;
+    unsigned wakes = 0;
+    float nearest = 0.0f;
+    GuidVector const targets = AI_VALUE(GuidVector, "possible targets no los");
+    for (BotGuid const& guid : targets)
+    {
+        Unit* unit = botAI->GetUnit(guid);
+        Creature* creature = unit ? unit->ToCreature() : nullptr;
+        if (!creature || creature == target || !creature->IsAlive() || creature->IsInCombat() ||
+            creature->IsInEvadeMode() || creature->IsPet() || creature->IsTotem() || creature->IsCharmed() ||
+            !bot->IsHostileTo(creature))
+            continue;
+
+        float const distance = creature->GetDistance(x, y, z);
+        float const aggro = creature->GetAttackDistance(bot);
+        // The cheap tests first: the sight test only for a creature that is near enough to wake.
+        if (distance > aggro + PullStandPolicy::AGGRO_MARGIN_YARDS)
+            continue;
+        if (!PullStandPolicy::WakesAtStand(distance, aggro, creature->IsWithinLOS(x, y, z + EYE_HEIGHT),
+                                           creature->GetDistance(target), MarkedTargetReadyTrigger::IsBossMark(creature)))
+            continue;
+        if (!wakes || distance < nearest)
+        {
+            nearest = distance;
+            if (first)
+                *first = creature->GetName();
+        }
+        ++wakes;
+    }
+    return wakes;
+}
+
+bool ReachPullAction::RoomGuard(Unit* target, float standDistance)
+{
+    // A walk to a quiet spot is on its way: let it finish, the pull follows from there.
+    if (quietWalk)
+    {
+        if (bot->isMoving())
+            return true;
+        quietWalk = false;
+    }
+
+    time_t const now = time(nullptr);
+    if (uint64(target->GetGUID()) != roomMark)
+    {
+        roomMark = uint64(target->GetGUID());
+        roomHoldSince = 0;
+        roomHolding = false;
+        roomCheckAt = 0;
+    }
+    // One look a second: the tank stands or walks in between, and the creatures it reads are cached values.
+    if (roomHolding && roomCheckAt == now)
+        return true;
+    if (!roomHolding && roomCheckAt == now)
+        return false;
+    roomCheckAt = now;
+
+    PullStandPolicy::Point const stand = PullStandPolicy::StandPoint({ bot->GetPositionX(), bot->GetPositionY() },
+        { target->GetPositionX(), target->GetPositionY() }, standDistance);
+    std::string first;
+    unsigned const wakes = CountWakes(target, stand.x, stand.y, bot->GetPositionZ(), &first);
+    unsigned const held = roomHoldSince ? unsigned(now - roomHoldSince) : 0;
+
+    bool quietSpotFound = false;
+    if (wakes)
+        quietSpotFound = WalkToSightSpot(target, true);
+    PullStandPolicy::Step const step = PullStandPolicy::Decide(wakes, quietSpotFound, held);
+
+    if (step == PullStandPolicy::Step::QuietSpot)
+    {
+        quietWalk = true;
+        roomHolding = false;
+        return true;
+    }
+    if (step == PullStandPolicy::Step::Hold)
+    {
+        if (!roomHolding)
+        {
+            roomHolding = true;
+            if (!roomHoldSince)
+                roomHoldSince = now;
+            SF_LOG_INFO("playerbots", "[PULL] bot=%s target_entry=%u action=room hold result=holding wakes=%u nearest=%s "
+                        "stand=%.1f", bot->GetName().c_str(), target->GetEntry(), wakes, first.c_str(), standDistance);
+        }
+        if (bot->isMoving())
+            bot->StopMoving();
+        return true;
+    }
+    if (roomHolding)
+    {
+        roomHolding = false;
+        SF_LOG_INFO("playerbots", "[PULL] bot=%s target_entry=%u action=room hold result=released reason=%s held=%lds",
+                    bot->GetName().c_str(), target->GetEntry(), wakes ? "the cap passed, pulling anyway" : "the room is clear",
+                    long(now - roomHoldSince));
+    }
+    return false;
+}
+
+bool ReachPullAction::WalkToSightSpot(Unit* target, bool quiet)
 {
     time_t const now = time(nullptr);
     if (!PullSightPolicy::MaySearch(long(lastSightSearch), long(now)))
@@ -511,6 +620,8 @@ bool ReachPullAction::WalkToSightSpot(Unit* target)
         constexpr float EYE_HEIGHT = 1.5f;
         if (!target->IsWithinLOS(x, y, z + EYE_HEIGHT))
             continue;
+        if (quiet && CountWakes(target, x, y, z, nullptr))
+            continue;
         spots.push_back({ bot->GetExactDist(x, y, z), x, y, z });
     }
     std::sort(spots.begin(), spots.end(), [](Spot const& a, Spot const& b) { return a.distance < b.distance; });
@@ -531,9 +642,10 @@ bool ReachPullAction::WalkToSightSpot(Unit* target)
         if (!PullSightPolicy::PathIsShort(length, spot.distance))
             continue;
 
-        SF_LOG_INFO("playerbots", "[PULL] bot=%s target_entry=%u result=sight-spot walks %.1f yd to a spot %.1f yd from the "
-                    "mark that sees it (no sight from %.1f yd)", bot->GetName().c_str(), target->GetEntry(), length,
-                    target->GetExactDist(spot.x, spot.y, spot.z), bot->GetDistance(target));
+        SF_LOG_INFO("playerbots", "[PULL] bot=%s target_entry=%u result=%s walks %.1f yd to a spot %.1f yd from the "
+                    "mark that sees it (%.1f yd from the mark now)", bot->GetName().c_str(), target->GetEntry(),
+                    quiet ? "quiet-spot" : "sight-spot", length, target->GetExactDist(spot.x, spot.y, spot.z),
+                    bot->GetDistance(target));
         return MoveTo(target->GetMapId(), spot.x, spot.y, spot.z, false, false, false, false,
                       MovementPriority::MOVEMENT_COMBAT, true);
     }

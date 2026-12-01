@@ -101,8 +101,20 @@ private:
     time_t loggedAt = 0;
 
     // BT-333: walks to a spot round the mark from where it is in sight; false when none has sight and a short path.
-    bool WalkToSightSpot(Unit* target);
+    // quiet: only a spot where no creature outside the mark's pack wakes (PullStandPolicy.h).
+    bool WalkToSightSpot(Unit* target, bool quiet = false);
     time_t lastSightSearch = 0;
+
+    // The creatures outside the mark's pack that a stand at (x, y, z) wakes; `first` gets the name of the nearest.
+    unsigned CountWakes(Unit* target, float x, float y, float z, std::string* first);
+    // True when the walk to the stand must wait or has turned into a walk to a quiet spot: the caller does not walk.
+    bool RoomGuard(Unit* target, float standDistance);
+    // The room guard: once per second at most, the mark it holds for, since when, and the walk to a quiet spot.
+    time_t roomCheckAt = 0;
+    uint64 roomMark = 0;
+    time_t roomHoldSince = 0;
+    bool roomHolding = false;
+    bool quietWalk = false;
 };
 
 // BT-191: the tank walks up to a marked dungeon boss that is immune to players until it aggroes and wakes when someone

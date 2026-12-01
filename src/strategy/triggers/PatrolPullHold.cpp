@@ -8,9 +8,12 @@
 #include "BotGuid.h"
 #include "Creature.h"
 #include "Log.h"
+#include "CreatureGroups.h"
+#include "MarkPullPolicy.h"
 #include "MarkTriggers.h"
 #include "MotionMaster.h"
 #include "PatrolPullPolicy.h"
+#include "PullStandPolicy.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
@@ -25,6 +28,21 @@ constexpr uint32 SCAN_GAP_MS = 1000;
 // An earlier reading older than this is no reading (the creature left the list and came back).
 constexpr uint32 READING_MAX_AGE_MS = 5000;
 constexpr float MS_PER_SECOND = 1000.0f;
+
+// On a waypoint path or moving. The members of a patrolling pack follow their leader (creature_formations) and have no
+// path of their own, so they count when their leader walks (Underbog pull 22: Myrmidons and Warriors in one patrol).
+bool Walks(Creature* creature)
+{
+    auto const moves = [](Creature* walker)
+    {
+        return walker->GetMotionMaster()->GetCurrentMovementGeneratorType() == WAYPOINT_MOTION_TYPE || walker->isMoving();
+    };
+    if (moves(creature))
+        return true;
+    CreatureGroup* formation = creature->GetFormation();
+    Creature* leader = formation ? formation->getLeader() : nullptr;
+    return leader && leader != creature && leader->IsAlive() && !leader->IsInCombat() && moves(leader);
+}
 }  // namespace
 
 void PatrolPullHold::Scan(PlayerbotAI* botAI, Unit* target, uint32 nowMs)
@@ -33,6 +51,18 @@ void PatrolPullHold::Scan(PlayerbotAI* botAI, Unit* target, uint32 nowMs)
     threat = false;
     float bestDistance = 0.0f;
     std::unordered_map<uint64, Seen> next;
+
+    // The place the pull walk ends is a third source of distance: a mark the tank cannot see is walked to in melee reach,
+    // through the room (PullStandPolicy.h).
+    float const combat = tank->GetCombatReach() + target->GetCombatReach();
+    float const reach = MarkPullPolicy::PullReachDistance(botAI->GetRange("spell"), combat) + combat;
+    float const standYards = PullStandPolicy::StandDistance(tank->IsWithinLOSInMap(target), reach, ATTACK_DISTANCE + combat);
+    PullStandPolicy::Point const stand = PullStandPolicy::StandPoint({ tank->GetPositionX(), tank->GetPositionY() },
+        { target->GetPositionX(), target->GetPositionY() }, standYards);
+    unsigned considered = 0;
+    unsigned onPathCount = 0;
+    unsigned packSkipped = 0;
+    float nearestOnPath = -1.0f;
 
     GuidVector const targets = botAI->GetAiObjectContext()->GetValue<GuidVector>("possible targets no los")->Get();
     for (BotGuid const& guid : targets)
@@ -46,19 +76,26 @@ void PatrolPullHold::Scan(PlayerbotAI* botAI, Unit* target, uint32 nowMs)
 
         // A waypoint patrol counts even while it waits at a point; anything else only while it moves, so an idle member
         // of a pack does not.
+        ++considered;
         bool const boss = MarkedTargetReadyTrigger::IsBossMark(creature);
         MovementGeneratorType const movement = creature->GetMotionMaster()->GetCurrentMovementGeneratorType();
-        bool const onPath = movement == WAYPOINT_MOTION_TYPE || creature->isMoving() ||
-            (boss && movement == RANDOM_MOTION_TYPE);
+        bool const onPath = Walks(creature) || (boss && movement == RANDOM_MOTION_TYPE);
         if (!onPath)
             continue;
+        ++onPathCount;
 
         float const distanceToMark = creature->GetDistance(target);
         if (PatrolPullPolicy::PackMember(distanceToMark, boss))
+        {
+            ++packSkipped;
             continue;
+        }
 
-        // The nearer of the pull spot and the tank's stand: the creature may come to either.
-        float const distance = std::min(distanceToMark, tank->GetDistance(creature));
+        // The nearest of the pull spot, the tank's stand and the place the pull walk ends: the creature may come to any.
+        float const distance = std::min({ distanceToMark, tank->GetDistance(creature),
+            creature->GetDistance(stand.x, stand.y, tank->GetPositionZ()) });
+        if (nearestOnPath < 0.0f || distance < nearestOnPath)
+            nearestOnPath = distance;
         float previous = PatrolPullPolicy::NO_READING;
         float seconds = 0.0f;
         auto const earlier = seen.find(uint64(creature->GetGUID()));
@@ -83,6 +120,16 @@ void PatrolPullHold::Scan(PlayerbotAI* botAI, Unit* target, uint32 nowMs)
         patrolAggro = aggro;
     }
     seen.swap(next);
+
+    // One line per mark naming what the scan saw, so a pull without a hold shows whether anything was looked at (Underbog
+    // pull 22 had no line at all).
+    if (scanLoggedGuid != uint64(target->GetGUID()))
+    {
+        scanLoggedGuid = uint64(target->GetGUID());
+        SF_LOG_INFO("playerbots", "[PULL] bot=%s target_entry=%u action=patrol scan considered=%u walking=%u pack=%u "
+                    "nearest=%.1f stand=%.1f threat=%u", tank->GetName().c_str(), target->GetEntry(), considered,
+                    onPathCount, packSkipped, nearestOnPath, standYards, uint32(threat));
+    }
 }
 
 bool PatrolPullHold::Holds(PlayerbotAI* botAI, Unit* target)

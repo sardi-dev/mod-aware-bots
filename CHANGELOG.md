@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **The tank checks where a pull walk ends, and pulls from a quiet spot or waits** (2026-11-30)
+  - Summary: Before the tank walks to a mark it cannot reach or see, it counts the creatures outside the mark's pack that the end of that walk would wake (awake or asleep, in sight of the stand, inside their aggro radius plus 3 yards). If there are any it walks to a spot round the mark that sees it and wakes nobody and pulls from there; with no such spot it holds for up to 30 seconds and then pulls as before. The patrol hold also reads the distance from the walk's end, counts the followers of a patrolling pack, and writes one `[PULL] ... action=patrol scan` line per mark.
+  - Why: In Underbog the pull of the last Wrathfin room sent the tank into melee reach of a mark it could not see, through patrols and sleepers, and eleven elites joined within two seconds; the patrol hold wrote nothing.
 - **Ring of Frost kick: the cast reads as positive** (2026-11-30)
   - Summary: The core flags the Ring of Frost cast (a destination, no hostile target) as a positive spell, so the control check `!positive` kept it filler even with the point around the bot. A ground control now classifies as crowd control before that test (BT-762, follow-up).
   - Why: The rerun of the duel audit on build 68 showed `[PVPINT] ... spell=113724 class=filler ... onus=1 side=1`: the position test worked, the class did not.

@@ -37,6 +37,8 @@ private:
 
     std::unordered_map<uint64, Seen> seen;
     uint64 markGuid = 0;
+    // The mark the last scan line was written for.
+    uint64 scanLoggedGuid = 0;
     uint32 markEntry = 0;
     uint32 lastScanMs = 0;
     bool scanned = false;
