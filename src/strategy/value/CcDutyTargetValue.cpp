@@ -13,6 +13,7 @@
 #include "Map.h"
 #include "Log.h"
 #include "CrowdControlDutyPolicy.h"
+#include "DpsRotationMath.h"
 #include "Group.h"
 #include "Playerbots.h"
 #include "PlayerbotAIConfig.h"
@@ -44,6 +45,7 @@ constexpr uint32 SpellCyclone = 33786;
 constexpr uint32 SpellFreezingTrap = 1499;
 constexpr uint32 SpellSap = 6770;
 constexpr uint32 SpellShackleUndead = 9484;
+constexpr uint32 SpellTrapLauncher = 77769;
 
 ControlSpell const ControlSpells[] = {
     {CLASS_MAGE, Spell::Polymorph, SpellPolymorph, "polymorph"},
@@ -120,6 +122,9 @@ ControlSpell const* OwnSpell(Player* bot, Unit* target)
 
 float MaxRangeOf(ControlSpell const& spell, Player* bot)
 {
+    // BT-796: the trap itself has range 0 (it lies at the hunter's feet); the Trap Launcher throws it 40 yd.
+    if (spell.policy == Spell::FreezingTrap)
+        return DpsRotationMath::Hunter::FreezingTrapReach(bot->HasSpell(SpellTrapLauncher), bot->getLevel());
     SpellInfo const* info = sSpellMgr->GetSpellInfo(spell.spellId);
     return info ? info->GetMaxRange(false, bot) : 0.0f;
 }
@@ -141,6 +146,17 @@ uint64 ControllerGuid(Group* group, unsigned icon, Unit* mark)
         selection.Add({member->GetGUID(), eligible, PlayerBotSpec::IsTank(member), PlayerBotSpec::IsHeal(member)});
     }
     return selection.Guid();
+}
+
+// BT-796: the controller of a trap mark throws it with the Trap Launcher, so the trap lands on the mob and shows on it.
+bool ControllerLaunches(Group* group, unsigned icon, Unit* mark)
+{
+    uint64 const guid = ControllerGuid(group, icon, mark);
+    for (GroupReference* ref = group->GetFirstMember(); guid && ref; ref = ref->next())
+        if (Player* member = ref->GetSource())
+            if (member->GetGUID() == guid)
+                return member->HasSpell(SpellTrapLauncher) && member->getLevel() >= DpsRotationMath::Hunter::TRAP_LAUNCHER_LEVEL;
+    return false;
 }
 
 uint64 CachedControllerGuid(std::vector<Player*> const& members, unsigned icon, Unit* mark)
@@ -214,9 +230,6 @@ CrowdControlMarkPolicy::Type MarkType(Unit* unit)
         default: return Type::Other;
     }
 }
-
-// A trap lies where the hunter stands, so the mob shows no control before the fight: the square is not awaited.
-bool Awaited(unsigned icon) { return icon != CrowdControlDutyPolicy::SquareIcon; }
 
 bool IsCaster(Creature* creature)
 {
@@ -325,16 +338,37 @@ bool PrepareMarks(PlayerbotAI* ai, Unit* skull)
     {
         unsigned awaited = 0;
         unsigned set = 0;
+        bool awaitedMark[MAX_CONTROLS] = {};
         for (unsigned i = 0; i < state.count; ++i)
         {
             Unit* mob = ai->GetUnit(state.mobs[i]);
-            if (!mob || !mob->IsAlive() || !Awaited(state.icons[i]))
+            if (!mob || !mob->IsAlive() ||
+                !AwaitsControl(state.icons[i] == CrowdControlDutyPolicy::SquareIcon,
+                               ControllerLaunches(group, state.icons[i], mob)))
                 continue;
+            awaitedMark[i] = true;
             ++awaited;
             if (mob->HasBreakableByDamageCrowdControlAura())
                 ++set;
         }
-        return WaitsForControls(awaited, set, long(time(nullptr)) - state.started);
+        long const elapsed = long(time(nullptr)) - state.started;
+        if (DropUnsetAtCap(awaited, set, elapsed))
+        {
+            // The pull goes ahead: a mark whose control has not landed is dropped, so the mob is an ordinary target.
+            for (unsigned i = 0; i < state.count; ++i)
+            {
+                Unit* mob = ai->GetUnit(state.mobs[i]);
+                if (!awaitedMark[i] || !mob || mob->HasBreakableByDamageCrowdControlAura())
+                    continue;
+                if (group->GetTargetIcon(state.icons[i]) == state.mobs[i])
+                    group->SetTargetIcon(state.icons[i], tank->GetGUID(), ObjectGuid(uint64(0)), 0);
+                SF_LOG_INFO("playerbots", "[CC] %s releases the mark on %s (%u): the control did not land in %u s",
+                            tank->GetName().c_str(), mob->GetName().c_str(), mob->GetEntry(), unsigned(CC_WAIT_SECONDS));
+                state.mobs[i] = 0;
+            }
+            return false;
+        }
+        return WaitsForControls(awaited, set, elapsed);
     }
     // A human who marked anything from star to square has made the control plan; one who set only the skull (and the
     // cross) is led like a player and gets the tank's proposals (BT-715).
@@ -567,7 +601,21 @@ Unit* CcDutyTargetValue::Get()
     }
 
     Unit* unit = cachedGuid ? botAI->GetUnit(cachedGuid) : nullptr;
-    return unit && unit->IsAlive() ? unit : nullptr;
+    if (!unit || !unit->IsAlive())
+        return nullptr;
+
+    // BT-796: what the controller sees of its duty, so a proof run shows why nothing was cast (out of range, out of sight,
+    // moving, not in the non-combat engine). One line per DutyDiagMs.
+    if (!diagAtMs || now - diagAtMs >= CcDuty::DutyDiagMs)
+    {
+        diagAtMs = now ? now : 1;
+        Player* bot = botAI->GetBot();
+        SF_LOG_INFO("playerbots", "[CC] %s duty %s (%u) dist=%.1f los=%d inRange=%d moving=%d combat=%d ncCc=%d", bot->GetName().c_str(),
+                    unit->GetName().c_str(), unit->GetEntry(), bot->GetDistance(unit), bot->IsWithinLOSInMap(unit) ? 1 : 0,
+                    CcDuty::InControlRange(bot, unit) ? 1 : 0, bot->isMoving() ? 1 : 0, bot->IsInCombat() ? 1 : 0,
+                    botAI->HasStrategy("cc", BOT_STATE_NON_COMBAT) ? 1 : 0);
+    }
+    return unit;
 }
 
 Unit* CcDutyTargetValue::Calculate() { return botAI->GetUnit(DutyGuid(botAI)); }

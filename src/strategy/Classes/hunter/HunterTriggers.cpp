@@ -268,13 +268,34 @@ bool HunterCancelTravelAspectTrigger::IsActive()
     return (bot->HasAura(5118) || bot->HasAura(13159)) && !HunterCanUseTravelAspect(botAI);
 }
 
+namespace
+{
+constexpr uint32 SPELL_TRAP_LAUNCHER = 77769;
+
+// BT-796: a duty target of a hunter is always a Freezing Trap mark (the trap is its only control spell).
+bool HasTrapDuty(PlayerbotAI* botAI)
+{
+    return botAI->GetBot()->GetGroup() && botAI->GetAiObjectContext()->GetValue<Unit*>("cc duty target")->Get();
+}
+}  // namespace
+
 bool HunterTrapLauncherTrigger::IsActive()
 {
-    constexpr uint32 SPELL_TRAP_LAUNCHER = 77769;
-    if (!bot->IsInCombat() || !bot->HasSpell(SPELL_TRAP_LAUNCHER))
+    if (!bot->HasSpell(SPELL_TRAP_LAUNCHER))
         return false;
-    return DpsRotationMath::Hunter::KeepTrapLauncher(bot->getLevel(), BotSkill::Uses(bot, BotSkillMath::Tier::GOOD),
-        botAI->HasAura("trap launcher", bot));
+    bool const duty = HasTrapDuty(botAI);
+    if (!bot->IsInCombat() && !duty)
+        return false;
+    return DpsRotationMath::Hunter::LauncherWanted(true, bot->getLevel(), BotSkill::Uses(bot, BotSkillMath::Tier::GOOD),
+        duty, botAI->HasAura("trap launcher", bot));
+}
+
+bool FreezingTrapTrigger::IsActive()
+{
+    if (DpsRotationMath::Hunter::LauncherWanted(bot->HasSpell(SPELL_TRAP_LAUNCHER), bot->getLevel(),
+            BotSkill::Uses(bot, BotSkillMath::Tier::GOOD), HasTrapDuty(botAI), botAI->HasAura("trap launcher", bot)))
+        return false;
+    return HasCcTargetTrigger::IsActive();
 }
 
 bool HunterExplosiveTrapPackTrigger::IsActive()

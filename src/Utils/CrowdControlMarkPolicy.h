@@ -49,6 +49,29 @@ constexpr bool WaitsForControls(unsigned awaited, unsigned set, long elapsedSeco
 {
     return awaited > set && elapsedSeconds < long(CC_WAIT_SECONDS);
 }
+// A controller inside the distance of its spell but without sight of the mark (a castle corridor, a pillar) can neither
+// cast nor walk: the reach action sees it "in range" and stays put. Utgarde Keep proof run of 2026-12-01: the mage and the
+// hunter cast nothing in the 24 s between the marks and the pull. Without sight the walk asks for a distance a few yards
+// closer than now, never closer than the standoff (the pack's aggro radius is about 20 yd) and never farther than normal.
+constexpr float LOS_STEP_YARDS = 6.0f;
+constexpr float LOS_STANDOFF_YARDS = 12.0f;
+constexpr float ApproachFor(float standard, float distanceNow, bool inSight)
+{
+    if (inSight)
+        return standard;
+    float const closer = distanceNow - LOS_STEP_YARDS;
+    float const floored = closer > LOS_STANDOFF_YARDS ? closer : LOS_STANDOFF_YARDS;
+    return floored < standard ? floored : standard;
+}
+// A mark counts toward the wait unless it cannot show on the mob before the fight: a trap laid at the hunter's feet. A
+// launched trap lands on the mob and freezes it at once, so it is awaited when its controller has a launcher (BT-796).
+constexpr bool AwaitsControl(bool trapMark, bool controllerLaunches) { return !trapMark || controllerLaunches; }
+// At the cap a control that has not landed is dropped: the marked mob would join the pull while the tank and the damage
+// dealers leave it alone (the moon is a kill exclusion), and a late cast in the fight only costs the group more.
+constexpr bool DropUnsetAtCap(unsigned awaited, unsigned set, long elapsedSeconds)
+{
+    return awaited > set && elapsedSeconds >= long(CC_WAIT_SECONDS);
+}
 // Once the fight is on and every attacker that is not under control is gone, the controlled mobs become kill targets.
 constexpr bool ReleaseDue(bool fightStarted, bool skullGone, unsigned uncontrolledAttackers, unsigned controlsAlive,
                           long clearSince, long now)

@@ -175,3 +175,24 @@ TEST(warlock_dots_refresh_in_a_window_only_for_experts)
     CHECK(DOT_REFRESH_MS > 1500);
     CHECK(DOT_REFRESH_MS < 18000 * 4 / 10);
 }
+
+TEST(hunter_trap_launcher_goes_on_before_the_pull_for_a_trap_duty)
+{
+    using namespace DpsRotationMath::Hunter;
+    // Out of combat the duty alone decides, whatever the tier (BT-796).
+    CHECK(LauncherWanted(true, TRAP_LAUNCHER_LEVEL, false, true, false));
+    CHECK(LauncherWanted(true, TRAP_LAUNCHER_LEVEL, true, false, false));
+    CHECK(!LauncherWanted(true, TRAP_LAUNCHER_LEVEL, false, false, false));
+    // Already up, not learned yet or too low: nothing to cast, and the trap never waits for a launcher it cannot get.
+    CHECK(!LauncherWanted(true, TRAP_LAUNCHER_LEVEL, true, true, true));
+    CHECK(!LauncherWanted(false, TRAP_LAUNCHER_LEVEL, true, true, false));
+    CHECK(!LauncherWanted(true, TRAP_LAUNCHER_LEVEL - 1, true, true, false));
+}
+
+TEST(hunter_freezing_trap_reach_follows_the_launcher)
+{
+    using namespace DpsRotationMath::Hunter;
+    CHECK(FreezingTrapReach(true, TRAP_LAUNCHER_LEVEL) == TRAP_LAUNCH_RANGE_YD);
+    CHECK(FreezingTrapReach(true, TRAP_LAUNCHER_LEVEL - 1) == 0.0f);
+    CHECK(FreezingTrapReach(false, 90) == 0.0f);
+}

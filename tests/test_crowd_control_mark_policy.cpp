@@ -108,3 +108,43 @@ TEST(cc_mark_release_when_only_controlled_mobs_stand)
     CHECK(ReleaseDue(true, true, 0, 2, 100, 100 + RELEASE_SECONDS));
     CHECK(ReleaseDue(true, true, 0, 1, 100, 200));
 }
+
+TEST(cc_mark_trap_is_awaited_only_when_launched)
+{
+    using namespace CrowdControlMarkPolicy;
+    // BT-796: a launched trap freezes the mob before the pull, so the tank waits for it; a trap at the hunter's feet shows nothing.
+    CHECK(AwaitsControl(false, false));
+    CHECK(AwaitsControl(false, true));
+    CHECK(AwaitsControl(true, true));
+    CHECK(!AwaitsControl(true, false));
+}
+
+TEST(cc_mark_unset_controls_are_dropped_at_the_cap)
+{
+    using namespace CrowdControlMarkPolicy;
+    // The owner's wait is 8 s: at the cap a control that has not landed no longer holds the pull and the mark goes.
+    CHECK(!DropUnsetAtCap(2, 2, 100));
+    CHECK(!DropUnsetAtCap(0, 0, 100));
+    CHECK(!DropUnsetAtCap(1, 0, long(CC_WAIT_SECONDS) - 1));
+    CHECK(DropUnsetAtCap(1, 0, long(CC_WAIT_SECONDS)));
+    CHECK(DropUnsetAtCap(2, 1, long(CC_WAIT_SECONDS) + 3));
+    // The wait and the drop are one boundary: exactly one of them is true for an unmet wait.
+    for (long t = 0; t < 20; ++t)
+        CHECK(WaitsForControls(2, 1, t) != DropUnsetAtCap(2, 1, t));
+}
+
+TEST(cc_mark_controller_without_sight_walks_closer)
+{
+    using namespace CrowdControlMarkPolicy;
+    // In sight the normal distance stands.
+    CHECK(ApproachFor(25.0f, 20.0f, true) == 25.0f);
+    // Inside the spell's distance but without sight: the reach asks for a few yards closer than now (BT-796), so it moves.
+    CHECK(ApproachFor(25.0f, 20.0f, false) == 14.0f);
+    CHECK(ApproachFor(25.0f, 20.0f, false) < 20.0f);
+    // Never closer than the standoff, which stays outside the pack's aggro radius of about 20 yd for a caster at range.
+    CHECK(ApproachFor(25.0f, 14.0f, false) == LOS_STANDOFF_YARDS);
+    // Never farther than the normal distance: a long way off the walk keeps the usual stop.
+    CHECK(ApproachFor(25.0f, 60.0f, false) == 25.0f);
+    // Sap walks to melee reach whatever the sight.
+    CHECK(ApproachFor(5.0f, 20.0f, false) == 5.0f);
+}

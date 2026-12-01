@@ -7,6 +7,7 @@
 
 #include "AttackersValue.h"
 #include "CcDutyTargetValue.h"
+#include "CrowdControlMarkPolicy.h"
 #include "Event.h"
 #include "Group.h"
 #include "PlayerbotAIConfig.h"
@@ -99,7 +100,8 @@ bool ReachCcDutyTargetAction::Execute(Event event)
     if (!target)
         return false;
 
-    distance = CcDuty::ApproachDistance(bot, target);
+    distance = CrowdControlMarkPolicy::ApproachFor(CcDuty::ApproachDistance(bot, target), bot->GetDistance(target),
+                                                   bot->IsWithinLOSInMap(target));
     return ReachTargetAction::Execute(event);
 }
 
@@ -109,7 +111,8 @@ bool ReachCcDutyTargetAction::isUseful()
     if (!target || !CcDuty::NeedsApproach(botAI))
         return false;
 
-    distance = CcDuty::ApproachDistance(bot, target);
+    distance = CrowdControlMarkPolicy::ApproachFor(CcDuty::ApproachDistance(bot, target), bot->GetDistance(target),
+                                                   bot->IsWithinLOSInMap(target));
     return ReachTargetAction::isUseful();
 }
 

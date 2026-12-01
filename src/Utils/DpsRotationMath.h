@@ -135,6 +135,21 @@ inline bool KeepTrapLauncher(std::uint8_t level, bool goodTier, bool launcherUp)
     return goodTier && level >= TRAP_LAUNCHER_LEVEL && !launcherUp;
 }
 
+// BT-796: the Underbog run of 2026-12-01 (build 70) launched Freezing Trap (60192) 13 and 16 seconds after the control mark,
+// after the pull. The launcher was switched on in combat only, and the trap lies at the hunter's feet without it (range 0), so
+// the hunter cast nothing before the pull. A hunter that holds a trap duty switches the launcher on at once, out of combat too,
+// whatever its tier, and lays no trap before it is up (a trap laid at the hunter's feet is spent on a mob 30 yd away).
+inline bool LauncherWanted(bool knowsLauncher, std::uint8_t level, bool goodTier, bool trapDuty, bool launcherUp)
+{
+    return knowsLauncher && level >= TRAP_LAUNCHER_LEVEL && !launcherUp && (goodTier || trapDuty);
+}
+
+// How far a Freezing Trap reaches: a launcher throws it 40 yd, without one it lands at the hunter's feet (range 0).
+constexpr float FreezingTrapReach(bool knowsLauncher, std::uint8_t level)
+{
+    return knowsLauncher && level >= TRAP_LAUNCHER_LEVEL ? TRAP_LAUNCH_RANGE_YD : 0.0f;
+}
+
 inline bool ExplosiveTrapAtPack(bool expert, bool launcherUp, unsigned packAroundTarget, float targetDistance)
 {
     return expert && launcherUp && packAroundTarget >= TRAP_PACK && targetDistance > 0.0f &&

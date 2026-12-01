@@ -131,6 +131,9 @@ class FreezingTrapTrigger : public HasCcTargetTrigger
 {
 public:
     FreezingTrapTrigger(PlayerbotAI* botAI) : HasCcTargetTrigger(botAI, "freezing trap") {}
+
+    // BT-796: no trap before the Trap Launcher is up (it would lie at the hunter's feet).
+    bool IsActive() override;
 };
 
 class ScareBeastTrigger : public HasCcTargetTrigger

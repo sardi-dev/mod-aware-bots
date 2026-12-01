@@ -18,6 +18,7 @@ class Unit;
 // CrowdControlDutyPolicy. These helpers connect that policy to the live group.
 namespace CcDuty
 {
+constexpr uint32 DutyDiagMs = 3000;
 // Prepare and maintain tank-owned control marks.
 bool PrepareMarks(PlayerbotAI* botAI, Unit* skull);
 void UpdateMarks(PlayerbotAI* botAI);
@@ -74,6 +75,7 @@ public:
 private:
     uint64 cachedGuid = 0;
     uint32 cachedAtMs = 0;
+    uint32 diagAtMs = 0; // last [CC] duty line, one per few seconds
 };
 
 #endif

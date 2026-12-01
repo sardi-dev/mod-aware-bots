@@ -193,8 +193,12 @@ finishing, DoT spreading) on top.
 - The marks end the way a pack ends: with the skull dead and no uncontrolled attacker for 2 s the tank clears the marks and the
   group kills the controlled mobs (the moon was a kill exclusion for good, so the group would have stood idle while the mage
   renewed the sheep); a mark whose controller died or can no longer cast (Sap in combat) is cleared at once (`[CC] ... releases`).
-- Not done: the hunter's trap lands at the hunter's feet (range 0 in the data), so it freezes a mob only if it walks over it;
-  Trap Launcher aiming is a class fix that waits for the owner's in-game test.
+- BT-796 (2026-12-01, build 70 proof runs): the hunter switches Trap Launcher on before the pull when it holds the square
+  (out of combat, any tier) and casts no trap before it is up, so the trap lands on the mob (reach 40 yd) and the tank awaits it
+  like a Polymorph. A controller inside its spell distance but out of sight walks 6 yd closer, not inside 12 yd (the reach action
+  used to see it "in range" and stand still). At the 8 s cap a control that has not landed loses its mark (`[CC] ... the control
+  did not land in 8 s`). `[CC] <bot> duty ...` lines (every 3 s) give distance, sight, range, movement and the engine of a
+  controller. Not verified live: that the stand-still came from sight (the diagnostic line decides).
 
 ### Proposed duty (design)
 - Core: the first ready interrupter on the current target kicks every cast of 1.5 s or more that can be interrupted

@@ -147,6 +147,9 @@ void HunterCcStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
         "scare beast", NextAction::array(0, new NextAction("scare beast on cc", ACTION_HIGH + 3), nullptr)));
     triggers.push_back(new TriggerNode(
         "freezing trap", NextAction::array(0, new NextAction("freezing trap", ACTION_HIGH + 3), nullptr)));
+    // BT-796: the launcher goes on before the pull when the hunter holds a trap duty (this strategy runs out of combat too).
+    triggers.push_back(new TriggerNode(
+        "hunter trap launcher", NextAction::array(0, new NextAction("trap launcher", ACTION_HIGH + 4), nullptr)));
     // BT-165: before the pull walk to cast range of the marked target; the cast outranks this once in range.
     triggers.push_back(new TriggerNode("cc duty approach",
                                        NextAction::array(0, new NextAction("reach cc duty target", ACTION_HIGH + 1), nullptr)));
