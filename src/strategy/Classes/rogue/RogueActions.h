@@ -29,6 +29,7 @@ public:
     CastSprintAction(PlayerbotAI* botAI) : CastBuffSpellAction(botAI, "sprint") {}
 
     std::string const GetTargetName() override { return "self target"; }
+    bool isUseful() override;  // BT-761: in a 1v1 the engine's speed rule casts it
 };
 
 // Shuriken Toss (114014) is a talent and the rogue's only ranged pull spell; see RoguePullStrategy.

@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Duel openers: ticks like combat from the countdown, rogue Stealth and Sprint** (2026-11-30)
+  - Summary: A bot with an accepted duel decides at the combat pace (500 ms) from the countdown on, instead of the 1 to 3 s (2 to 20 s in a rest area) of a bot out of combat. The rogue class chain no longer tries Stealth in combat (20 to 30 refused casts per duel) and leaves Sprint to the 1v1 engine's speed rule, so it is no longer spent in melee range in the first tick. Pure rules in `src/Utils/DuelPacePolicy.h` with tests (BT-760, BT-761).
+  - Why: The duel audit of 2026-11-30 (`docs/duels/audit-2026-11-30.md`) measured the first action of a caster 1 to 4 s after the fight began, with 3 s between AI ticks while a rogue stood on it, and a rogue chasing a Blinking mage with no Sprint left.
 - **A far member walks to the leader when its formation place cannot be walked to** (2026-11-30)
   - Summary: Out of combat, more than 30 yards from the leader and standing, a follower whose move to its place behind the leader did not start now walks to within 8 yards of the leader himself, at most every 2 seconds, with one `[FOLLOW]` line per 20 seconds. The `[FOLLOW]` sample line also names `regroup` and `casting`, and a bot that sits without a food or drink aura no longer counts as behind on purpose for the unstuck walk.
   - Why: In the Slave Pens proof run of build 67 the healer stood 44 seconds at 41 yards from the leader, healthy and out of combat, with no log line from the follow, the unstuck walk or the regroup, and the run aborted on "group did not regroup".

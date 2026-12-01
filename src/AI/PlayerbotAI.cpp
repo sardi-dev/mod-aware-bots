@@ -63,6 +63,7 @@
 #include "MotionMaster.h"
 #include "MoveSpline.h"
 #include "MovementPacing.h"
+#include "DuelPacePolicy.h"
 #include "MoveSplineInit.h"
 #include "Player.h"
 #include "PositionValue.h"
@@ -708,6 +709,12 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
     }
 }
 
+bool PlayerbotAI::InAcceptedDuel() const
+{
+    return DuelPace::DuelAccepted(bot->duel != nullptr, bot->duel && bot->duel->opponent != nullptr,
+                                  bot->duel ? std::int64_t(bot->duel->startTimer) : 0);
+}
+
 uint32 PlayerbotAI::GetReactDelay()
 {
     uint32 base = sPlayerbotAIConfig->reactDelay;  // Default 100(ms)
@@ -728,7 +735,7 @@ uint32 PlayerbotAI::GetReactDelay()
         if (sPlayerbotAIConfig->fastReactInBG && inBG)
             return base;
 
-        bool inCombat = bot->IsInCombat();
+        bool inCombat = DuelPace::PacesLikeCombat(bot->IsInCombat(), false, InAcceptedDuel());
 
         if (!inCombat)
             return base * 10.0f;
@@ -761,8 +768,10 @@ uint32 PlayerbotAI::GetReactDelay()
         }
     }
 
-    // When in combat, return 5 times the base
-    if (bot->IsInCombat() || _currentState == BOT_STATE_COMBAT)
+    // When in combat, return 5 times the base. A bot in an accepted duel counts (BT-760): the duel sets no combat flag
+    // before the first hit, and the 1 to 3 s (2 to 20 s resting) tick of a bot out of combat left a caster standing for
+    // the first seconds of the fight.
+    if (DuelPace::PacesLikeCombat(bot->IsInCombat(), _currentState == BOT_STATE_COMBAT, InAcceptedDuel()))
     {
         multiplier = 5.0f;
         return base * multiplier;

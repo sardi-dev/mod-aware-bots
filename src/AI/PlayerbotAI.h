@@ -364,6 +364,8 @@ public:
     bool CanMove();
 
     uint32 GetReactDelay();
+    // A duel with an accepted countdown or a started fight (BT-760: it paces the AI ticks like combat).
+    bool InAcceptedDuel() const;
     void InterruptSpell();
     virtual bool IsInterruptableSpellCasting(Unit* player, std::string const spell);
     bool canDispel(SpellInfo const* spellInfo, uint32 dispelType);

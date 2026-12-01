@@ -6,6 +6,8 @@
 #include "RogueActions.h"
 #include "BotSkill.h"
 #include "DpsRotationMath.h"
+#include "DuelPacePolicy.h"
+#include "OneVsOne.h"
 #include "RogueTriggers.h"
 #include "RogueFinishingActions.h"
 
@@ -17,10 +19,21 @@
 // #742 (AC Ai/Class/Rogue/Action/RogueActions.cpp:21-27): no Stealth when the current target is spell distance or more away.
 bool CastStealthAction::isUseful()
 {
+    // BT-761: the core refuses Stealth in combat; the chain tried it on every tick of a duel.
+    if (!DuelPace::StealthWorthTrying(bot->IsInCombat()))
+        return false;
     Unit* target = AI_VALUE(Unit*, "current target");
     if (target && bot->GetDistance(target) >= sPlayerbotAIConfig->spellDistance)
         return false;
     return true;
+}
+
+// BT-761: Sprint went off in the first tick of every duel, in melee range (the "enemy out of melee" chain and the stealthed
+// strategy's buff edge). The 1v1 engine casts a speed spell when the gap has stayed open (OneVsOnePolicy SPEED), and the
+// dungeon and open-world chains stay as they were.
+bool CastSprintAction::isUseful()
+{
+    return CastBuffSpellAction::isUseful() && DuelPace::ClassSpeedAllowed(OneVsOneGlue::Owns(botAI, bot));
 }
 
 bool CastStealthAction::isPossible()
