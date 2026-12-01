@@ -2385,6 +2385,12 @@ AiPlayerbot.AltBotsVisitTrainers = 1
 # Default: 100
 AiPlayerbot.AltBotTrainerRange = 100
 
+# One INFO line per window with the gathering of the random bots (BT-779): nodes gathered, bots that gathered and skill points
+# gained, by skill (herbalism, mining, fishing, skinning), as "[GATHER] summary: ...". Counters only, no line per bot. In seconds;
+# 0 switches the line off.
+# Default: 3600
+AiPlayerbot.GatherSummarySeconds = 3600
+
 # Random bots learn their professions like a player (BT-197): the factory only picks the pair; when a trainer of one of
 # those professions (or of a secondary skill) is within AltBotTrainerRange yards, they walk to it and pay for each rank
 # they can afford. Their skill rises only by gathering and crafting. With 0 random bots never learn a profession.

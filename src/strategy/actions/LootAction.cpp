@@ -11,6 +11,7 @@
 #include "LootAction.h"
 
 #include "BroadcastHelper.h"
+#include "GatherLog.h"  // BT-779
 #include "BotSale.h"
 #include "Item.h"
 #include "ObjectMgr.h"
@@ -104,6 +105,43 @@ namespace
             uint32 skillId = SkillByLockType(LockType(lockInfo->Index[i]));
             if (skillId == SKILL_HERBALISM || skillId == SKILL_MINING)
                 return true;
+        }
+
+        return false;
+    }
+
+    // BT-779: the gathering skill of a node, for the hourly summary line (GatherLog.h).
+    bool GatherKindOfNode(GameObject* go, GatherSummaryPolicy::Kind& kind)
+    {
+        if (!go)
+            return false;
+
+        if (go->GetGoType() == GAMEOBJECT_TYPE_FISHINGNODE)
+        {
+            kind = GatherSummaryPolicy::Kind::Fishing;
+            return true;
+        }
+
+        LockEntry const* lockInfo = sLockStore.LookupEntry(go->GetGOInfo()->GetLockId());
+        if (!lockInfo)
+            return false;
+
+        for (uint8 i = 0; i < MAX_LOCK_CASE; ++i)
+        {
+            if (lockInfo->Type[i] != LOCK_KEY_SKILL)
+                continue;
+
+            uint32 const skillId = SkillByLockType(LockType(lockInfo->Index[i]));
+            if (skillId == SKILL_HERBALISM)
+            {
+                kind = GatherSummaryPolicy::Kind::Herbalism;
+                return true;
+            }
+            if (skillId == SKILL_MINING)
+            {
+                kind = GatherSummaryPolicy::Kind::Mining;
+                return true;
+            }
         }
 
         return false;
@@ -535,6 +573,13 @@ bool StoreLootAction::Execute(Event /*event*/)
             // per corpse actually looted (including multiple corpses opened together by a single
             // AoE CMSG_LOOT).
             // AC LootAction.cpp:491 (#530 item 6): the whole [LOOT]/[GATHER] block is gated on logInGroupOnly.
+            // BT-779: the summary counts every gather and skinning, whatever the debug gate below says.
+            GatherSummaryPolicy::Kind gatherKind = GatherSummaryPolicy::Kind::Count;
+            if (creature && loot->loot_type == LootType::LOOT_SKINNING)
+                GatherLog::Count(bot, GatherSummaryPolicy::Kind::Skinning);
+            else if (srcGuid.IsGameObject() && GatherKindOfNode(botAI->GetGameObject(srcGuid), gatherKind))
+                GatherLog::Count(bot, gatherKind);
+
             bool const logLoot = !sPlayerbotAIConfig->logInGroupOnly || (bot->GetGroup() && botAI->HasRealPlayerMaster());
             if (logLoot && creature)
                 SF_LOG_DEBUG("playerbots", "[LOOT] %s looted %s (%u items, %u copper)", bot->GetName().c_str(),

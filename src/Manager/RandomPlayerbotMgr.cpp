@@ -60,6 +60,7 @@
 #include "BotGuilds.h"
 #include "LikingStore.h"
 #include "SocialOffers.h"
+#include "GatherLog.h"  // BT-779
 #include "BotBreak.h"
 #include "BotGroupSweep.h"
 #include "BotLfm.h"
@@ -218,6 +219,9 @@ void RandomPlayerbotMgr::UpdateAIInternal(uint32 elapsed, bool /*minimal*/)
 
     // Shared-quest group offers to humans (SocialOffers.h; off by default).
     SocialOffers::Update();
+
+    // BT-779: the hourly gathering summary line.
+    GatherLog::Update();
 
     GetBots();
     std::vector<uint32> availableBots = _currentBots;

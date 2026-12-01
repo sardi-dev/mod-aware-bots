@@ -6,6 +6,7 @@
 #include "GatherAction.h"
 
 #include "CellImpl.h"
+#include "GatherLog.h"  // BT-779
 #include "GameObject.h"
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
@@ -187,6 +188,9 @@ bool GatherAction::Execute(Event /*event*/)
     }
 
     bot->GetSession()->DoLootRelease(guid);
+
+    if (items)
+        GatherLog::Count(bot, info.skill == SKILL_MINING ? GatherSummaryPolicy::Kind::Mining : GatherSummaryPolicy::Kind::Herbalism);
 
     SF_LOG_DEBUG("playerbots", "[GATHER] %s gathered %s (goType=%u entry=%u skill=%u have=%u need=%u, %u items)",
                  bot->GetName().c_str(), node->GetName().c_str(), uint32(node->GetGoType()), node->GetEntry(),
