@@ -136,6 +136,9 @@ Evaluation Evaluate(Player* bot, Unit* caster)
     Unit* target = cast->m_targets.GetUnitTarget();
     bool const area = (!target || target == caster) && caster->GetExactDist(bot) <= AREA_CONTROL_YARDS;
     f.onUs = target == bot || (area && f.shape.mechanicMask != 0);
+    // BT-762: a control cast at a point (Ring of Frost) is aimed at us when the point lies around the bot.
+    if (!f.onUs && PvpInterrupt::IsGroundControl(info->Id) && cast->m_targets.HasDst() && cast->m_targets.GetDstPos())
+        f.onUs = PvpInterrupt::GroundControlOnUs(info->Id, bot->GetExactDist(cast->m_targets.GetDstPos()));
     f.onOurSide = f.onUs || (target && target != caster && bot->IsFriendlyTo(target));
     if (target && target != caster && f.onOurSide)
     {

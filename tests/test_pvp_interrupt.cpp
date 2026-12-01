@@ -307,3 +307,24 @@ TEST(pvp_int_every_decision_is_deterministic)
         CHECK(a.wants == b.wants && a.score == b.score && a.kickAtMs == b.kickAtMs);
     }
 }
+
+// BT-762: a control cast at a point on the ground (Ring of Frost) is control aimed at us when the point lies around the bot.
+TEST(pvp_int_ring_of_frost_cast_is_control_when_the_point_is_around_us)
+{
+    CastShape ring; ring.spellId = SPELL_RING_OF_FROST_CAST; ring.castMs = 1500;
+    CHECK(Classify(ring) == CastClass::CROWD_CONTROL);
+    CHECK(GroundControlOnUs(SPELL_RING_OF_FROST_CAST, 4.0f));
+    CHECK(GroundControlOnUs(SPELL_RING_OF_FROST_CAST, GROUND_CONTROL_REACH));
+    CHECK(!GroundControlOnUs(SPELL_RING_OF_FROST_CAST, 25.0f));
+    CHECK(!GroundControlOnUs(116, 1.0f));  // Frostbolt is not a ground control
+
+    CastFacts f = Base();
+    f.shape = ring;
+    f.onUs = GroundControlOnUs(ring.spellId, 3.0f);
+    Decision const d = Decide(f);
+    CHECK(d.wants && d.score == SCORE_CC_SELF);
+
+    f.onUs = GroundControlOnUs(ring.spellId, 30.0f);
+    f.castKey = HoldingKey(Tier::EXPERT, f.botGuid);
+    CHECK(!Decide(f).wants);  // a ring cast far from us is not ours to stop
+}

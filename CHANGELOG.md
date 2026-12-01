@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Ring of Frost is a control worth a kick** (2026-11-30)
+  - Summary: A ground-targeted control cast (Ring of Frost, spell 113724) with its point around the bot counts as crowd control aimed at it in the PvP interrupt rules, so melee kicks (Rebuke, Pummel, Kick) and casters' lockouts answer it. Pure rule in `PvpInterruptPolicy.h` with tests (BT-762).
+  - Why: In the duel audit of 2026-11-30 the cast had no target and no mechanic, read as filler and ran to its end in every duel with a mage, with a kick ready beside it.
 - **Duel openers: ticks like combat from the countdown, rogue Stealth and Sprint** (2026-11-30)
   - Summary: A bot with an accepted duel decides at the combat pace (500 ms) from the countdown on, instead of the 1 to 3 s (2 to 20 s in a rest area) of a bot out of combat. The rogue class chain no longer tries Stealth in combat (20 to 30 refused casts per duel) and leaves Sprint to the 1v1 engine's speed rule, so it is no longer spent in melee range in the first tick. Pure rules in `src/Utils/DuelPacePolicy.h` with tests (BT-760, BT-761).
   - Why: The duel audit of 2026-11-30 (`docs/duels/audit-2026-11-30.md`) measured the first action of a caster 1 to 4 s after the fight began, with 3 s between AI ticks while a rogue stood on it, and a rogue chasing a Blinking mage with no Sprint left.

@@ -71,6 +71,22 @@ constexpr std::int32_t SCORE_BURST_HEAL = 750;
 constexpr std::int32_t SCORE_BIG_DAMAGE = 600;
 constexpr std::int32_t SCORE_FILLER = 100;
 
+// BT-762 (duel audit 2026-11-30): a control cast at a point on the ground has no target and no mechanic of its own (the
+// effect is a second spell, which the catalog lists), so the cast read as filler and was never kicked: the audit saw a mage's
+// Ring of Frost run to its end 8 times with a paladin, a warrior and a rogue standing in melee range with a kick ready.
+// These casts are crowd control when the point lies around the bot.
+constexpr std::uint32_t SPELL_RING_OF_FROST_CAST = 113724;
+// The ring's radius is 8 yd; a player standing at its edge counts as caught.
+constexpr float GROUND_CONTROL_REACH = 10.0f;
+
+inline bool IsGroundControl(std::uint32_t spellId) { return spellId == SPELL_RING_OF_FROST_CAST; }
+
+// Whether the point of a ground control cast lies around us.
+inline bool GroundControlOnUs(std::uint32_t spellId, float distToPoint)
+{
+    return IsGroundControl(spellId) && distToPoint <= GROUND_CONTROL_REACH;
+}
+
 // What the glue reads off the spell the enemy is casting.
 struct CastShape
 {
@@ -90,7 +106,7 @@ constexpr std::uint32_t CONTROL_KINDS = PvpSpells::CC_STUN | PvpSpells::CC_INCAP
 inline CastClass Classify(CastShape const& s)
 {
     PvpSpells::DrCategory const category = PvpSpells::DrCategoryFor(s.spellId, s.mechanicMask);
-    if (!s.positive && (PvpSpells::CcKindOfCategory(category) & CONTROL_KINDS))
+    if (!s.positive && ((PvpSpells::CcKindOfCategory(category) & CONTROL_KINDS) || IsGroundControl(s.spellId)))
         return CastClass::CROWD_CONTROL;
     if (s.heal && s.positive)
         return CastClass::HEAL;
