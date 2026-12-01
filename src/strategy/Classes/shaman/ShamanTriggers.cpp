@@ -9,6 +9,7 @@
 #include "BotSkill.h"
 #include "Creature.h"
 #include "Helper.h"
+#include "OneVsOne.h"
 #include "HealerTriggers.h"
 #include "InstanceScript.h"
 #include "Item.h"
@@ -547,6 +548,9 @@ bool ShamanSheetTrigger::IsActive()
     }
     if (kind == 2)
     {
+        // BT-767: in a 1v1 the engine's escape row casts Thunderstorm (reaction time, slip windows, cooldown seen).
+        if (OneVsOne::ClassChainYields(OneVsOneGlue::Owns(botAI, bot)))
+            return false;
         // Before the knockback-removing glyph, protect a tank's positioning.
         return bot->HasSpell(51490) && (bot->getLevel() >= 25 || !bot->GetGroup() ||
             AI_VALUE2(uint8, "mana", "self target") < 40) &&

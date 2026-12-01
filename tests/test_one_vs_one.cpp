@@ -632,3 +632,29 @@ TEST(one_vs_one_no_second_slow_on_a_snared_enemy)
     m.enemySnared = true;
     CHECK(!Has(Options(m), Choice::SLOW));
 }
+
+// BT-767: the shaman's kit and the class chain standing down while the engine owns the fight.
+TEST(one_vs_one_shaman_kit_slows_roots_and_escapes_in_order)
+{
+    auto const slow = KitFor(CLS_SHAMAN, Kind::SLOW);
+    CHECK(slow.size() == 2 && slow[0].spellId == SPELL_FROST_SHOCK && slow[1].spellId == SPELL_EARTHBIND_TOTEM);
+    CHECK(KitFor(CLS_SHAMAN, Kind::ROOT).front().spellId == SPELL_EARTHGRAB_TOTEM);
+    CHECK(KitFor(CLS_SHAMAN, Kind::ESCAPE).front().spellId == SPELL_THUNDERSTORM);
+    CHECK(KitFor(CLS_SHAMAN, Kind::ESCAPE).front().maxRange >= 10.0f);
+}
+
+TEST(one_vs_one_class_chain_yields_to_the_engine)
+{
+    CHECK(ClassChainYields(true));
+    CHECK(!ClassChainYields(false));
+}
+
+TEST(one_vs_one_shaman_with_thunderstorm_ready_escapes_when_caught_and_holds_in_a_slip_window)
+{
+    Facts f = Ranged(Tier::GOOD);
+    f.dist = 3.5f;
+    f.escapeReady = true;
+    CHECK(Choose(f).choice == Choice::ESCAPE);
+    f.guidLow = SlippingGuid(Tier::GOOD, f.nowMs);
+    CHECK(Choose(f).choice != Choice::ESCAPE);
+}

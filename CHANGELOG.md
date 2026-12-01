@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Elemental shaman: the class chain leaves Thunderstorm to the 1v1 engine** (2026-11-30)
+  - Summary: The "safe thunderstorm" edge of the caster shaman cast Thunderstorm whenever the target stood within 5 yd, ahead of the engine's reaction time and slip windows, so the engine saw its escape on cooldown. While the 1v1 engine owns the fight the edge stands down (`OneVsOne::ClassChainYields`); the engine's kit (Frost Shock then Earthbind Totem to slow, Earthgrab Totem to root, Thunderstorm to escape) is pinned by a test (BT-767).
+  - Why: In the duel audit of 2026-11-30 the Elemental shaman stood within 8 yd for 74 to 88 percent of its duels against melee.
 - **Duel audit of 2026-11-30** (2026-11-30)
   - Summary: `docs/duels/audit-2026-11-30.md` records 47 live duels in 22 matchups (levels 53 to 65, random bots, requester switched) with the matrix, the numbers measured before the fixes, seven flaws (four fixed, three open) and the duels to rerun on the build that has the fixes.
   - Why: The owner asked for the duel play to be audited live for slow reactions, spell priorities, range handling, interrupts and crowd control, not only read.

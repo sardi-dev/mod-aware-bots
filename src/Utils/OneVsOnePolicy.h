@@ -205,6 +205,19 @@ constexpr float DEFENSIVE_RANGED_YARDS = 40.0f;
 // A stun breaker is only worth it with the enemy this close (it would not hit the bot from further away anyway).
 constexpr float CC_BREAK_YARDS = 40.0f;
 
+// BT-767 (duel audit follow-up, owner 2026-11-30): an Elemental shaman's own chain ("safe thunderstorm") cast Thunderstorm
+// whenever the target stood within 5 yd, ahead of the engine's reaction time and slip windows, so the engine saw its escape on
+// cooldown and the shaman stayed in melee for 74 to 88 percent of its duels. While the engine owns the fight, a class chain edge
+// that casts a spell of the engine's kit stands down; the engine's ESCAPE row casts it.
+inline bool ClassChainYields(bool engineOwnsFight) { return engineOwnsFight; }
+
+// The shaman's kit in the order the engine tries it: Frost Shock then Earthbind Totem slow, Earthgrab Totem roots, Thunderstorm
+// is the escape (it knocks the enemy back and slows it, which the step back then uses).
+constexpr std::uint32_t SPELL_FROST_SHOCK = 8056;
+constexpr std::uint32_t SPELL_EARTHBIND_TOTEM = 2484;
+constexpr std::uint32_t SPELL_EARTHGRAB_TOTEM = 51485;
+constexpr std::uint32_t SPELL_THUNDERSTORM = 51490;
+
 inline bool Caught(Facts const& f) { return f.dist <= f.meleeReach + CAUGHT_MARGIN; }
 
 // Options both sides share: the breaker for a stun or fear, and the class defensive at a health line. Both wait for the
