@@ -22,6 +22,7 @@ public:
         creators["mop spm parry stance"] = &MopSpmTriggerContext::parry_stance;
         creators["mop spm haze"] = &MopSpmTriggerContext::haze;
         creators["mop spm priority"] = &MopSpmTriggerContext::priority;
+        creators["mop spm interrupt"] = &MopSpmTriggerContext::interrupt;
     }
 
 private:
@@ -29,6 +30,7 @@ private:
     static Trigger* parry_stance(PlayerbotAI* botAI) { return new MopSpmParryTrigger(botAI); }
     static Trigger* haze(PlayerbotAI* botAI) { return new MopSpmHazeTrigger(botAI); }
     static Trigger* priority(PlayerbotAI* botAI) { return new MopSpmPriorityTrigger(botAI); }
+    static Trigger* interrupt(PlayerbotAI* botAI) { return new MopSpmInterruptTrigger(botAI); }
 };
 
 #endif

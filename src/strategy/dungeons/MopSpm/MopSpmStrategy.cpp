@@ -27,6 +27,10 @@ void MopSpmStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     triggers.push_back(new TriggerNode("mop spm haze",
         NextAction::array(0, new NextAction("mop spm meditate", ACTION_EMERGENCY + 7), nullptr)));
 
+    // Taran Zhu's Rising Hate channel: interrupt it (ACTION_INTERRUPT + 5 as AC MgTStrategy.cpp:23, the ready interrupters take turns).
+    triggers.push_back(new TriggerNode("mop spm interrupt",
+        NextAction::array(0, new NextAction("mop spm interrupt", ACTION_INTERRUPT + 5), nullptr)));
+
     // Gripping Hatred / the Azure Serpent: skull mark, same level as MgT's focus marks.
     triggers.push_back(new TriggerNode("mop spm priority",
         NextAction::array(0, new NextAction("mop spm mark priority", ACTION_RAID + 2), nullptr)));

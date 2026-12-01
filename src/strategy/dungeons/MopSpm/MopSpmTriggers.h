@@ -9,6 +9,7 @@
 #ifndef PLAYERBOTS_MOPSPMTRIGGERS_H
 #define PLAYERBOTS_MOPSPMTRIGGERS_H
 
+#include "InterruptGate.h"
 #include "Trigger.h"
 
 class MopSpmDangerTrigger : public Trigger
@@ -24,6 +25,17 @@ class MopSpmParryTrigger : public Trigger
 public:
     MopSpmParryTrigger(PlayerbotAI* botAI) : Trigger(botAI, "mop spm parry stance") {}
     bool IsActive() override;
+};
+
+// Taran Zhu channels Rising Hate and this bot's interrupt is ready; the ready interrupters take turns (MopDungeon::InterruptGate).
+class MopSpmInterruptTrigger : public Trigger
+{
+public:
+    MopSpmInterruptTrigger(PlayerbotAI* botAI) : Trigger(botAI, "mop spm interrupt", 250) {}
+    bool IsActive() override;
+
+private:
+    MopDungeon::InterruptGate _gate;
 };
 
 // Taran Zhu's Haze of Hate: the only cure is the Meditate extra-action button.

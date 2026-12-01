@@ -37,6 +37,14 @@ public:
     bool Execute(Event event) override;
 };
 
+// Taran Zhu channels Rising Hate: cast the bot's interrupt on him (the ready interrupters take turns, see the trigger).
+class MopSpmInterruptAction : public Action
+{
+public:
+    MopSpmInterruptAction(PlayerbotAI* botAI) : Action(botAI, "mop spm interrupt") {}
+    bool Execute(Event event) override;
+};
+
 class MopSpmMarkPriorityAction : public Action
 {
 public:

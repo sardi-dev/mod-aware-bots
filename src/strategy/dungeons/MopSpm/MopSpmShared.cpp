@@ -29,8 +29,11 @@
 #include "Creature.h"
 #include "EncounterHelpers.h"
 #include "Group.h"
+#include "InterruptGate.h"
 #include "Playerbots.h"
+#include "Spell.h"
 #include "SpellAuras.h"
+#include "SpellInfo.h"
 #include <algorithm>
 #include <cmath>
 #include <list>
@@ -194,6 +197,88 @@ bool IsParryStanceActive(Player* bot)
 
     return boss->HasAura(SPELL_PARRY_STANCE) || boss->HasAura(SPELL_PARRY_STANCE_TRIGGERED) ||
            (boss->HasUnitState(UNIT_STATE_CASTING) && boss->FindCurrentSpellBySpellId(SPELL_PARRY_STANCE));
+}
+
+bool AttackingSnowdrift(Player* bot)
+{
+    if (!bot || bot->GetMapId() != MAP_SPM)
+        return false;
+
+    Unit* victim = bot->GetVictim();
+    return victim && victim->GetEntry() == NPC_MASTER_SNOWDRIFT;
+}
+
+bool CastingHarmAtSnowdrift(Player* bot)
+{
+    if (!bot || bot->GetMapId() != MAP_SPM)
+        return false;
+
+    for (CurrentSpellTypes const slot : {CURRENT_GENERIC_SPELL, CURRENT_CHANNELED_SPELL})
+    {
+        Spell* spell = bot->GetCurrentSpell(slot);
+        if (!spell || !spell->m_spellInfo || spell->m_spellInfo->IsPositive())
+            continue;
+
+        Unit* aim = spell->m_targets.GetUnitTarget();
+        if (aim && aim->GetEntry() == NPC_MASTER_SNOWDRIFT)
+            return true;
+    }
+
+    return false;
+}
+
+Unit* FindRisingHateCaster(Player* bot)
+{
+    if (!bot || !bot->IsAlive() || !bot->IsInCombat() || bot->GetMapId() != MAP_SPM)
+        return nullptr;
+
+    Creature* taran = bot->FindNearestCreature(NPC_TARAN_ZHU, 60.0f, true);
+    if (!taran)
+        return nullptr;
+
+    Spell* channel = taran->FindCurrentSpellBySpellId(SPELL_RISING_HATE);
+    bool const channelling = channel && channel->getState() == SPELL_STATE_CASTING;
+    return MopSpmPolicy::InterruptRisingHate(channelling, MopDungeon::HasReadyInterrupt(bot)) ? taran : nullptr;
+}
+
+// The dedicated interrupts of the 5.4.8 classes, by the names the class strategies register.
+namespace
+{
+std::vector<std::string> const& InterruptSpellNames()
+{
+    static std::vector<std::string> const names = {"kick",        "pummel",       "wind shear",       "mind freeze",
+                                                   "counterspell", "spell lock",   "skull bash",       "spear hand strike",
+                                                   "rebuke",      "counter shot", "silencing shot",   "silence"};
+    return names;
+}
+}  // namespace
+
+bool HasInterruptSpell(PlayerbotAI* botAI)
+{
+    for (std::string const& name : InterruptSpellNames())
+    {
+        if (botAI->GetAiObjectContext()->GetValue<uint32>("spell id", name)->Get())
+            return true;
+    }
+
+    return false;
+}
+
+bool CastInterrupt(PlayerbotAI* botAI, Unit* target)
+{
+    for (std::string const& name : InterruptSpellNames())
+    {
+        if (!botAI->GetAiObjectContext()->GetValue<uint32>("spell id", name)->Get())
+            continue;
+
+        if (!botAI->CanCastSpell(name, target))
+            continue;
+
+        if (botAI->CastSpell(name, target))
+            return true;
+    }
+
+    return false;
 }
 
 bool NeedsMeditate(Player* bot)

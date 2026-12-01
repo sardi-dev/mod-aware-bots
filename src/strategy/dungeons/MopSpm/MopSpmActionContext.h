@@ -22,6 +22,7 @@ public:
         creators["mop spm parry stop"] = &MopSpmActionContext::parry_stop;
         creators["mop spm meditate"] = &MopSpmActionContext::meditate;
         creators["mop spm mark priority"] = &MopSpmActionContext::mark_priority;
+        creators["mop spm interrupt"] = &MopSpmActionContext::interrupt;
     }
 
 private:
@@ -29,6 +30,7 @@ private:
     static Action* parry_stop(PlayerbotAI* botAI) { return new MopSpmParryStopAction(botAI); }
     static Action* meditate(PlayerbotAI* botAI) { return new MopSpmMeditateAction(botAI); }
     static Action* mark_priority(PlayerbotAI* botAI) { return new MopSpmMarkPriorityAction(botAI); }
+    static Action* interrupt(PlayerbotAI* botAI) { return new MopSpmInterruptAction(botAI); }
 };
 
 #endif

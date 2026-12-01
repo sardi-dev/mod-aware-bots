@@ -19,7 +19,17 @@ bool MopSpmDangerTrigger::IsActive()
 
 bool MopSpmParryTrigger::IsActive()
 {
-    return bot->IsInCombat() && MopSpm::IsParryStanceActive(bot);
+    return bot->IsInCombat() && MopSpm::IsParryStanceActive(bot) &&
+           (MopSpm::AttackingSnowdrift(bot) || MopSpm::CastingHarmAtSnowdrift(bot));
+}
+
+bool MopSpmInterruptTrigger::IsActive()
+{
+    if (!MopSpm::HasInterruptSpell(botAI))
+        return false;
+
+    Unit* target = MopSpm::FindRisingHateCaster(bot);
+    return target && _gate.Allow(bot, target);
 }
 
 bool MopSpmHazeTrigger::IsActive()

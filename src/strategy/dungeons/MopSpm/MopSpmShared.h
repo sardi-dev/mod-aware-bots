@@ -36,6 +36,7 @@
 #include <vector>
 
 class Player;
+class PlayerbotAI;
 class Unit;
 
 namespace MopSpm
@@ -65,6 +66,7 @@ constexpr uint32 SPELL_CHASE_DOWN = 118961;        // fixate on the Tornado Slam
 constexpr uint32 SPELL_WHIRLING_STEEL = 106646;    // 1 s cast + 10 s aura, 106645 every second (3 yd)
 constexpr uint32 SPELL_RING_OF_MALICE = 131521;    // 15 s aura on Taran Zhu, 131522 every 500 ms (15 yd)
 constexpr uint32 SPELL_HAZE_OF_HATE = 107087;      // at 100 Hatred: -100% hit, only Meditate clears it
+constexpr uint32 SPELL_RISING_HATE = 107356;      // Taran Zhu: channel, +Hatred for everybody each second, interruptible
 constexpr uint32 SPELL_MEDITATE = 107200;          // the extra-action button: 5 s stun, resets Hatred
 
 // Geometry from the 5.4.8 DBC (SpellRadius / SpellTargetRestrictions) plus a margin where the shape moves.
@@ -246,6 +248,16 @@ bool CanEscapeDanger(Player* bot);
 // Master Snowdrift is in Parry Stance (casting it or carrying the aura): anything that hits him is answered with a
 // stun and a flying kick, so the bot must not attack until it ends.
 bool IsParryStanceActive(Player* bot);
+
+// The bot's melee swing / auto shot is on Master Snowdrift, or it is casting a harmful spell at him (Parry Stance holds
+// only these).
+bool AttackingSnowdrift(Player* bot);
+bool CastingHarmAtSnowdrift(Player* bot);
+
+// Taran Zhu while he channels Rising Hate and the bot has a ready interrupt in range, else nullptr.
+Unit* FindRisingHateCaster(Player* bot);
+bool HasInterruptSpell(PlayerbotAI* botAI);
+bool CastInterrupt(PlayerbotAI* botAI, Unit* target);
 
 // The bot carries Haze of Hate (Hatred reached 100) and is not already meditating.
 bool NeedsMeditate(Player* bot);

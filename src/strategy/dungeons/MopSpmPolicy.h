@@ -13,6 +13,25 @@ constexpr float CONE_MARGIN = 0.15f;
 constexpr float LIGHTNING_BREATH_HALF_ANGLE = CORE_CONE_HALF_ARC + CONE_MARGIN;
 constexpr float FISTS_HALF_ANGLE = CORE_CONE_HALF_ARC + CONE_MARGIN;
 
+// Rising Hate (107356): Taran Zhu's channel that adds Hatred for everybody every second; the channel data carries the
+// interrupt bit, so a ready interrupt stops it. Only while he is channelling it.
+constexpr bool InterruptRisingHate(bool tarZhuChannelsIt, bool hasReadyInterrupt)
+{
+    return tarZhuChannelsIt && hasReadyInterrupt;
+}
+
+// The Parry Stance stop acts only on a bot that is hitting Snowdrift: a melee swing or auto shot at him, or a harmful cast
+// aimed at him. A heal, a cure or an attack on his students is left alone.
+constexpr bool StopSwingForParry(bool parryActive, bool victimIsSnowdrift)
+{
+    return parryActive && victimIsSnowdrift;
+}
+
+constexpr bool StopCastForParry(bool parryActive, bool castIsHarmful, bool castAimedAtSnowdrift)
+{
+    return parryActive && castIsHarmful && castAimedAtSnowdrift;
+}
+
 // Parry Stance (106454): every attack made against Master Snowdrift misses and is answered with Quivering Palm or Flying
 // Kick. Only a harmful action aimed at him is held; heals, buffs, cleanses and attacks on his students go on.
 constexpr bool BlockParryHit(bool parryActive, bool harmful, bool aimedAtSnowdrift)

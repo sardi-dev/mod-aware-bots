@@ -7,6 +7,7 @@
 // MopSpm actions (epic #373, issue #653).
 
 #include "MopSpmActions.h"
+#include "MopSpmPolicy.h"
 #include "MopSpmShared.h"
 #include "EncounterHelpers.h"
 #include "Playerbots.h"
@@ -37,10 +38,31 @@ bool MopSpmAvoidAction::Execute(Event /*event*/)
 
 bool MopSpmParryStopAction::Execute(Event /*event*/)
 {
-    bot->AttackStop();
-    bot->InterruptSpell(CURRENT_AUTOREPEAT_SPELL);
-    botAI->InterruptSpell();
+    // Only what is aimed at Snowdrift: a heal, a cure or a strike at his students goes on.
+    bool const swing = MopSpmPolicy::StopSwingForParry(true, MopSpm::AttackingSnowdrift(bot));
+    bool const cast = MopSpmPolicy::StopCastForParry(true, true, MopSpm::CastingHarmAtSnowdrift(bot));
+    if (!swing && !cast)
+        return false;
+
+    if (swing)
+    {
+        bot->AttackStop();
+        bot->InterruptSpell(CURRENT_AUTOREPEAT_SPELL);
+    }
+
+    if (cast)
+    {
+        bot->InterruptSpell(CURRENT_GENERIC_SPELL);
+        bot->InterruptSpell(CURRENT_CHANNELED_SPELL);
+    }
+
     return true;
+}
+
+bool MopSpmInterruptAction::Execute(Event /*event*/)
+{
+    Unit* target = MopSpm::FindRisingHateCaster(bot);
+    return target && MopSpm::CastInterrupt(botAI, target);
 }
 
 bool MopSpmMeditateAction::Execute(Event /*event*/)
