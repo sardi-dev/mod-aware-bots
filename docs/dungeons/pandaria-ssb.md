@@ -19,9 +19,10 @@ therefore hit 90 degrees in total. Target type 60 has no entry condition in the 
 | Ground Pound, frontal cone on the victim, every second for 3 s | 106807 channelled with the facing locked on the victim (`PrepareChanneledCast`), trigger 106808, 30 yd | W "pounds the ground every 1 sec. for 3 sec, inflicting ... Physical damage to all enemies within a 45-degree cone"; WK "45-degree frontal cone" | WRONG: half angle 0.48 rad (the 35 degree retail cone) against 45 degrees each side in the core | half angle `MopSsbPolicy::GROUND_POUND_HALF_ANGLE` (45 degrees + 0.15 rad) |
 | Going Bananas at 90, 60, 30 percent, more barrels | 106651, `GetNextBananasPct` | W "At 90%, 60%, and 30% health remaining, Ook-Ook goes bananas!" | RIGHT | none (the barrel lanes already cover the waves) |
 | Rolling Barrel, explosion on contact | npc 56682, 106769 / 107016 (1 to 2 yd), 107351 (5 yd), `IsBarrelBlocked` | W "Rolling Barrels inflict ... Physical damage to players on contact" | RIGHT | none (lane of 3.5 yd half width, 14 yd ahead) |
-| Barrel Toss, Ook Barrel (named in the task) | 106847 in the enum, cast by the Hozen Hollerers | not on WK; W lists only Rolling Barrel | NOT IN SCRIPT as a boss mechanic | none |
+| Barrel Toss (named in the task) | 106847 -> 106848, thrown every second by the Hozen Hollerers (`EVENT_BARREL_TOSS`), the thrown barrel is the Rolling Barrel above | W "Ook-Ook's entourage periodically throw Rolling Barrels" | RIGHT | none |
+| Ook Barrel (named in the task) | no spell of that name in the script | not on W or WK | NOT IN SCRIPT | none |
 
-Counts: RIGHT 2, WRONG 1, MISSING 0, NOT IN SCRIPT 1.
+Counts: RIGHT 3, WRONG 1, MISSING 0, NOT IN SCRIPT 1.
 
 ## Hoptallus (56717, `boss_hoptallus`)
 
@@ -51,7 +52,7 @@ Counts: RIGHT 6, WRONG 1, MISSING 0, NOT IN SCRIPT 0.
 
 ## Totals
 
-RIGHT 11, WRONG 3 (one cause: the cone angle), MISSING 1, NOT IN SCRIPT 1.
+RIGHT 12, WRONG 3 (one cause: the cone angle), MISSING 1, NOT IN SCRIPT 1.
 
 ## Heroic only
 
