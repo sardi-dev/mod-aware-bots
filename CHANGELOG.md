@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Duel audit of 2026-11-30** (2026-11-30)
+  - Summary: `docs/duels/audit-2026-11-30.md` records 47 live duels in 22 matchups (levels 53 to 65, random bots, requester switched) with the matrix, the numbers measured before the fixes, seven flaws (four fixed, three open) and the duels to rerun on the build that has the fixes.
+  - Why: The owner asked for the duel play to be audited live for slow reactions, spell priorities, range handling, interrupts and crowd control, not only read.
 - **The duel requester wakes for the countdown** (2026-11-30)
   - Summary: The bot that requested a duel went to sleep for its out-of-combat tick (up to 3 s, 20 s in a rest area) before the other side answered; when the countdown starts its wait is cut to 600 ms (`DuelPace::CappedWait`), so it is ready at the start like the bot that accepted (BT-760).
   - Why: In the duel audit of 2026-11-30 the requesting hunter and mage had their first action 3 to 7 s after the start.

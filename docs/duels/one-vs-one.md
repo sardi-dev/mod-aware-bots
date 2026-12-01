@@ -3,6 +3,9 @@
 Status (2026-11-18): round 1 and 1b are live (build 13, measured on build 13 and 14); round 2 (this file, "Round 2" below)
 is on `feat/duel-r2`, not yet built. Baselines are in the tables at the end.
 
+Round 3 (2026-11-30): a live audit of 22 matchups (47 duels) on the BOTS lane, with fixes for the duel opener (the requester slept through the
+countdown), the rogue's Stealth and Sprint, Ring of Frost kicks and Fear diminishing returns: [audit-2026-11-30.md](audit-2026-11-30.md).
+
 ## What the owner wants (2026-11-17)
 
 - Ranged bots (hunter, mage, warlock, caster druid, shadow priest, elemental shaman) keep their distance from a melee
