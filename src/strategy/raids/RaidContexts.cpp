@@ -25,6 +25,8 @@
 #include "HyjalActionContext.h"
 #include "HyjalTriggerContext.h"
 #include "HyjalValueContext.h"
+#include "ToESActionContext.h"
+#include "ToESTriggerContext.h"
 #include "ICCActionContext.h"
 #include "ICCTriggerContext.h"
 #include "NaxxActionContext.h"
@@ -82,6 +84,7 @@ void RaidContexts::AddActionContexts(NamedObjectContextList<Action>& actionConte
     actionContexts.Add(new RaidVoAActionContext());
     actionContexts.Add(new RaidUlduarActionContext());
     actionContexts.Add(new RaidToCActionContext());
+    actionContexts.Add(new RaidToESActionContext());
     actionContexts.Add(new RaidIccActionContext());
     actionContexts.Add(new RaidRsActionContext());
     actionContexts.Add(new RaidBlackTempleActionContext());
@@ -107,6 +110,7 @@ void RaidContexts::AddTriggerContexts(NamedObjectContextList<Trigger>& triggerCo
     triggerContexts.Add(new RaidVoATriggerContext());
     triggerContexts.Add(new RaidUlduarTriggerContext());
     triggerContexts.Add(new RaidToCTriggerContext());
+    triggerContexts.Add(new RaidToESTriggerContext());
     triggerContexts.Add(new RaidIccTriggerContext());
     triggerContexts.Add(new RaidRsTriggerContext());
     triggerContexts.Add(new RaidBlackTempleTriggerContext());

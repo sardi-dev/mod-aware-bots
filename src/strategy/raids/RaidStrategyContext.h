@@ -29,6 +29,7 @@
 #include "SSCStrategy.h"
 #include "Strategy.h"
 #include "ToCStrategy.h"
+#include "ToESStrategy.h"
 #include "UldStrategy.h"
 #include "VoAStrategy.h"
 #include "SunwellStrategy.h"
@@ -54,6 +55,7 @@ public:
         creators["voa"] = &RaidStrategyContext::voa;
         creators["ulduar"] = &RaidStrategyContext::ulduar;
         creators["totc"] = &RaidStrategyContext::totc;
+        creators["mop-toes"] = &RaidStrategyContext::mop_toes;
         creators["icc"] = &RaidStrategyContext::icc;
         creators["rs"] = &RaidStrategyContext::rs;
         creators["blacktemple"] = &RaidStrategyContext::blacktemple;
@@ -77,6 +79,7 @@ private:
     static Strategy* voa(PlayerbotAI* botAI) { return new RaidVoAStrategy(botAI); }
     static Strategy* ulduar(PlayerbotAI* botAI) { return new RaidUlduarStrategy(botAI); }
     static Strategy* totc(PlayerbotAI* botAI) { return new RaidToCStrategy(botAI); }
+    static Strategy* mop_toes(PlayerbotAI* botAI) { return new RaidToESStrategy(botAI); }
     static Strategy* icc(PlayerbotAI* botAI) { return new RaidIccStrategy(botAI); }
     static Strategy* rs(PlayerbotAI* botAI) { return new RaidRsStrategy(botAI); }
     static Strategy* blacktemple(PlayerbotAI* botAI) { return new RaidBlackTempleStrategy(botAI); }

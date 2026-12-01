@@ -26,6 +26,7 @@
 #include "PvpRotationValues.h"
 #include "RBAC.h"
 #include "RaidInterrupts.h"
+#include "ToESPolicy.h"
 #include "Timer.h"
 #include <map>
 
@@ -600,7 +601,7 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
         // epic #373 (MoP-only dungeons)
         "cata-bc", "cata-dm", "cata-et", "cata-gb", "cata-hoo", "cata-hot", "cata-lct", "cata-sc",
         "cata-sfk", "cata-tott", "cata-vp", "cata-woe", "cata-za", "cata-zg", "mop-gss", "mop-msp",
-        "mop-scholo", "mop-sh", "mop-sm", "mop-snt", "mop-spm", "mop-ssb", "mop-tjs"
+        "mop-scholo", "mop-sh", "mop-sm", "mop-snt", "mop-spm", "mop-ssb", "mop-tjs", "mop-toes"
     };
 
     for (std::string const& strat : allInstanceStrategies)
@@ -683,6 +684,10 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
         case 961: strategyName = "mop-ssb"; break;       // Stormstout Brewery
         case 962: strategyName = "mop-gss"; break;       // Gate of the Setting Sun
         case 994: strategyName = "mop-msp"; break;       // Mogu'shan Palace
+        case 996:                                        // Terrace of Endless Spring: the two normal difficulties only
+            if (bot->GetMap() && ToESPolicy::NormalDifficulty(uint32(bot->GetMap()->GetDifficulty())))
+                strategyName = "mop-toes";
+            break;
         case 1001: strategyName = "mop-sh"; break;       // Scarlet Halls
         case 1004: strategyName = "mop-sm"; break;       // Scarlet Monastery
         case 1007: strategyName = "mop-scholo"; break;   // Scholomance
