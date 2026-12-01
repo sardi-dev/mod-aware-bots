@@ -226,6 +226,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Mogu'shan Palace: Shockwave cone, Conflagrate spread and axe radius follow the core** (2026-12-01)
+  - Summary: Kuai's Shockwave was avoided as a 30 degree cone; the core hits 45 degrees to each side, so the rule uses that plus a margin. Conflagrate is kept 6.5 yd from the carrier (the spread is 5 yd, was 9 yd) and Xin's whirling axes 7.5 yd (their damage radius is 6 yd, was 9.5 yd). Pure rules in `MopMspPolicy.h` with tests, audit in `docs/dungeons/pandaria-msp.md`.
+  - Why: Bots stood at the edge of the old Shockwave angle and were launched, and ran further from Conflagrate carriers and axes than the spells reach.
 - **Stormstout Brewery: cones are avoided as wide as the core hits them** (2026-12-01)
   - Summary: Ground Pound, Carrot Breath and Gushing Brew were avoided as 35, 20 and 10 degree cones; the core takes every cone-target spell as 45 degrees to each side, so the rules now use that angle plus a margin (Carrot Breath also a lead for its sweep). Pure rule in `MopSsbPolicy.h` with tests, audit in `docs/dungeons/pandaria-ssb.md`.
   - Why: Bots stepped to the edge of the retail angle and were hit by the cone they thought they had left.

@@ -18,7 +18,7 @@
 //   Flame: leave the spot; whirling axes: knockback).
 //   Wowhead MoP tooltip API nether.wowhead.com/mop-classic/tooltip/spell/<id>: 119922 Shockwave (growing cone,
 //   60 yd), 120195 Meteor (800000 Fire divided amongst all targets within 10 yd of the impact), 120160/120167
-//   Conflagrate (50000 Fire per second for 5 s, spreads at melee range), 119684 Ground Slam (30 yd cone),
+//   Conflagrate (50000 Fire per second for 5 s, passes to players within 5 yd), 119684 Ground Slam (30 yd cone),
 //   118940 Cleansing Flame (4 s cast, heals allies for ~1.2M), 118903 Hex of Lethargy, 123654 Lightning Bolt (3 s
 //   cast), 119981 Whirling Dervish, 119590 Ring of Fire (explodes, knock up).
 // Ids: this fork's scripts src/server/scripts/Pandaria/MogushanPalace/{boss_trial_of_the_king,boss_gekkan,
@@ -32,6 +32,7 @@
 #define PLAYERBOTS_MOPMSPSHARED_H
 
 #include "Define.h"
+#include "MopMspPolicy.h"
 #include "BotGuid.h"
 
 class Player;
@@ -66,7 +67,7 @@ constexpr uint32 MSP_SPELL_LIGHTNING_BOLT = 123654;        // Ming, 3 s cast on 
 constexpr uint32 MSP_SPELL_WHIRLING_DERVISH_AURA = 119982; // the dervish trigger's own aura
 constexpr uint32 MSP_SPELL_WHIRLING_DERVISH_TARGETS = 119994;
 constexpr uint32 MSP_SPELL_SHOCKWAVE = 119922;             // Kuai, cone facing the picked player
-constexpr uint32 MSP_SPELL_CONFLAGRATE_AURA = 120160;      // Haiyan, fire DoT that spreads at melee range
+constexpr uint32 MSP_SPELL_CONFLAGRATE_AURA = 120160;      // Haiyan, fire DoT that passes to players within 5 yd
 constexpr uint32 MSP_SPELL_METEOR = 120195;                // Haiyan, 4 s cast, damage split within 10 yd
 constexpr uint32 MSP_SPELL_CLEANSING_FLAME = 118940;       // Glintrok Oracle, 4 s raid heal
 constexpr uint32 MSP_SPELL_HEX_OF_LETHARGY = 118903;       // Glintrok Hexxer, -50% cast speed, stacks
@@ -76,9 +77,9 @@ constexpr uint32 MSP_SPELL_EXPLODE_FIRE_RING = 119590;
 
 // tuning
 constexpr float MSP_DERVISH_SAFE_DIST = 8.5f;
-constexpr float MSP_AXE_FALLBACK_RADIUS = 8.0f;
+constexpr float MSP_AXE_FALLBACK_RADIUS = MopMspPolicy::AXE_WHIRL_RADIUS;
 constexpr float MSP_RING_SAFE_DIST = 10.5f;     // the ring (r=5) is drawn around the creature's start point
-constexpr float MSP_CONFLAGRATE_SPREAD = 8.0f;  // Conflagrate spreads at "melee range"
+constexpr float MSP_CONFLAGRATE_SPREAD = MopMspPolicy::CONFLAGRATE_CLEAR_RADIUS;  // 120165 puts the aura on players within 5 yd
 constexpr float MSP_METEOR_STACK_DIST = 5.5f;   // damage is shared within 10 yd of the impact
 constexpr float MSP_HAZARD_SCAN = 28.0f;
 // #654 w47: Xin keeps his throne dais (z 28.8, the room floor is z ~22.4); a healer on the floor 22-29 yd away has no LOS

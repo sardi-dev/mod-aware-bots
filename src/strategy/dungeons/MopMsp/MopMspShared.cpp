@@ -193,7 +193,7 @@ bool GroundSlamHazard(Player* bot, Hazard& out)
 }
 
 // Kuai's Shockwave: a growing cone (60 yd) in the direction of the picked player, knocks everything in it into the
-// air. The cone half angle is not in the data we have, 30 degrees plus margin covers the picked player's line.
+// air. The core hits 45 degrees to each side of Kuai (he stays locked on the picked player), see MopMspPolicy.h.
 bool ShockwaveHazard(Player* bot, Hazard& out)
 {
     Creature* kuai = bot->FindNearestCreature(MSP_NPC_KUAI_THE_BRUTE, 90.0f);
@@ -204,7 +204,7 @@ bool ShockwaveHazard(Player* bot, Hazard& out)
     if (!CurrentCast(kuai, MSP_SPELL_SHOCKWAVE) && !kuai->HasAura(MSP_SPELL_SHOCKWAVE))
         return false;
 
-    return ConeHazard(bot, kuai, float(M_PI) / 6.0f, 3.0f, 64.0f, 2.0f, HazardKind::Shockwave, out);
+    return ConeHazard(bot, kuai, MopMspPolicy::SHOCKWAVE_HALF_ANGLE, 3.0f, 64.0f, 2.0f, HazardKind::Shockwave, out);
 }
 
 // Xin's animated axes: whirlwind (119373) while they roam the room.
@@ -232,8 +232,8 @@ bool DervishHazard(Player* bot, Hazard& out)
                    HazardKind::Dervish, out);
 }
 
-// Haiyan's Conflagrate: the debuffed player (or anybody standing next to one) spreads the DoT at melee range, so the
-// carrier steps away from the group and the others step away from the carrier.
+// Haiyan's Conflagrate: the DoT passes to players within 5 yd of the carrier when it ends, so the carrier steps away from
+// the group and the others step away from the carrier.
 bool ConflagrateHazard(Player* bot, Hazard& out)
 {
     Group* group = bot->GetGroup();
