@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **`.botscenario <bot> logout` for random bots brought online with `login`** (2026-11-30)
+  - Summary: The console verb takes a random bot that is not in a group offline (the "add" event is cleared first, so the manager does not bring it back). It refuses real characters, master-controlled bots and bots in a group (BT-769).
+  - Why: A test that needs a random bot with the random bots switched off must leave the world as it found it; `login` had no counterpart and the bots stayed online until the next restart.
 - **PvP kicks go at the last look that can still land** (2026-11-30)
   - Summary: A kick was planned at 60 to 90 percent of the cast, but a bot looks at a cast once per AI tick (0.5 to 1.1 s in a fight), so the next look after the kick point often came after the cast ended. The first kicker now also kicks at a look when the next look (`TickEstimateMs` of its tier) would fall past the cast length less 300 ms; a backup kicker and a channel keep their wait. Pure rule in `PvpInterruptPolicy.h` (`Due` with a tick estimate) with tests (BT-768).
   - Why: In the duel audit of 2026-11-30 the interrupt rules wanted 50 casts stopped and 9 were: the interrupt action answered "useless" (not yet due) on two or three ticks per cast and the cast was over by the next (Lianden, Edvuun, Eneria, Igzazo, Kionmom, Tyrun).

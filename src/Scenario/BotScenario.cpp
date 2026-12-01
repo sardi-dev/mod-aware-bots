@@ -4800,6 +4800,36 @@ bool HandleScenarioCommandImpl(ChatHandler* handler, char const* args)
         return true;
     }
 
+    // "logout": the counterpart of "login" (BT-769): a random bot brought online by `login` for a test goes offline again, so a
+    // run that needed it leaves the world as it found it (random bots may be switched off). Random bots only; a master's bot
+    // goes offline with `.playerbots bot remove`.
+    if (scenario == "logout")
+    {
+        Player* online = name.empty() ? nullptr : ObjectAccessor::FindPlayerByName(name);
+        if (!online)
+        {
+            handler->SendSysMessage(("botscenario: " + name + " is not online").c_str());
+            return false;
+        }
+        if (!sRandomPlayerbotMgr->IsRandomBot(online))
+        {
+            handler->SendSysMessage(("botscenario: " + name + " is not a random bot").c_str());
+            return false;
+        }
+        if (online->GetGroup())
+        {
+            handler->SendSysMessage(("botscenario: " + name + " is in a group, not logged out").c_str());
+            return false;
+        }
+
+        // The "add" event off first, so that the manager does not bring it back in its next pass.
+        sRandomPlayerbotMgr->SetValue(online->GetGUIDLow(), "add", 0);
+        sRandomPlayerbotMgr->LogoutPlayerBot(BotGuid(online->GetGUID()));
+        SF_LOG_DEBUG("playerbots", "[SCENARIO] %s logout requested guid=%u", name.c_str(), online->GetGUIDLow());
+        handler->SendSysMessage(("botscenario: " + name + " logout requested").c_str());
+        return true;
+    }
+
     // #201 (#613) (BotScenarioDuel.cpp): duelinfo/duelhp/startduel accept any online player (bot or real).
     if (scenario == "duelinfo" || scenario == "duelhp" || scenario == "startduel")
         return HandleDuelScenarioCommand(handler, name, scenario, in);
