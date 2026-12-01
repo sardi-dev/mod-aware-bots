@@ -24,12 +24,14 @@ public:
         creators["mop tjs switch to yulon"] = &MopTjsTriggerContext::switch_to_yulon;
         creators["mop tjs living water"] = &MopTjsTriggerContext::living_water;
         creators["mop tjs lorewalker"] = &MopTjsTriggerContext::lorewalker;
+        creators["mop tjs figment"] = &MopTjsTriggerContext::figment;
     }
 
 private:
     static Trigger* danger(PlayerbotAI* botAI) { return new MopTjsDangerTrigger(botAI); }
     static Trigger* living_water(PlayerbotAI* botAI) { return new MopTjsLivingWaterTrigger(botAI); }
     static Trigger* lorewalker(PlayerbotAI* botAI) { return new MopTjsLorewalkerTrigger(botAI); }
+    static Trigger* figment(PlayerbotAI* botAI) { return new MopTjsFigmentTrigger(botAI); }
 
     static Trigger* switch_to_yulon(PlayerbotAI* botAI)
     {

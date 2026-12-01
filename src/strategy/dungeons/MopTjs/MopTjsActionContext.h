@@ -24,12 +24,14 @@ public:
         creators["mop tjs switch to yulon"] = &MopTjsActionContext::switch_to_yulon;
         creators["mop tjs attack living water"] = &MopTjsActionContext::attack_living_water;
         creators["mop tjs attack lorewalker"] = &MopTjsActionContext::attack_lorewalker;
+        creators["mop tjs attack figment"] = &MopTjsActionContext::attack_figment;
     }
 
 private:
     static Action* avoid(PlayerbotAI* botAI) { return new MopTjsAvoidAction(botAI); }
     static Action* attack_living_water(PlayerbotAI* botAI) { return new MopTjsAttackLivingWaterAction(botAI); }
     static Action* attack_lorewalker(PlayerbotAI* botAI) { return new MopTjsAttackLorewalkerAction(botAI); }
+    static Action* attack_figment(PlayerbotAI* botAI) { return new MopTjsAttackFigmentAction(botAI); }
 
     static Action* switch_to_yulon(PlayerbotAI* botAI)
     {

@@ -36,4 +36,12 @@ public:
     bool IsActive() override;
 };
 
+// Sha of Doubt: Bounds of Reality holds the Sha immune and a Figment of Doubt is up that this bot is not fighting.
+class MopTjsFigmentTrigger : public Trigger
+{
+public:
+    MopTjsFigmentTrigger(PlayerbotAI* botAI) : Trigger(botAI, "mop tjs figment", 500) {}
+    bool IsActive() override;
+};
+
 #endif

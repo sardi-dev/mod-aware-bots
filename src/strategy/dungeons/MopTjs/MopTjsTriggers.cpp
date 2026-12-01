@@ -32,3 +32,8 @@ bool MopTjsLorewalkerTrigger::IsActive()
     // A bot already on a live event enemy keeps it (the Intensity switch is the DPS target exclusion's job).
     return !MopTjs::IsLorewalkerEnemy(AI_VALUE(Unit*, "current target"));
 }
+
+bool MopTjsFigmentTrigger::IsActive()
+{
+    return MopTjs::FindFigment(bot, AI_VALUE(Unit*, "current target")) != nullptr;
+}

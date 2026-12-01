@@ -37,4 +37,12 @@ public:
     bool Execute(Event event) override;
 };
 
+// Attack the Figment of Doubt MopTjs::FindFigment() names; each one bursts for the whole group at 30 stacks of Gathering Doubt.
+class MopTjsAttackFigmentAction : public AttackAction
+{
+public:
+    MopTjsAttackFigmentAction(PlayerbotAI* botAI) : AttackAction(botAI, "mop tjs attack figment") {}
+    bool Execute(Event event) override;
+};
+
 #endif

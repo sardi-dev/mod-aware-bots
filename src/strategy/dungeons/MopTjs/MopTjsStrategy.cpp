@@ -30,6 +30,10 @@ void MopTjsStrategy::InitTriggers(std::vector<TriggerNode*>& triggers)
     // never put a player on their threat list, so the bots go for them by entry.
     triggers.push_back(new TriggerNode("mop tjs lorewalker",
         NextAction::array(0, new NextAction("mop tjs attack lorewalker", ACTION_RAID + 1), nullptr)));
+    // Sha of Doubt: the Sha is immune while any Figment of Doubt lives and each figment bursts for the group at 30 stacks, so
+    // every fighter goes for one (the Sha is already off the target lists, see CollectExclusions).
+    triggers.push_back(new TriggerNode("mop tjs figment",
+        NextAction::array(0, new NextAction("mop tjs attack figment", ACTION_RAID + 1), nullptr)));
 }
 
 void MopTjsStrategy::InitMultipliers(std::vector<Multiplier*>& multipliers)

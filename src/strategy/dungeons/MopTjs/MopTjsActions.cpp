@@ -72,3 +72,21 @@ bool MopTjsAttackLorewalkerAction::Execute(Event /*event*/)
 
     return Attack(enemy);
 }
+
+bool MopTjsAttackFigmentAction::Execute(Event /*event*/)
+{
+    Unit* figment = MopTjs::FindFigment(bot, AI_VALUE(Unit*, "current target"));
+    if (!figment || AI_VALUE(Unit*, "current target") == figment)
+        return false;
+
+    if (!bot->IsWithinLOSInMap(figment))
+    {
+        if (IsWaitingForLastMove(MovementPriority::MOVEMENT_COMBAT))
+            return false;
+
+        float const dist = PlayerBotSpec::IsRanged(bot) ? MopTjs::LIVING_WATER_RANGED_DIST : 2.0f;
+        return MoveTo(figment, dist, MovementPriority::MOVEMENT_COMBAT);
+    }
+
+    return Attack(figment);
+}

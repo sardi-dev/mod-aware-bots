@@ -26,6 +26,7 @@
 
 #include "Define.h"
 #include "MopDungeonShared.h"
+#include "MopTjsPolicy.h"
 #include "BotGuid.h"
 #include <algorithm>
 #include <cmath>
@@ -40,6 +41,8 @@ constexpr uint32 MAP_TJS = 960;
 // Creatures (fork temple_of_the_jade_serpent.h:42-82 and the boss scripts; the same entries are in the MoP world DB).
 constexpr uint32 NPC_WISE_MARI = 56448;
 constexpr uint32 NPC_SHA_OF_DOUBT = 56439;
+constexpr uint32 NPC_FIGMENT_OF_DOUBT = 56792;  // one per living player while Bounds of Reality holds (boss_sha_of_doubt.cpp)
+constexpr uint32 NPC_JADE_FIRE = 56893;         // stalker that casts 107110 on itself for five seconds (instance script)
 constexpr uint32 NPC_DRAGON_WAVE = 56789;  // Liu's wave trigger (boss_liu_flameheart.cpp, npc_wave_trigger_liu_flameheart)
 constexpr uint32 NPC_TRIAL_STRIFE = 59051; // the two trial enemies of the Lorewalker event (boss_lorewalker_stonestep.cpp)
 constexpr uint32 NPC_TRIAL_PERIL = 59726;
@@ -51,6 +54,7 @@ constexpr uint32 NPC_TRIAL_PERIL = 59726;
 constexpr uint32 NPC_LOREWALKER_SUN = 56915;
 constexpr uint32 NPC_HAUNTING_SHA = 58856;
 constexpr uint32 NPC_ZAO_SUNSEEKER = 58826;
+constexpr float FIGMENT_RANGE = 60.0f;  // the figments stand next to their players, all inside the Sha's room
 constexpr float LOREWALKER_RANGE = 60.0f;  // the Suns, Zao and Strife/Peril are all within 25 yd of the room centre
 // #781 Liu -> Yu'lon: at 30% Liu turns NOT_SELECTABLE | NON_ATTACKABLE and summons Yu'lon (boss_liu_flameheart.cpp:
 // 259-265); Yu'lon (56762) starts at 30% health and her "death" makes her breathe on Liu (boss_yu_lon_tjs :327-395).
@@ -78,17 +82,14 @@ constexpr uint32 SPELL_WASH_AWAY = 106331;          // aura: rotating beam, trig
 constexpr uint32 SPELL_SHA_RESIDUE = 106653;        // persistent area aura (dynamic object), 5 yd, 2 minutes
 constexpr uint32 SPELL_BOUNDS_OF_REALITY = 117665;  // boss_sha_of_doubt.cpp: boss immune while the figments live
 constexpr uint32 SPELL_TOUCH_OF_NOTHINGNESS = 106113;
+constexpr uint32 SPELL_GATHERING_DOUBT_STACK = 117571;  // one stack a second on a Figment of Doubt, 30 make it burst
 constexpr uint32 SPELL_INTENSITY = 113315;          // stacking aura on Strife/Peril (spell_tjs_intensity)
 constexpr uint32 SPELL_ULTIMATE_POWER = 113309;     // 10 stacks: 15 s of immunity
 
 // Geometry from the 5.4.8 DBC (SpellRadius / SpellTargetRestrictions) plus a margin where the shape moves.
+constexpr float WASH_AWAY_LENGTH = 60.0f;           // 106334 radius
 constexpr float SHA_RESIDUE_RADIUS = 5.0f;          // 106653 effect radius
-constexpr float HYDROLANCE_HALF_WIDTH = 3.5f;       // 106104 pulse radius
-constexpr float HYDROLANCE_START = 8.0f;            // the first pulse lands past Mari's 16 yd body radius
-constexpr float HYDROLANCE_LENGTH = 34.0f;          // 7 pulses, 2 yd apart, from ~16 yd out
-constexpr float WASH_AWAY_HALF_ANGLE = 0.35f;       // 106334 beam is a 12 degree cone (6 deg half); 20 deg leaves room for the 18 deg/s turn
-constexpr float WASH_AWAY_LENGTH = 60.0f;
-constexpr float WASH_AWAY_SAFE_Z = 174.7f;          // the script drops players above this height from the beam
+constexpr float HYDROLANCE_HALF_WIDTH = MopTjsPolicy::HYDROLANCE_PULSE_RADIUS;  // 106104 pulse radius
 // #816 Corrupted Waters (115165, npc_wise_stalker while Mari is in combat; CorruptedWatersTargetSelector in
 // boss_wise_mari.cpp:731-760 keeps a player as a target when he is within 20 yd of roomCenter in its front half-plane
 // (HasInArc(PI), facing 4.33) or within 14 yd behind it, AND his z is in 174.05..174.23; a second pool 170.19..170.215 within
@@ -302,6 +303,11 @@ Unit* FindLivingWater(Player* bot);
 // Strife/Peril (the attackable one with fewer Intensity stacks), else the nearest selectable Sun while no Haunting Sha is up.
 // Line of sight is NOT required (a Sun hovers up to 7 yd above the floor).
 Unit* FindLorewalkerTarget(Player* bot);
+
+// Sha of Doubt: the Figment of Doubt this non-healer bot (tank included) should kill while Bounds of Reality holds the Sha
+// immune, or nullptr (also when `current`, the bot's target, is already a figment): the one closest to bursting, one on a
+// healer before the others. Line of sight is NOT required.
+Unit* FindFigment(Player* bot, Unit* current);
 
 // #651: `unit` is a live enemy of the Lorewalker event (Sun, Haunting Sha, Zao, Strife, Peril).
 bool IsLorewalkerEnemy(Unit* unit);

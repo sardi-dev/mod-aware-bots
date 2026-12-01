@@ -14,11 +14,11 @@
 //   - Wowhead tooltip API nether.wowhead.com/mop-classic/tooltip/spell/<id> for the spell texts
 //   - what THIS core casts: src/server/scripts/Pandaria/TempleOfTheJadeSerpent/boss_*.cpp, plus the 5.4.8 DBC
 //     (SpellEffect / SpellRadius / SpellTargetRestrictions) for the radii, cone angles and cast times used below.
-// Edges per boss (a mechanic the fork's script never casts has NO edge - see the issue comment for the gaps):
+// Edges per boss (a mechanic the fork's script never casts has NO edge; the audit of 2026-12-01 is in docs/dungeons/pandaria-tjs.md):
 //   Wise Mari          boss left alone while Water Bubble is up (kill the Corrupt Living Waters); leave Sha Residue puddles;
-//                      leave the Hydrolance line; sidestep the rotating Wash Away beam
+//                      leave the Hydrolance ripple lane and its blast points; sidestep the rotating Wash Away beam
 //   Lorewalker (trial) Strife/Peril: DPS switch off the one with Ultimate Power or high Intensity stacks
-//   Liu Flameheart     step out of the Serpent / Jade Serpent wave lanes
+//   Liu Flameheart     step out of the Serpent / Jade Serpent wave lanes and the Jade Fire pools
 //   Sha of Doubt       boss left alone during Bounds of Reality (kill the Figments of Doubt); spread from Touch of Nothingness
 
 #include "MopTjsShared.h"
@@ -30,12 +30,39 @@
 #include <algorithm>
 #include <cmath>
 #include <list>
+#include <mutex>
+#include <unordered_map>
 #include <vector>
 
 namespace MopTjs
 {
 namespace
 {
+// When each Wise Mari was last seen casting or channelling Hydrolance, to keep the blast zone live for the 250 ms after
+// the ripple aura ends. Bots of different maps update on different threads, hence the lock.
+std::mutex hydrolanceMutex;
+std::unordered_map<uint64, uint32> hydrolanceSeen;
+
+bool NoteHydrolance(Creature* mari, bool live)
+{
+    std::lock_guard<std::mutex> lock(hydrolanceMutex);
+    uint32 const now = getMSTime();
+    if (live)
+    {
+        hydrolanceSeen[mari->GetGUID()] = now;
+        return true;
+    }
+
+    auto const itr = hydrolanceSeen.find(mari->GetGUID());
+    if (itr == hydrolanceSeen.end())
+        return false;
+    if (MopTjsPolicy::BlastStillLive(now, itr->second))
+        return true;
+
+    hydrolanceSeen.erase(itr);
+    return false;
+}
+
 // Sha Residue (106653) puddles: the dying Corrupt Living Waters leave them and so do the trash waters before the boss.
 void CollectShaResidue(Player* bot, std::vector<Hazard>& out)
 {
@@ -53,14 +80,29 @@ void CollectWiseMari(Player* bot, std::vector<Hazard>& out)
     float const mariy = mari->GetPositionY();
     float const facing = mari->GetOrientation();
 
-    // Hydrolance: Mari turns to one of three directions, casts 106055 (4 s) and then a line of 3.5 yd pulses runs
-    // away along her facing (spell_wise_hydrolance_pulse, boss_wise_mari.cpp). The lane is live from the cast start.
-    if (mari->HasAura(SPELL_HYDROLANCE_AURA) ||
-        (mari->HasUnitState(UNIT_STATE_CASTING) && mari->FindCurrentSpellBySpellId(SPELL_HYDROLANCE_CAST)))
+    // Hydrolance: Mari turns to one of three fixed directions and casts 106055 (4 s); the ripples (106104, 3.5 yd) then run
+    // along her facing from the edge of her body, and 250 ms after the ripple aura ends the blast (106105, 5 yd) lands on
+    // five fixed points of the side she faced (boss_wise_mari.cpp StartHydrolance / FireHydrolance). The zone is live from
+    // the cast start to just after the blast, so the bot is not back inside it on the tick before the blast.
+    bool const hydrolanceLive = mari->HasAura(SPELL_HYDROLANCE_AURA) ||
+        (mari->HasUnitState(UNIT_STATE_CASTING) && mari->FindCurrentSpellBySpellId(SPELL_HYDROLANCE_CAST));
+    if (NoteHydrolance(mari, hydrolanceLive))
     {
-        float const startX = marix + HYDROLANCE_START * std::cos(facing);
-        float const startY = mariy + HYDROLANCE_START * std::sin(facing);
-        out.push_back(Hazard::MakeLane(startX, startY, facing, HYDROLANCE_HALF_WIDTH, HYDROLANCE_LENGTH, 0.0f));
+        float const startDist = MopTjsPolicy::HYDROLANCE_BODY_REACH - HYDROLANCE_HALF_WIDTH;
+        float const startX = marix + startDist * std::cos(facing);
+        float const startY = mariy + startDist * std::sin(facing);
+        float const length = MopTjsPolicy::HYDROLANCE_LANE_END + HYDROLANCE_HALF_WIDTH;
+        out.push_back(Hazard::MakeLane(startX, startY, facing, HYDROLANCE_HALF_WIDTH, length, 0.0f));
+
+        // The bottom side blasts the splash stalkers of the lower pool, which the Corrupted Waters rule below keeps clear.
+        MopTjsPolicy::HydrolanceSide const side = MopTjsPolicy::SideFromFacing(facing);
+        if (side != MopTjsPolicy::HydrolanceSide::Bottom)
+        {
+            auto const& points = side == MopTjsPolicy::HydrolanceSide::Right ? MopTjsPolicy::HYDROLANCE_BLAST_RIGHT
+                                                                              : MopTjsPolicy::HYDROLANCE_BLAST_LEFT;
+            for (auto const& point : points)
+                out.push_back(Hazard::MakeCircle(point[0], point[1], MopTjsPolicy::HYDROLANCE_BLAST_RADIUS));
+        }
     }
 
     // #816 Corrupted Waters: the fountain water damages a player whose z is in the water band, inside the half discs the
@@ -78,10 +120,11 @@ void CollectWiseMari(Player* bot, std::vector<Hazard>& out)
             out.push_back(Hazard::MakeCircle(MARI_ROOM_X, MARI_ROOM_Y, CORRUPTED_POOL_RADIUS));
     }
 
-    // Wash Away (phase 2): a 12 degree beam that turns with Mari. Players above WASH_AWAY_SAFE_Z are dropped from the
-    // target list by the fork's script (spell_tjs_wash_away_proc); everyone else keeps just ahead of the beam.
-    if (mari->HasAura(SPELL_WASH_AWAY) && bot->GetPositionZ() <= WASH_AWAY_SAFE_Z)
-        out.push_back(Hazard::MakeCone(marix, mariy, facing, WASH_AWAY_HALF_ANGLE, WASH_AWAY_LENGTH));
+    // Wash Away (phase 2): the core hits everyone in a quarter turn in front of Mari for 60 yd (it ignores the cone angle of
+    // the spell data and the script has no height filter), and she turns 18 degrees a second. The half angle carries the
+    // reaction lead, so a bot that stands just outside the beam is already moving when the beam arrives.
+    if (mari->HasAura(SPELL_WASH_AWAY))
+        out.push_back(Hazard::MakeCone(marix, mariy, facing, MopTjsPolicy::WashAwayHalfAngle(), WASH_AWAY_LENGTH));
 }
 
 // Liu Flameheart: every Serpent Wave / Jade Serpent Wave is a Dragon Wave trigger that waits 1.5 s and then runs
@@ -97,6 +140,16 @@ void CollectLiuWaves(Player* bot, std::vector<Hazard>& out)
 
         out.push_back(Hazard::MakeLane(wave->GetPositionX(), wave->GetPositionY(), wave->GetOrientation(),
                                        WAVE_HALF_WIDTH, WAVE_FORWARD, WAVE_BACK));
+    }
+
+    // Jade Fire pools: the trail of every Jade Serpent Wave (one a second) and the pool under Yu'lon's breath. A stalker
+    // casts 107110 (3.5 yd) on itself every second until it despawns after five seconds.
+    std::list<Creature*> fires;
+    bot->GetCreatureListWithEntryInGrid(fires, NPC_JADE_FIRE, WAVE_SCAN_RANGE);
+    for (Creature* fire : fires)
+    {
+        if (fire && fire->IsAlive())
+            out.push_back(Hazard::MakeCircle(fire->GetPositionX(), fire->GetPositionY(), MopTjsPolicy::JADE_FIRE_RADIUS));
     }
 }
 
@@ -242,6 +295,46 @@ Unit* FindLivingWater(Player* bot)
     }
 
     return nullptr;
+}
+
+Unit* FindFigment(Player* bot, Unit* current)
+{
+    if (!bot || !bot->IsAlive() || bot->GetMapId() != MAP_TJS || bot->GetVehicle() ||
+        !MopDungeon::WaveRoleMatches(bot, MopDungeon::WaveRole::All))
+        return nullptr;
+
+    Creature* sha = bot->FindNearestCreature(NPC_SHA_OF_DOUBT, SCAN_RANGE, true);
+    if (!sha || !sha->IsInCombat())
+        return nullptr;
+
+    bool const onFigment = current && current->GetEntry() == NPC_FIGMENT_OF_DOUBT && current->IsAlive();
+    if (!MopTjsPolicy::FigmentFocus(sha->HasAura(SPELL_BOUNDS_OF_REALITY), false, onFigment))
+        return nullptr;
+
+    std::list<Creature*> figments;
+    bot->GetCreatureListWithEntryInGrid(figments, NPC_FIGMENT_OF_DOUBT, FIGMENT_RANGE);
+
+    Unit* best = nullptr;
+    float bestScore = -FLT_MAX;
+    for (Creature* figment : figments)
+    {
+        if (!figment || !figment->IsAlive() || !AttackersValue::IsPossibleTarget(figment, bot))
+            continue;
+
+        Aura* doubt = figment->GetAura(SPELL_GATHERING_DOUBT_STACK);
+        Unit* victim = figment->GetVictim();
+        bool const onHealer = victim && victim->GetTypeId() == TYPEID_PLAYER &&
+            PlayerBotSpec::IsHeal(victim->ToPlayer());
+        float const score = MopTjsPolicy::FigmentScore(doubt ? doubt->GetStackAmount() : 0, onHealer,
+                                                       bot->GetExactDist2d(figment));
+        if (score > bestScore)
+        {
+            best = figment;
+            bestScore = score;
+        }
+    }
+
+    return best;
 }
 
 // #651 Lorewalker Stonestep (Wowpedia "Lorewalker Stonestep (tactics)", MediaWiki API 2026-10-14: "Players must extinguish
