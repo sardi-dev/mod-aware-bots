@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Ring of Frost kick: the cast reads as positive** (2026-11-30)
+  - Summary: The core flags the Ring of Frost cast (a destination, no hostile target) as a positive spell, so the control check `!positive` kept it filler even with the point around the bot. A ground control now classifies as crowd control before that test (BT-762, follow-up).
+  - Why: The rerun of the duel audit on build 68 showed `[PVPINT] ... spell=113724 class=filler ... onus=1 side=1`: the position test worked, the class did not.
 - **`.botscenario <bot> logout` for random bots brought online with `login`** (2026-11-30)
   - Summary: The console verb takes a random bot that is not in a group offline (the "add" event is cleared first, so the manager does not bring it back). It refuses real characters, master-controlled bots and bots in a group (BT-769).
   - Why: A test that needs a random bot with the random bots switched off must leave the world as it found it; `login` had no counterpart and the bots stayed online until the next restart.

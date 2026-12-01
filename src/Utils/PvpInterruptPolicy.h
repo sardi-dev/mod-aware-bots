@@ -105,8 +105,12 @@ constexpr std::uint32_t CONTROL_KINDS = PvpSpells::CC_STUN | PvpSpells::CC_INCAP
 
 inline CastClass Classify(CastShape const& s)
 {
+    // A ground control is control whatever the core calls its target type: the cast of Ring of Frost reads as a positive spell
+    // (no unit target, a destination), which kept it filler in the audit rerun of build 68 although `onus=1` was right.
+    if (IsGroundControl(s.spellId))
+        return CastClass::CROWD_CONTROL;
     PvpSpells::DrCategory const category = PvpSpells::DrCategoryFor(s.spellId, s.mechanicMask);
-    if (!s.positive && ((PvpSpells::CcKindOfCategory(category) & CONTROL_KINDS) || IsGroundControl(s.spellId)))
+    if (!s.positive && (PvpSpells::CcKindOfCategory(category) & CONTROL_KINDS))
         return CastClass::CROWD_CONTROL;
     if (s.heal && s.positive)
         return CastClass::HEAL;

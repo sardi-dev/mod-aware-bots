@@ -374,3 +374,15 @@ TEST(pvp_int_a_backup_kicker_and_a_channel_keep_their_wait)
     d = Decide(f);
     CHECK(d.latestMs == 0);
 }
+
+// BT-762, follow-up: the Ring of Frost cast is flagged positive by the core (a destination, no hostile unit target); it is
+// still control.
+TEST(pvp_int_ring_of_frost_cast_is_control_even_when_the_core_calls_it_positive)
+{
+    CastShape ring; ring.spellId = SPELL_RING_OF_FROST_CAST; ring.castMs = 1500; ring.positive = true;
+    CHECK(Classify(ring) == CastClass::CROWD_CONTROL);
+    CastFacts f = Base();
+    f.shape = ring;
+    f.onUs = true;
+    CHECK(Decide(f).wants);
+}
