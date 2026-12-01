@@ -4,6 +4,7 @@
  */
 
 #include "BotSale.h"
+#include "BotCrafting.h"
 
 #include "BotAuctionPolicy.h"
 #include "BotGuid.h"
@@ -138,6 +139,9 @@ namespace
         for (SkillBit const& entry : skills)
             if (HasTradeSkill(bot, entry.skill))
                 mask |= entry.bit;
+        // First Aid only uses its cloth when random bots craft for skill (BT-776); otherwise the cloth is sold as before
+        if (!BotCrafting::SkillEnabled())
+            mask &= ~PROFESSION_FIRST_AID;
         return mask;
     }
 

@@ -54,6 +54,8 @@ struct NewRpgInfo
         uint8 errandsDone{0};
         // BT-778: a walk to a profession trainer outside the town (ProfessionTrainerPolicy.h): where, and since when.
         bool farActive{false};
+        // One far walk per wander status: a trainer reached without a teacher there must not start the same walk again.
+        bool farTried{false};
         uint32 farSinceMs{0};
         WorldPosition farDest{};
     };

@@ -612,11 +612,12 @@ Unit* CcDutyTargetValue::Get()
         return nullptr;
 
     // BT-796: what the controller sees of its duty, so a proof run shows why nothing was cast (out of range, out of sight,
-    // moving, not in the non-combat engine). One line per DutyDiagMs.
-    if (!diagAtMs || now - diagAtMs >= CcDuty::DutyDiagMs)
+    // moving, not in the non-combat engine). One line per DutyDiagMs, before the pull or while the control cannot be cast
+    // from here; a controller in range during the fight is the normal case and stays quiet.
+    Player* bot = botAI->GetBot();
+    if ((!diagAtMs || now - diagAtMs >= CcDuty::DutyDiagMs) && (!bot->IsInCombat() || !CcDuty::InControlRange(bot, unit)))
     {
         diagAtMs = now ? now : 1;
-        Player* bot = botAI->GetBot();
         SF_LOG_INFO("playerbots", "[CC] %s duty %s (%u) dist=%.1f los=%d inRange=%d moving=%d combat=%d ncCc=%d", bot->GetName().c_str(),
                     unit->GetName().c_str(), unit->GetEntry(), bot->GetDistance(unit), bot->IsWithinLOSInMap(unit) ? 1 : 0,
                     CcDuty::InControlRange(bot, unit) ? 1 : 0, bot->isMoving() ? 1 : 0, bot->IsInCombat() ? 1 : 0,

@@ -55,6 +55,10 @@ bool ToESTerrorTankAction::Execute(Event /*event*/)
         return Attack(terror);
     }
 
+    // Tsulong can die (or leave the scan) while a Terror still lives: no spot to walk it to then
+    if (!scene.tsulong)
+        return Attack(terror);
+
     Point const spot = ToES::TerrorSpot(scene);
     return MoveTo(MAP_ID, spot.x, spot.y, scene.tsulong->GetPositionZ(), false, false, false, false,
                   MovementPriority::MOVEMENT_COMBAT);

@@ -1358,9 +1358,10 @@ bool NewRpgWanderNpcAction::Execute(Event /*event*/)
                     BotTraining::NoteFirstRankTry(bot);
                     uint32 trainerMap = 0, trainerEntry = 0;
                     float x = 0, y = 0, z = 0;
-                    if (BotTraining::FindFarTrainer(bot, wanted, trainerMap, x, y, z, trainerEntry))
+                    if (!data.farTried && BotTraining::FindFarTrainer(bot, wanted, trainerMap, x, y, z, trainerEntry))
                     {
                         data.farActive = true;
+                        data.farTried = true;
                         data.farSinceMs = getMSTime();
                         data.farDest = WorldPosition(trainerMap, x, y, z);
                         SF_LOG_INFO("playerbots", "[PROFESSION] %s level=%u walks to trainer %u to learn skill=%u (%.0f yd)",
@@ -1368,8 +1369,9 @@ bool NewRpgWanderNpcAction::Execute(Event /*event*/)
                                     bot->GetExactDist(&data.farDest));
                         return true;
                     }
-                    SF_LOG_INFO("playerbots", "[PROFESSION] %s level=%u has no trainer for skill=%u on map %u within reach",
-                                bot->GetName().c_str(), uint32(bot->getLevel()), wanted, bot->GetMapId());
+                    if (!data.farTried)
+                        SF_LOG_INFO("playerbots", "[PROFESSION] %s level=%u has no trainer for skill=%u on map %u within reach",
+                                    bot->GetName().c_str(), uint32(bot->getLevel()), wanted, bot->GetMapId());
                 }
             }
         if (npcOrGo.IsEmpty())

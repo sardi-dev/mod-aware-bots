@@ -107,12 +107,17 @@ namespace
                 std::pair<uint32, uint32> found(0, 0);
                 if (TrainerSpellData const* list = sObjectMgr->GetNpcTrainerSpells(data.id))
                     for (auto const& entry : list->spellList)
+                    {
+                        // Only a first rank (no skill asked) counts: a trainer of higher ranks only is no goal for a far walk
+                        if (entry.second.reqSkillValue)
+                            continue;
                         if (uint32 const skill = BotFactory::TrainerSpellProfession(&entry.second))
                             if (uint32 const bit = ProfessionTrainerPolicy::SkillBit(skill))
                             {
                                 found.second = found.first ? std::min(found.second, entry.second.reqLevel) : entry.second.reqLevel;
                                 found.first |= bit;
                             }
+                    }
                 kind = kinds.emplace(data.id, found).first;
             }
             if (!kind->second.first)
@@ -294,6 +299,11 @@ uint32 BotTraining::LearnAffordable(PlayerbotAI* botAI, Player* bot, Creature* t
         if (freeMoney < cost)
             continue;
 
+        // BT-778: a first rank is a skill the bot does not have yet; asked before the learn, which adds the skill.
+        uint32 const firstRankSkill = EarnFirstRanks() && sRandomPlayerbotMgr->IsRandomBot(bot) ?
+            BotFactory::TrainerSpellProfession(&trainerSpell) : 0;
+        bool const firstRank = firstRankSkill && !bot->HasSkill(firstRankSkill);
+
         bot->ModifyMoney(-int64(cost));
         // The branch the core's own trainer handler takes (Handlers/NPCHandler.cpp).
         if (trainerSpell.IsCastable())
@@ -303,12 +313,10 @@ uint32 BotTraining::LearnAffordable(PlayerbotAI* botAI, Player* bot, Creature* t
         ++learned;
 
         // BT-778: one line for each first rank a random bot buys, to count them after the switch goes on.
-        if (EarnFirstRanks() && sRandomPlayerbotMgr->IsRandomBot(bot))
-            if (uint32 const skill = BotFactory::TrainerSpellProfession(&trainerSpell))
-                if (!bot->HasSkill(skill))
-                    SF_LOG_INFO("playerbots", "[PROFESSION] %s level=%u learns skill=%u spell=%u from %s for %u copper",
-                                bot->GetName().c_str(), uint32(bot->getLevel()), skill, trainerSpell.spell,
-                                trainer->GetName().c_str(), cost);
+        if (firstRank)
+            SF_LOG_INFO("playerbots", "[PROFESSION] %s level=%u learns skill=%u spell=%u from %s for %u copper",
+                        bot->GetName().c_str(), uint32(bot->getLevel()), firstRankSkill, trainerSpell.spell,
+                        trainer->GetName().c_str(), cost);
     }
     return learned;
 }

@@ -247,6 +247,13 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Review fixes for the changes of 2026-12-01** (2026-12-01)
+  - Summary: the Terrace Embodied Terror tank action no longer reads Tsulong after his death; the first-rank purchase
+    line is decided before the learn, so it prints; a far walk to a profession trainer starts once per wander status and
+    only trainers that list a first rank are walk goals; First Aid bots keep cloth only while random bots craft for
+    skill; the crowd control duty line is written before the pull or while the control cannot be cast.
+  - Why: a review of the day's merges found a null read in a narrow window, a rollout metric that would read zero, a
+    walk that could restart every tick at a trainer of higher ranks only, cloth kept with crafting off, and log spam.
 - **Roam trips stop waiting for boats the core does not spawn and for docks that keep timing out** (2026-12-01)
   - Summary: The travel graph no longer links the stops of a boat or zeppelin that has no `transports` row (Moonspray 176244, Rut'theran to Auberdine), neither when generated nor when loaded from the stored graph. A dock wait that stays "not-found" gives up after a minute (`transport-missing`) and blocks routes through that transport for two hours. Three dock-wait timeouts at one transport within six hours block it the same way (`transport-blocked` in route validation). The first "no-deck-point" of a wait logs where the deck is (`no-deck-point-probe`). The decisions are in `TransportDockPolicy` with unit tests (BT-788).
   - Why: In the build 70 log 89 dock waits of 12 minutes ended at the Moonspray dock with "not-found", because the boat does not exist on 5.4.8, and 37 more ended at the Orgrimmar elevator 206608 with "no-deck-point". Each wasted a bot's trip for 12 minutes.
