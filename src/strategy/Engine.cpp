@@ -143,8 +143,7 @@ void Engine::Init()
         // #72 perf: AC Engine.cpp:130-133 - one engine-level action-node map, built here. CreateActionNode walked
         // every active strategy's factories with a string lookup each, on every push. As in AC, a later strategy
         // (std::map order) overrides an earlier one for a node name several strategies define.
-        for (auto const& iter : strategy->actionNodeFactories.creators)
-            actionNodeFactories.creators[iter.first] = iter.second;
+        actionNodeFactories.creators.Merge(strategy->actionNodeFactories.creators);
     }
 
     if (testMode)

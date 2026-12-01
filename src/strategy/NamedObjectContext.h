@@ -8,11 +8,13 @@
 
 #include <list>
 #include <set>
+#include <typeinfo>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
 
 #include "Common.h"
+#include "SharedCreatorTable.h"
 
 class PlayerbotAI;
 
@@ -41,9 +43,14 @@ template <class T>
 class NamedObjectFactory
 {
 public:
+    // Virtual so the list can tell the context classes apart (typeid) and delete a derived factory through this type.
+    virtual ~NamedObjectFactory() = default;
+
     // #72: public like AC (NamedObjectContext.h:44-47) so NamedObjectFactoryList can merge the creators.
     typedef T* (*ActionCreator)(PlayerbotAI* botAI);
-    std::unordered_map<std::string, ActionCreator> creators;
+    // The constructor of a context class fills it; Share() (called when a list adopts the context) swaps it for the
+    // table all bots share, see SharedCreatorTable.h.
+    SharedCreators::Table<ActionCreator> creators;
 
 public:
     T* create(std::string name, PlayerbotAI* botAI)
@@ -56,14 +63,11 @@ public:
             name = name.substr(0, found);
         }
 
-        if (creators.find(name) == creators.end())
+        auto const entry = creators.find(name);
+        if (entry == creators.end() || !entry->second)
             return nullptr;
 
-        ActionCreator creator = creators[name];
-        if (!creator)
-            return nullptr;
-
-        T* object = (*creator)(botAI);
+        T* object = (*entry->second)(botAI);
         Qualified* q = dynamic_cast<Qualified*>(object);
         if (q && found != std::string::npos)
             q->Qualify(qualifier);
@@ -74,8 +78,7 @@ public:
     std::set<std::string> supports()
     {
         std::set<std::string> keys;
-        for (typename std::unordered_map<std::string, ActionCreator>::iterator it = creators.begin();
-             it != creators.end(); it++)
+        for (auto it = creators.begin(); it != creators.end(); it++)
             keys.insert(it->first);
 
         return keys;
@@ -93,12 +96,19 @@ public:
 
     virtual ~NamedObjectContext() { Clear(); }
 
+    // A name this context does not know is not stored: the list's own index (GetContextObject) already remembers the
+    // answer of the whole walk, and a null entry per unknown name in each of about 100 contexts cost about 0.1 MB per bot.
     T* create(std::string const name, PlayerbotAI* botAI)
     {
-        if (created.find(name) == created.end())
-            return created[name] = NamedObjectFactory<T>::create(name, botAI);
+        auto const known = created.find(name);
+        if (known != created.end())
+            return known->second;
 
-        return created[name];
+        T* object = NamedObjectFactory<T>::create(name, botAI);
+        if (object)
+            created[name] = object;
+
+        return object;
     }
 
     void Clear()
@@ -164,6 +174,10 @@ public:
 
     void Add(NamedObjectContext<T>* context)
     {
+        // One creator table per context class for all bots; the one shared value context is a single instance already.
+        if (!context->IsShared())
+            context->creators.Share(typeid(*context));
+
         contexts.push_back(context);
         created.clear();  // #72: a new context can answer a name that was a miss so far
     }
@@ -282,7 +296,7 @@ class NamedObjectFactoryList
 public:
     typedef typename NamedObjectFactory<T>::ActionCreator ObjectCreator;
     std::vector<NamedObjectFactory<T>*> factories;
-    std::unordered_map<std::string, ObjectCreator> creators;
+    SharedCreators::Table<ObjectCreator> creators;
 
     virtual ~NamedObjectFactoryList()
     {
@@ -300,7 +314,7 @@ public:
             name = name.substr(0, found);
         }
 
-        typename std::unordered_map<std::string, ObjectCreator>::const_iterator creator = creators.find(name);
+        auto const creator = creators.find(name);
         if (creator == creators.end() || !creator->second)
             return nullptr;
 
@@ -315,9 +329,10 @@ public:
     void Add(NamedObjectFactory<T>* context)
     {
         factories.push_back(context);
-        for (auto const& iter : context->creators)
-            if (iter.second)  // the old walk fell through a null creator to the next factory
-                creators[iter.first] = iter.second;
+        context->creators.Share(typeid(*context));
+        // A later factory overrides an earlier one. Creators are addresses of static functions, never null (the old
+        // walk fell through a null one to the next factory, and none is ever registered).
+        creators.Merge(context->creators);
     }
 
     T* GetContextObject(std::string const& name, PlayerbotAI* botAI)

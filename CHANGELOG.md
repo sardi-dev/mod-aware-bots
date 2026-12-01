@@ -247,6 +247,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: The purchase was silent, so nobody could tell how often bots really buy and wear vendor gear.
 
 ### Changed
+- **One creator table per context class instead of one per bot** (2026-12-01)
+  - Summary: Every bot built its own name to function pointer table for each of its about 100 strategy, trigger, action and value contexts (the base contexts, the dungeon and raid contexts and its class context) and for the action nodes of each strategy: about 3,000 entries per bot. A context still fills its table in its constructor, but when its list adopts it (`NamedObjectContextList::Add`, `NamedObjectFactoryList::Add`) the table is swapped for the one process-wide table of that context class (`SharedCreatorTable.h`, with tests); a write to a shared table copies it first. A context no longer stores a null entry for each name it does not know (the list's own index already remembers the answer). The engine's merged action node table adopts the first strategy's shared table instead of copying it (BT-820).
+  - Why: Heaptrack of 2026-12-01 (500 bots) put 136 MB under the context constructors, about 35 MB under the strategies' action node factories and tables and about 69 MB under the context lookups (`AiObjectContext::GetTrigger` and the like), about 0.6 MB per bot in all, most of it identical in every bot. Expected: about 0.35 to 0.45 MB less per bot (170 to 220 MB at 500 bots, 280 to 350 MB at 800), to be read off the next trace.
 - **At most 20 bots walk at the full pace at a time** (2026-12-01)
   - Summary: the far walks to a profession trainer or a town keep a bot active in every slot only while it holds one of
     20 places (`FastWalkBudget.h`); other walkers keep the normal pace until a place frees up.
