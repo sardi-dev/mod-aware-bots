@@ -46,6 +46,7 @@
 #include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
 #include "MovePathMath.h"
+#include "FarHandInPolicy.h"
 #include "QuestHandInPolicy.h"
 #include "RoamPolicy.h"
 #include "PlaystylePolicy.h"
@@ -1210,6 +1211,24 @@ bool NewRpgBaseAction::QuestRetryWaiting(uint32 questId)
     return it != book.end() && QuestRetryPolicy::Wait(it->second, getMSTime(), bot->GetZoneId(), bot->getLevel());
 }
 
+bool NewRpgBaseAction::QuestWorkInReach()
+{
+    for (uint16 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
+    {
+        uint32 const questId = bot->GetQuestSlotQuestId(slot);
+        if (!questId || QuestRetryWaiting(questId))
+            continue;
+        Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
+        // A grey quest is no reason to put a far hand-in off: the pick takes it only when nothing else is left.
+        if (!quest || BotQuestIsLowLevel(bot, quest))
+            continue;
+        std::vector<POIInfo> poiInfo;
+        if (GetQuestPOIPosAndObjectiveIdx(questId, poiInfo, true))
+            return true;
+    }
+    return false;
+}
+
 bool NewRpgBaseAction::OrganizeQuestLog()
 {
     int32 freeSlotNum = 0;
@@ -2359,6 +2378,39 @@ bool NewRpgBaseAction::StartQuestHandInTrip()
     std::vector<QuestHandInPolicy::Candidate> candidates;
     std::vector<QuestHandInPolicy::Candidate> crossMapCandidates;
     bool const crossMapRoutes = RoamTransport::Enabled();
+    // BT-786: a far hand-in waits while the log holds other quest work in reach. The log is walked at most once per
+    // call, and only for a far candidate.
+    uint32 questsInLog = 0;
+    for (uint16 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
+        if (bot->GetQuestSlotQuestId(slot))
+            ++questsInLog;
+    int workInReach = -1;
+    auto farHandInWaits = [&](uint32 questId, Quest const* quest, QuestHandInPolicy::Spawn const& spawn, float dist,
+                              bool crossMap)
+    {
+        bool const waits = FarHandInPolicy::Defer(
+            sPlayerbotAIConfig->questFarHandInDeferEnable, dist, crossMap, questsInLog,
+            sPlayerbotAIConfig->questFarHandInYards,
+            [&]
+            {
+                if (workInReach < 0)
+                    workInReach = QuestWorkInReach() ? 1 : 0;
+                return workInReach == 1;
+            });
+        if (waits)
+        {
+            uint32& lastLog = botAI->GetFarDeferLog()[questId];
+            if (FarHandInPolicy::DeferLogDue(lastLog, now))
+            {
+                lastLog = now;
+                std::string const away = crossMap ? std::string("on another continent") : std::to_string(int(dist)) + " yd away";
+                SF_LOG_INFO("playerbots", "[QUEST] %s puts off the hand-in of %u %s to %s: %s, other quests in reach",
+                            bot->GetName().c_str(), questId, quest->GetTitle().c_str(),
+                            QuestEnderIndex::EnderName(spawn).c_str(), away.c_str());
+            }
+        }
+        return waits;
+    };
     for (uint16 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
     {
         uint32 const questId = bot->GetQuestSlotQuestId(slot);
@@ -2394,7 +2446,7 @@ bool NewRpgBaseAction::StartQuestHandInTrip()
                 int const reachable = QuestHandInPolicy::FirstReachable(
                     far, [this](QuestHandInPolicy::Spawn const& spawn)
                     { return RoamTransport::CrossMapRouteKnown(bot, WorldPosition(spawn.map, spawn.x, spawn.y, spawn.z)); });
-                if (reachable >= 0)
+                if (reachable >= 0 && !farHandInWaits(questId, quest, far[reachable], -1.0f, true))
                 {
                     QuestHandInPolicy::Candidate candidate;
                     candidate.questId = questId;
@@ -2411,6 +2463,8 @@ bool NewRpgBaseAction::StartQuestHandInTrip()
         candidate.dist = std::sqrt(QuestHandInPolicy::DistSq2d(candidate.spawn, bot->GetPositionX(), bot->GetPositionY()));
         // BT-231: no long walk back for a quest the bot has outgrown; it is handed in when the bot passes by.
         if (!QuestHandInPolicy::WorthTheTrip(candidate.dist, BotQuestIsLowLevel(bot, quest)))
+            continue;
+        if (farHandInWaits(questId, quest, candidate.spawn, candidate.dist, false))
             continue;
         candidates.push_back(candidate);
     }

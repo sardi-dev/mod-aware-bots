@@ -310,6 +310,8 @@ public:
     // BT-210: the trip to a far quest ender. Kept here, not in NewRpgInfo, so it survives the full reset of a
     // map-changing ride; the rpg status that drives it is rebuilt from it.
     QuestHandInPolicy::Trip& GetHandInTrip() { return _handInTrip; }
+    // BT-786: when a far hand-in of a quest was last logged as waiting (quest id -> quest clock ms).
+    std::unordered_map<uint32, uint32>& GetFarDeferLog() { return _farDeferLog; }
     // BT-211: the trip to a source of a quest item (a mob, a chest, a vendor). Kept here, next to the hand-in trip, so
     // the grind target pick can prefer the mobs that drop it.
     QuestItemSourcePolicy::Fetch& GetItemFetch() { return _itemFetch; }
@@ -453,6 +455,7 @@ protected:
     NewRpgStatistic _rpgStatistic;
     QuestRetryPolicy::Book _questRetries;
     QuestHandInPolicy::Trip _handInTrip;
+    std::unordered_map<uint32, uint32> _farDeferLog;
     QuestItemSourcePolicy::Fetch _itemFetch;
     QuestInteractPolicy::Trip _interactTrip;
     uint32 _questClockMs = 1;

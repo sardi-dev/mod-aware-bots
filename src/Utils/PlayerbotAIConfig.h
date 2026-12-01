@@ -205,6 +205,9 @@ public:
     // pick travels to the nearest same-zone quest giver it can take a quest from (NewRpgBaseAction.cpp QuestHubSearch).
     bool rpgQuestHubSearchEnable = true;
     float rpgQuestHubSearchRadius = 2500.0f;
+    // BT-786: a far hand-in waits while the bot has other quest work in reach.
+    bool questFarHandInDeferEnable = true;
+    float questFarHandInYards = 2000.0f;
 
     // Design decision 0033 points 14 to 16 (docs/social/social.md): the liking score of a bot for a human, and a lasting playstyle
     // per bot that leans the RpgStatusProbWeight table. Keys AiPlayerbot.Social.*. Both off: nothing reads these.

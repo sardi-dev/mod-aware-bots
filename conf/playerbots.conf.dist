@@ -1745,6 +1745,15 @@ AiPlayerbot.RpgQuestHubSearchEnable = 1
 #    Default: 2500 (yards, the radius AC's GoCamp uses for a level 6+ bot)
 AiPlayerbot.RpgQuestHubSearchRadius = 2500
 
+# BT-786 (fork only): a random bot's trip to the ender of a completed quest from this far, or to another continent, waits
+# while the bot has other quest work in reach, as a player finishes the quests around him first. In the 9.5 hours of
+# 2026-12-01 after build 70, trips of 2,000 yd or more ended in a hand-in 3 percent of the time (trips of under 500 yd:
+# 72 percent) and burnt about 75 hours of the bots' play. A quest log of 20 entries or more stops the wait.
+#    Default: 1
+AiPlayerbot.QuestFarHandInDeferEnable = 1
+#    Default: 2000 (yards)
+AiPlayerbot.QuestFarHandInYards = 2000
+
 # #218 (BEYOND AC, this fork only): roaming bots take boats, zeppelins, elevators, trams and flight paths on their own,
 # over the travel-node graph (EnableTravelNodes). AC never leaves the map in NewRpg and teleports a bot that is stuck
 # for 90 s; with this on, a bot stuck for 30 s whose graph route has an elevator / tram / boat / zeppelin / flight /

@@ -78,6 +78,9 @@ protected:
     /// BT-210: start (or resume) the one trip to the nearest ender spawn of a rewardable quest on this continent and
     /// switch to RPG_DO_QUEST for it. False when there is nothing to hand in that way.
     bool StartQuestHandInTrip();
+    /// BT-786: the bot's log holds other quest work in reach (an objective or a hand-in POI within the quest POI search,
+    /// not waiting in the retry book, not grey), apart from the far hand-in itself.
+    bool QuestWorkInReach();
     /// BT-210: the hand-in trip ends without a turn-in; the quest waits in the retry book and the bot goes idle.
     void FailHandInTrip(char const* why);
     std::string QuestTripDiagnostics(WorldPosition const& dest);

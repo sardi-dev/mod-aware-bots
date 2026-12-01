@@ -255,6 +255,9 @@ bool PlayerbotAIConfig::Initialize()
     // #843 (MoP/Cata extension, owner 2026-10-16, BEYOND AC; AC has no such key). Default on, in code and conf.dist.
     rpgQuestHubSearchEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.RpgQuestHubSearchEnable", true);
     rpgQuestHubSearchRadius = std::max(0.0f, sConfigMgr->GetFloatDefault("AiPlayerbot.RpgQuestHubSearchRadius", 2500.0f));
+    // BT-786: fork-only (AC has no hand-in trips).
+    questFarHandInDeferEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.QuestFarHandInDeferEnable", true);
+    questFarHandInYards = std::max(0.0f, sConfigMgr->GetFloatDefault("AiPlayerbot.QuestFarHandInYards", 2000.0f));
 
     // #201 (#612 #614 #615 #618): duel spots (AC has no equivalent; follows AC's RpgStatusProbWeight pattern above,
     // AC PlayerbotAIConfig.cpp:737). Weight is 0 in code (off); the MoP conf.dist sets 10. SPEC section 1.
