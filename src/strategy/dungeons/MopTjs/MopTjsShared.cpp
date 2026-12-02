@@ -25,10 +25,13 @@
 #include "Creature.h"
 #include "EncounterHelpers.h"
 #include "Group.h"
+#include "Log.h"
 #include "Playerbots.h"
 #include "SpellAuras.h"
 #include "Timer.h"
 #include <algorithm>
+#include <cstdio>
+#include <string>
 #include <cmath>
 #include <list>
 #include <mutex>
@@ -258,6 +261,51 @@ void CollectExclusions(Player* bot, bool tankType, GuidSet& out)
 // so the add parks at the end of the partial path (:142) and never evades. It stayed in the healer's attacker list and
 // out of every bot's "attackers" for 270 s: "T:no attackers", Mari kept the bubble, no Bubble Burst (106612 cast=0). AC AttackFrostTombAction
 // (UKActions.cpp:11-31) finds its add the same way, from "possible targets no los" instead of the threat lists.
+namespace
+{
+thread_local std::unordered_map<uint64, uint32> addUnreachableAt;
+thread_local std::unordered_map<BotGuid, uint32> waterNoteAt;
+}
+
+void NoteAddUnreachable(Player* /*bot*/, Unit* add)
+{
+    if (!add)
+        return;
+    uint32 const now = getMSTime();
+    addUnreachableAt[uint64(add->GetGUID())] = now ? now : 1;
+}
+
+void NoteLivingWaterState(Player* bot, char const* what)
+{
+    constexpr uint32 NOTE_MS = 10000;
+    uint32 const now = getMSTime();
+    uint32& at = waterNoteAt[bot->GetGUID()];
+    if (at && now - at < NOTE_MS)
+        return;
+    at = now ? now : 1;
+
+    // Everything of the first phase in range with the reason the generic rules give, so a stall can be read.
+    std::string list;
+    for (uint32 const entry : { NPC_CORRUPT_LIVING_WATER, NPC_CORRUPT_DROPLET_DEATH, NPC_CORRUPT_DROPLET })
+    {
+        std::list<Creature*> found;
+        bot->GetCreatureListWithEntryInGrid(found, entry, SCAN_RANGE);
+        for (Creature* add : found)
+        {
+            if (!add || !add->IsAlive())
+                continue;
+            char const* why = AttackersValue::ImpossibleReason(add, bot);
+            Unit* victim = add->GetVictim();
+            char buf[160];
+            std::snprintf(buf, sizeof(buf), " [%u %.0fyd los=%d hp=%u victim=%s %s]", entry, bot->GetExactDist2d(add),
+                          bot->IsWithinLOSInMap(add) ? 1 : 0, unsigned(add->GetHealthPct()),
+                          victim ? victim->GetName().c_str() : "-", why ? why : "possible");
+            list += buf;
+        }
+    }
+    SF_LOG_INFO("playerbots", "[TJS] %s living water: %s;%s", bot->GetName().c_str(), what, list.empty() ? " none in range" : list.c_str());
+}
+
 Unit* FindLivingWater(Player* bot)
 {
     if (!bot || !bot->IsAlive() || bot->GetMapId() != MAP_TJS || bot->GetVehicle() ||
@@ -268,31 +316,39 @@ Unit* FindLivingWater(Player* bot)
     if (!mari || !mari->IsInCombat() || !mari->HasAura(SPELL_WATER_BUBBLE))
         return nullptr;
 
-    for (uint32 const entry : { NPC_CORRUPT_LIVING_WATER, NPC_CORRUPT_DROPLET })
+    // BT-874: all the adds of the first phase in one list, ranked by MopTjsPolicy::PickAdd.
+    uint32 const now = getMSTime();
+    std::vector<MopTjsPolicy::AddCandidate> ranked;
+    std::vector<Unit*> units;
+    for (uint32 const entry : { NPC_CORRUPT_LIVING_WATER, NPC_CORRUPT_DROPLET_DEATH, NPC_CORRUPT_DROPLET })
     {
         std::list<Creature*> found;
         bot->GetCreatureListWithEntryInGrid(found, entry, LIVING_WATER_RANGE);
-
-        Unit* best = nullptr;
-        float bestDist = LIVING_WATER_RANGE + 1.0f;
         for (Creature* add : found)
         {
             if (!add || !add->IsAlive() || !AttackersValue::IsPossibleTarget(add, bot))
                 continue;
 
-            float const dist = bot->GetExactDist2d(add);
-            if (dist < bestDist)
-            {
-                best = add;
-                bestDist = dist;
-            }
+            MopTjsPolicy::AddCandidate candidate;
+            candidate.isWater = entry == NPC_CORRUPT_LIVING_WATER;
+            candidate.distance = bot->GetExactDist2d(add);
+            Unit* victim = add->GetVictim();
+            candidate.onGroupMember = victim && victim->GetTypeId() == TYPEID_PLAYER &&
+                                      candidate.distance <= MopTjsPolicy::ENGAGED_ADD_YARDS;
+            auto const it = addUnreachableAt.find(uint64(add->GetGUID()));
+            candidate.recentlyUnreachable = it != addUnreachableAt.end() && MopTjsPolicy::StillUnreachable(now, it->second);
+            ranked.push_back(candidate);
+            units.push_back(add);
         }
-
-        if (best)
-            return best;
     }
 
-    return nullptr;
+    int const pick = MopTjsPolicy::PickAdd(ranked.data(), ranked.size());
+    if (pick < 0)
+    {
+        NoteLivingWaterState(bot, "no add of the first phase is a possible target");
+        return nullptr;
+    }
+    return units[pick];
 }
 
 Unit* FindFigment(Player* bot, Unit* current)

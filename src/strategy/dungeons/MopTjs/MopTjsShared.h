@@ -66,6 +66,8 @@ constexpr uint32 NPC_YULON = 56762;
 // one splits into Corrupt Droplets (62358, npc_corrupt_living_water :528-543). Four dead waters = Bubble Burst.
 constexpr uint32 NPC_CORRUPT_LIVING_WATER = 56511;
 constexpr uint32 NPC_CORRUPT_DROPLET = 62358;
+// BT-874: the three droplets a dying Corrupt Living Water summons are entry 56658 (spell 106762, build 77 run), not 62358.
+constexpr uint32 NPC_CORRUPT_DROPLET_DEATH = 56658;
 constexpr float LIVING_WATER_RANGE = 60.0f;  // the four fountains are 25-29 yd from Mari; the group stands south of him
 constexpr float LIVING_WATER_RANGED_DIST = 15.0f;  // a ranged bot out of sight closes to this, then casts
 
@@ -302,6 +304,10 @@ void CollectExclusions(Player* bot, bool tankType, GuidSet& out);
 // #815: the Corrupt Living Water (else a Corrupt Droplet) this non-healer bot (tank included) should kill while Wise
 // Mari is bubbled, or nullptr. Line of sight is NOT required: the bot walks to an add it cannot see.
 Unit* FindLivingWater(Player* bot);
+// BT-874: the walk to this add was refused; FindLivingWater takes it after the others for a while.
+void NoteAddUnreachable(Player* bot, Unit* add);
+// BT-874: one [TJS] line per bot and 10 seconds that lists what the first phase has in range and why none was taken.
+void NoteLivingWaterState(Player* bot, char const* what);
 
 // #651: the Lorewalker Stonestep enemy this non-healer bot (tank included) should attack, or nullptr: corrupted Zao, else
 // Strife/Peril (the attackable one with fewer Intensity stacks), else the nearest selectable Sun while no Haunting Sha is up.

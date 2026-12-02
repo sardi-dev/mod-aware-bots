@@ -88,8 +88,17 @@ bool MopTjsAttackLivingWaterAction::Execute(Event /*event*/)
         if (IsWaitingForLastMove(MovementPriority::MOVEMENT_COMBAT))
             return false;
 
+        // BT-874: by path, not along the straight line to the add: the fountains stand on platforms round a pool, and the
+        // straight step ended over the pool, where MoveTo had no ground (build 77: three bots stood at the first fountain
+        // for five minutes with the second water alive).
         float const dist = PlayerBotSpec::IsRanged(bot) ? MopTjs::LIVING_WATER_RANGED_DIST : 2.0f;
-        return MoveTo(water, dist, MovementPriority::MOVEMENT_COMBAT);
+        if (ReachCombatTo(water, dist))
+            return true;
+
+        MopTjs::NoteAddUnreachable(bot, water);
+        std::string const text = std::string("the walk to ") + water->GetName() + " was refused: " + ReachFailure();
+        MopTjs::NoteLivingWaterState(bot, text.c_str());
+        return false;
     }
 
     if (AI_VALUE(Unit*, "current target") == water)

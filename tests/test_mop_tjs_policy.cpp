@@ -130,3 +130,55 @@ TEST(mop_tjs_a_failed_avoid_step_lets_the_other_actions_walk_for_three_seconds)
     CHECK(AvoidSilencesMovement(true, true, 5000 + AVOID_FAILED_HOLD_MS, 5000));  // asked again after the hold
     CHECK(!AvoidSilencesMovement(true, true, 100u, 0xFFFFFF00u));  // the clock wrapped, the failure is 0.4 s old
 }
+
+namespace
+{
+MopTjsPolicy::AddCandidate Add(bool water, bool onMember, bool unreachable, float distance)
+{
+    MopTjsPolicy::AddCandidate add;
+    add.isWater = water;
+    add.onGroupMember = onMember;
+    add.recentlyUnreachable = unreachable;
+    add.distance = distance;
+    return add;
+}
+}
+
+TEST(mop_tjs_an_add_on_a_group_member_comes_before_a_far_water)
+{
+    // Build 77: three droplets on the healer, the next water 40 yd away.
+    MopTjsPolicy::AddCandidate const adds[] = {Add(true, false, false, 40.0f), Add(false, true, false, 6.0f),
+                                               Add(false, true, false, 3.0f)};
+    CHECK(MopTjsPolicy::PickAdd(adds, 3) == 2);
+}
+
+TEST(mop_tjs_a_water_comes_before_a_droplet_that_is_not_on_anyone)
+{
+    MopTjsPolicy::AddCandidate const adds[] = {Add(false, false, false, 5.0f), Add(true, false, false, 30.0f)};
+    CHECK(MopTjsPolicy::PickAdd(adds, 2) == 1);
+}
+
+TEST(mop_tjs_the_nearer_of_two_waters_comes_first)
+{
+    MopTjsPolicy::AddCandidate const adds[] = {Add(true, false, false, 30.0f), Add(true, false, false, 12.0f)};
+    CHECK(MopTjsPolicy::PickAdd(adds, 2) == 1);
+}
+
+TEST(mop_tjs_an_add_that_could_not_be_reached_waits_for_the_others)
+{
+    MopTjsPolicy::AddCandidate const adds[] = {Add(true, false, true, 10.0f), Add(false, false, false, 30.0f)};
+    CHECK(MopTjsPolicy::PickAdd(adds, 2) == 1);
+    // Alone it is still taken, so the group does not stand idle.
+    CHECK(MopTjsPolicy::PickAdd(adds, 1) == 0);
+    CHECK(MopTjsPolicy::PickAdd(adds, 0) == -1);
+}
+
+TEST(mop_tjs_the_unreachable_mark_ends_after_twenty_seconds)
+{
+    using namespace MopTjsPolicy;
+    CHECK(StillUnreachable(5000, 1000));
+    CHECK(StillUnreachable(1000 + UNREACHABLE_HOLD_MS - 1, 1000));
+    CHECK(!StillUnreachable(1000 + UNREACHABLE_HOLD_MS, 1000));
+    CHECK(!StillUnreachable(5000, 0));
+    CHECK(StillUnreachable(100u, 0xFFFFFF00u));
+}

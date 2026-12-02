@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <string_view>
 
@@ -145,6 +146,54 @@ constexpr uint32_t AVOID_FAILED_HOLD_MS = 3000;
 inline bool AvoidSilencesMovement(bool canEscape, bool avoidFailed, uint32_t now, uint32_t failedAtMs)
 {
     return canEscape && !(avoidFailed && static_cast<int32_t>(now - failedAtMs) < static_cast<int32_t>(AVOID_FAILED_HOLD_MS));
+}
+
+// BT-874: which add of Wise Mari's first phase a damage dealer or the tank takes. Build 77 (Jade Serpent, 12:52 to 12:59):
+// the second Corrupt Living Water parked far away on its partial path with the healer as its victim, the group stood
+// at the first fountain for five minutes and the Bubble Burst never came. An add that stands on top of a group member
+// comes first (the three droplets the first water leaves hit the healer for 55 seconds while the group looked at the
+// next water), then the waters, then the droplets, the nearer one within each; an add the bot could not walk to lately
+// comes after the others, so one that cannot be reached does not hold the whole group.
+struct AddCandidate
+{
+    bool isWater = false;
+    bool onGroupMember = false;  // its victim is a player of the group and it stands within ENGAGED_ADD_YARDS of this bot
+    bool recentlyUnreachable = false;
+    float distance = 0.0f;
+};
+
+constexpr float ENGAGED_ADD_YARDS = 25.0f;
+constexpr uint32_t UNREACHABLE_HOLD_MS = 20000;
+
+constexpr int AddRank(AddCandidate const& add)
+{
+    int const base = add.onGroupMember ? 0 : (add.isWater ? 1 : 2);
+    return add.recentlyUnreachable ? base + 3 : base;
+}
+
+// Index of the candidate to take, or -1 when there is none.
+inline int PickAdd(AddCandidate const* adds, size_t count)
+{
+    int best = -1;
+    for (size_t i = 0; i < count; ++i)
+    {
+        if (best < 0)
+        {
+            best = int(i);
+            continue;
+        }
+        int const rank = AddRank(adds[i]);
+        int const bestRank = AddRank(adds[best]);
+        if (rank < bestRank || (rank == bestRank && adds[i].distance < adds[best].distance))
+            best = int(i);
+    }
+    return best;
+}
+
+// An add is skipped for UNREACHABLE_HOLD_MS after the walk to it was refused; the clock may wrap.
+inline bool StillUnreachable(uint32_t now, uint32_t markedAtMs)
+{
+    return markedAtMs != 0 && static_cast<int32_t>(now - markedAtMs) < static_cast<int32_t>(UNREACHABLE_HOLD_MS);
 }
 
 // Jade Fire (107110): a stalker pool of 3.5 yd that ticks once a second for five seconds (Yu'lon's breath and the
