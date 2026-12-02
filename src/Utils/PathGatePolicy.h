@@ -34,14 +34,15 @@ enum class Gate : uint8_t
 // The gate the type bits alone close, or OPEN when they leave the path to the later checks.
 constexpr Gate GateOfType(uint32_t type)
 {
-    if (type == 0)
-        return Gate::NOT_BUILT;
-    if (!(type & (TYPE_NORMAL | TYPE_INCOMPLETE)))
-        return Gate::NOT_A_WALK;
+    // The core sets NOPATH and SHORT on their own (PathGenerator.cpp), so they come before the walk bits.
     if (type & TYPE_NOPATH)
         return Gate::NO_PATH;
     if (type & TYPE_SHORT)
         return Gate::TOO_LONG;
+    if (type == 0)
+        return Gate::NOT_BUILT;
+    if (!(type & (TYPE_NORMAL | TYPE_INCOMPLETE)))
+        return Gate::NOT_A_WALK;
     return Gate::OPEN;
 }
 

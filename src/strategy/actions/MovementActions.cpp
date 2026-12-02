@@ -438,41 +438,57 @@ bool MovementAction::WalkValidatedPath(Unit* target, PathGenerator const& path, 
         return false;
 
     uint32 const now = getMSTime();
+    uint64 const targetGuid = uint64(target->GetGUID());
     ReachFallbackPolicy::Decision const decision =
-        ReachFallbackPolicy::Decide(fallbackGuard, now, bot->GetDistance(target), bot->isMoving());
+        ReachFallbackPolicy::Decide(fallbackGuard, now, targetGuid, bot->GetDistance(target), bot->isMoving());
     if (decision == ReachFallbackPolicy::Decision::BLOCKED)
         return false;
     if (decision == ReachFallbackPolicy::Decision::WAIT)
         return true;
 
+    // The cheap checks first (a path that is not walkable for the whole way), then the walk's own: water and doors. A
+    // refused path is not asked again for 20 seconds, so a reach tick does not repeat the liquid and door tests.
+    if (PathGateOf(path, bot) != PathGatePolicy::Gate::OPEN)
+    {
+        ReachFallbackPolicy::Refused(fallbackGuard, now, targetGuid);
+        return false;
+    }
+
     Movement::PointsArray const& points = path.GetPath();
-    std::vector<float> toTarget;
-    toTarget.reserve(points.size());
-    for (G3D::Vector3 const& point : points)
-        toTarget.push_back(target->GetExactDist(point.x, point.y, point.z));
-    int const end = ReachFallbackPolicy::EndIndex(toTarget.data(), toTarget.size(), wanted);
-    if (end < 1)
+    G3D::Vector3 const targetPoint(target->GetPositionX(), target->GetPositionY(), target->GetPositionZ());
+    ReachFallbackPolicy::Cut const cut =
+        ReachFallbackPolicy::EndOfWalk(points.data(), points.size(), targetPoint, wanted);
+    if (cut.keep < 1)
         return false;
 
-    Movement::PointsArray walk(points.begin(), points.begin() + end + 1);
+    Movement::PointsArray walk(points.begin(), points.begin() + cut.keep);
     walk[0] = G3D::Vector3(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
+    walk.emplace_back(cut.x, cut.y, cut.z);
 
     Map const* map = bot->GetMap();
     bool crossesWater = false;
     for (G3D::Vector3 const& point : walk)
+    {
         if (map->getLiquidStatus(point.x, point.y, point.z, MAP_ALL_LIQUIDS) & (LIQUID_MAP_IN_WATER | LIQUID_MAP_UNDER_WATER))
+        {
             crossesWater = true;
+            break;
+        }
+    }
     size_t segment = 0;
     G3D::Vector3 hit;
-    bool const doorBlocked = BotPathBlockedByClosedDoor(bot, walk, segment, hit, nullptr);
-    if (!ReachFallbackPolicy::PathAllowed(type, PathGateOf(path, bot) == PathGatePolicy::Gate::OPEN, crossesWater, doorBlocked))
+    bool const doorBlocked = !crossesWater && BotPathBlockedByClosedDoor(bot, walk, segment, hit, nullptr);
+    if (!ReachFallbackPolicy::PathAllowed(type, true, crossesWater, doorBlocked))
+    {
+        ReachFallbackPolicy::Refused(fallbackGuard, now, targetGuid);
         return false;
+    }
 
     if (bot->IsSitState())
         bot->SetStandState(UNIT_STAND_STATE_STAND);
     bot->GetMotionMaster()->Clear();
     LaunchDoorCheckedPath(bot, walk);
-    ReachFallbackPolicy::Started(fallbackGuard, now, bot->GetDistance(target));
+    ReachFallbackPolicy::Started(fallbackGuard, now, targetGuid, bot->GetDistance(target));
 
     G3D::Vector3 const& last = walk.back();
     float const delay = std::min(float(sPlayerbotAIConfig->maxWaitForMove),
@@ -480,7 +496,6 @@ bool MovementAction::WalkValidatedPath(Unit* target, PathGenerator const& path, 
     AI_VALUE(LastMovement&, "last movement").Set(target->GetMapId(), last.x, last.y, last.z, bot->GetOrientation(), delay,
                                                  MovementPriority::MOVEMENT_COMBAT);
 
-    uint64 const targetGuid = uint64(target->GetGUID());
     if (ReachFallbackPolicy::LogDue(fallbackLogGuid == targetGuid, fallbackLogMs, now))
     {
         fallbackLogGuid = targetGuid;

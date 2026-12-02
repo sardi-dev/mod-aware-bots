@@ -5,10 +5,11 @@ using namespace PathGatePolicy;
 
 TEST(path_gate_type_bits_close_the_gate_they_name)
 {
+    // The core sets NOPATH and SHORT on their own (PathGenerator.cpp:323, 379, 431, 438, 458).
     CHECK(GateOfType(0) == Gate::NOT_BUILT);
-    CHECK(GateOfType(TYPE_NOPATH) == Gate::NOT_A_WALK);
+    CHECK(GateOfType(TYPE_NOPATH) == Gate::NO_PATH);
     CHECK(GateOfType(TYPE_NORMAL | TYPE_NOPATH) == Gate::NO_PATH);
-    CHECK(GateOfType(TYPE_SHORT) == Gate::NOT_A_WALK);
+    CHECK(GateOfType(TYPE_SHORT) == Gate::TOO_LONG);
     CHECK(GateOfType(TYPE_INCOMPLETE | TYPE_SHORT) == Gate::TOO_LONG);
     CHECK(GateOfType(TYPE_SHORTCUT) == Gate::NOT_A_WALK);
 }
