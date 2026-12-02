@@ -74,6 +74,32 @@ constexpr bool CanStepCloser(float standard, float distanceNow, bool inSight, fl
 {
     return inSight || !BoundedByStandoff(standard, standoff) || distanceNow > standoff + STANDOFF_SLACK_YARDS;
 }
+// BT-840: build 73 Utgarde Keep: the hunter walked 51.9 to 26.3 yd toward her mark without sight and stopped at the standoff
+// (the aggro radius plus the margin), 24 yd from a mob she could not see: the walk only ever closes the distance, and sight
+// needed another angle. From the standoff a controller looks for a place on rings between the standoff and its spell's
+// distance that sees the mark, as the tank does for a pull (PullSightPolicy.h), once per SIGHT_RETRY_MS.
+constexpr std::uint32_t SIGHT_RETRY_MS = 10000;
+constexpr bool SightSearchDue(std::uint32_t lastMs, std::uint32_t nowMs) { return lastMs == 0 || nowMs - lastMs >= SIGHT_RETRY_MS; }
+struct SightRings
+{
+    float yards[3] = {};
+    unsigned count = 0;
+};
+// The standoff, the middle and two yards inside the spell's distance; none when the spell does not reach past the standoff.
+constexpr SightRings RingsFor(float standoff, float reach)
+{
+    SightRings rings;
+    if (reach <= standoff)
+        return rings;
+    rings.yards[rings.count++] = standoff;
+    float const middle = (standoff + reach) / 2.0f;
+    if (middle > standoff + 1.0f)
+        rings.yards[rings.count++] = middle;
+    float const inner = reach - 2.0f;
+    if (inner > rings.yards[rings.count - 1] + 1.0f)
+        rings.yards[rings.count++] = inner;
+    return rings;
+}
 // A mark counts toward the wait unless it cannot show on the mob before the fight: a trap laid at the hunter's feet. A
 // launched trap lands on the mob and freezes it at once, so it is awaited when its controller has a launcher (BT-796).
 constexpr bool AwaitsControl(bool trapMark, bool controllerLaunches) { return !trapMark || controllerLaunches; }
@@ -141,6 +167,7 @@ struct State
     long started = 0;
     long clearSince = 0; // since when no uncontrolled attacker stands (0 while one does)
     std::uint32_t watchedAtMs = 0; // last [CC] watch line of this bot
+    std::uint32_t sightSearchedAtMs = 0; // last search of a place that sees the duty mark (BT-840)
     bool combat = false;
 };
 }

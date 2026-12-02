@@ -199,6 +199,9 @@ finishing, DoT spreading) on top.
   used to see it "in range" and stand still). At the 8 s cap a control that has not landed loses its mark (`[CC] ... the control
   did not land in 8 s`). `[CC] <bot> duty ...` lines (every 3 s) give distance, sight, range, movement and the engine of a
   controller. Not verified live: that the stand-still came from sight (the diagnostic line decides).
+- BT-840 (2026-12-02, build 73): at the standoff without sight a controller searches rings between the standoff and its spell's
+  distance for a spot that sees the mark (once per 10 s, outside every sleeper's aggro, short path), `[CC] ... reach ... why=` names the
+  refusal of the shared walk.
 - BT-811 (2026-12-01, build 71 Utgarde Keep): out of sight a controller steps 6 yd closer than now, never inside the mark's aggro
   radius plus 4 yd, and stays there (the tank pulls without that control); the shared reach walks a bot that is inside its distance
   but out of sight to contact, which pulled the pack at 22.5 yd. `[CC] <bot> reach ... why=` names the reason a controller did not walk.

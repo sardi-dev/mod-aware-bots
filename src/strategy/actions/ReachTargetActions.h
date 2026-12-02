@@ -62,6 +62,9 @@ public:
     bool isUseful() override;
 
 private:
+    // A place on the rings round the mark that sees it, outside its aggro radius and inside the spell's distance (BT-840).
+    bool WalkToSightSpot(Unit* target);
+
     uint32 lastLogMs = 0;
 };
 

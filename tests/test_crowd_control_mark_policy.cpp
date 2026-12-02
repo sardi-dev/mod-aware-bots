@@ -214,3 +214,36 @@ TEST(cc_mark_controller_without_sight_walks_closer_but_not_into_the_aggro)
     // A mage's Polymorph (30 yd, normal distance 25) is above the standoff of a mob with a 20 yd aggro radius.
     CHECK(BoundedByStandoff(25.0f, aggro));
 }
+
+TEST(cc_mark_sight_search_is_rate_limited)
+{
+    using namespace CrowdControlMarkPolicy;
+    CHECK(SightSearchDue(0, 5000));
+    CHECK(!SightSearchDue(5000, 5000 + SIGHT_RETRY_MS - 1));
+    CHECK(SightSearchDue(5000, 5000 + SIGHT_RETRY_MS));
+}
+
+TEST(cc_mark_sight_rings_lie_between_the_standoff_and_the_spell)
+{
+    using namespace CrowdControlMarkPolicy;
+    // Build 73 Utgarde Keep: aggro 20 + 4 margin = 24 yd, a trap reaching 35 and a Polymorph reaching 25.
+    float const standoff = 20.0f + AGGRO_MARGIN_YARDS;
+    SightRings trap = RingsFor(standoff, 35.0f);
+    CHECK(trap.count == 3);
+    CHECK(trap.yards[0] == standoff);
+    CHECK(trap.yards[1] > trap.yards[0] && trap.yards[2] > trap.yards[1]);
+    CHECK(trap.yards[2] == 33.0f);
+    SightRings sheep = RingsFor(standoff, 25.0f);
+    CHECK(sheep.count == 1);
+    CHECK(sheep.yards[0] == standoff);
+    // A spell that does not reach past the standoff (Sap, melee) has no ring: it walks to contact as before.
+    CHECK(RingsFor(standoff, 5.0f).count == 0);
+    CHECK(RingsFor(standoff, standoff).count == 0);
+    // No ring is ever inside the standoff or beyond the reach.
+    for (float reach = 20.0f; reach < 50.0f; reach += 1.5f)
+    {
+        SightRings r = RingsFor(standoff, reach);
+        for (unsigned i = 0; i < r.count; ++i)
+            CHECK(r.yards[i] >= standoff && r.yards[i] <= reach);
+    }
+}

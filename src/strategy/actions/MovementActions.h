@@ -91,7 +91,12 @@ protected:
     // the straight 2-point spline of MoveSplineInit::MoveTo (NOPATH / SHORT, or a shortcut that leaves the surface).
     bool PathIsWalkable(float x, float y, float z);
 
+    // BT-840: why the last MoveTo returned false (the reach action logs it); empty after a move that was launched.
+    bool Refuse(char const* why) { moveRefusal = why; return false; }
+    char const* MoveRefusal() const { return moveRefusal; }
+
 private:
+    char const* moveRefusal = "";
     char const* reachFailure = "";
     uint32 reachFailurePathType = 0;
     // BT-182: when this action last told the leader "All paths not in LOS".

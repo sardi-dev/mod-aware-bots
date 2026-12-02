@@ -592,7 +592,7 @@ float ApproachDistance(Player* bot, Unit* target)
     return std::max(sPlayerbotAIConfig->meleeDistance, MaxRangeOf(*spell, bot) - ApproachMarginYards);
 }
 
-static float Standoff(Player* bot, Unit* target)
+float Standoff(Player* bot, Unit* target)
 {
     Creature* creature = target->ToCreature();
     return creature ? creature->GetAttackDistance(bot) + CrowdControlMarkPolicy::AGGRO_MARGIN_YARDS : 0.0f;
@@ -612,8 +612,9 @@ bool NeedsApproach(PlayerbotAI* botAI)
 
     Unit* duty = botAI->GetAiObjectContext()->GetValue<Unit*>("cc duty target")->Get();
     return duty && !InControlRange(bot, duty) &&
-           CrowdControlMarkPolicy::CanStepCloser(ApproachDistance(bot, duty), bot->GetDistance(duty),
-                                                 bot->IsWithinLOSInMap(duty), Standoff(bot, duty));
+           (CrowdControlMarkPolicy::CanStepCloser(ApproachDistance(bot, duty), bot->GetDistance(duty),
+                                                  bot->IsWithinLOSInMap(duty), Standoff(bot, duty)) ||
+            CrowdControlMarkPolicy::SightSearchDue(botAI->ccMarkState.sightSearchedAtMs, getMSTime()));
 }
 
 bool IsOtherControllersMark(PlayerbotAI* botAI, Unit* creature)

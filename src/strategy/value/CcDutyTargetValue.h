@@ -55,6 +55,9 @@ float ApproachDistance(Player* bot, Unit* target);
 // mark's aggro radius plus a margin (BT-811).
 float ReachDistance(Player* bot, Unit* target);
 
+// The distance from the mark at which a bot without sight stops: its aggro radius plus a margin (0 for a non-creature).
+float Standoff(Player* bot, Unit* target);
+
 // True while this bot's duty target is out of the cast range of its control spell and nothing has been pulled yet.
 bool NeedsApproach(PlayerbotAI* botAI);
 

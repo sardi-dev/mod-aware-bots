@@ -408,9 +408,10 @@ bool MovementAction::ReachCombatTo(Unit* target, float distance)
         shortenTo = disToGo / 2 + distance;
 
     G3D::Vector3 endPos = BotShortenedPathEnd(bot, path, G3D::Vector3(tx, ty, tz), shortenTo);
+    moveRefusal = "";
     bool const moved = MoveTo(target->GetMapId(), endPos.x, endPos.y, endPos.z, false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true);
-    reachFailure = moved ? "" : "move refused";
+    reachFailure = moved ? "" : (moveRefusal[0] ? moveRefusal : "move refused");
     return moved;
 }
 
@@ -525,23 +526,23 @@ bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, 
     bool exact_waypoint, MovementPriority priority, bool lessDelay, bool backwards)
 {
     if (priority < MovementPriority::MOVEMENT_COMBAT && FoodRecovery::HoldPosition(botAI, bot))
-        return false;
+        return Refuse("hold position (food)");
     UpdateMovementState();
     if (!IsMovingAllowed(mapId, x, y, z))
     {
-        return false;
+        return Refuse("movement not allowed");
     }
     if (IsDuplicateMove(mapId, x, y, z))
     {
-        return false;
+        return Refuse("duplicate move (same spot within the wait)");
     }
     if (IsWaitingForLastMove(priority))
     {
-        return false;
+        return Refuse("waiting for the last move");
     }
     // BT-158: retry a blocked destination periodically without recalculating its path every tick.
     if (!bot->GetVehicle() && !bot->InBattleground() && DoorRetryPending(bot, x, y, z))
-        return false;
+        return Refuse("door retry pending");
     bool generatePath = !bot->IsFlying() && !BotIsSwimming(bot);
     // #747 (beyond AC, Cata/MoP-only map): Twin Peaks' routes cross the Horde lake and the river. With AC's
     // "no path while swimming" the bot glides in one straight line to a waypoint up to 5 points ahead, through
@@ -559,7 +560,7 @@ bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, 
         // ground mesh.
         generatePath = !vehicleBase || !vehicleBase->CanFly();
         if (!vehicleBase || !seat || !(seat->m_flags & VEHICLE_SEAT_FLAG_CAN_CONTROL))  // is passenger and cant move anyway
-            return false;
+            return Refuse("vehicle passenger");
 
         float distance = vehicleBase->GetExactDist(x, y, z);  // use vehicle distance, not bot
         if (distance > 0.01f)
@@ -598,7 +599,7 @@ bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, 
             // player: it cannot fly through the air or through terrain, so refuse the move instead. Flying and
             // swimming bots (generatePath=false) keep AC's straight line.
             if (generatePath && bot->InBattleground() && !PathIsWalkable(x, y, z))
-                return false;
+                return Refuse("no walkable path (battleground)");
 
             // BT-158: check and use the same path that will be sent to the client.
             if (!bot->InBattleground())
@@ -609,7 +610,7 @@ bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, 
                     PathGenerator gen(bot);
                     gen.CalculatePath(x, y, z, false);
                     if (!PathTypeIsWalkable(gen, bot))
-                        return false;
+                        return Refuse("path not walkable");
                     checked = gen.GetPath();
                 }
                 else
@@ -621,7 +622,7 @@ bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, 
                 {
                     bot->GetMotionMaster()->Clear();
                     bot->StopMoving();
-                    return false;
+                    return Refuse("path blocked by a closed door");
                 }
                 G3D::Vector3 const end = checked.back();
                 if (bot->IsSitState())
@@ -664,7 +665,7 @@ bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, 
         Movement::PointsArray path = SearchForBestPath(x, y, z, modifiedZ, sPlayerbotAIConfig->maxMovementSearchTime, normal_only);
         if (modifiedZ == INVALID_HEIGHT || path.empty())
         {
-            return false;
+            return Refuse("no ground height or no path found near the spot");
         }
         float distance = bot->GetExactDist(x, y, modifiedZ);
         if (distance > 0.01f)
@@ -718,7 +719,7 @@ bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, 
                 if (!PrepareDoorPath(bot, path, x, y, z))
                 {
                     bot->StopMoving();
-                    return false;
+                    return Refuse("path blocked by a closed door");
                 }
                 G3D::Vector3 const end = path.back();
                 legX = end.x; legY = end.y; legZ = end.z;
@@ -761,7 +762,7 @@ bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, 
             return true;
         }
     }
-    return false;
+    return Refuse("destination is where the bot stands");
 }
 
 bool MoveRandomAction::Execute(Event event)
