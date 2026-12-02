@@ -78,3 +78,13 @@ TEST(bounded_cache_loads_again_after_an_erase)
     cache.Erase(99);
     CHECK(cache.Size() == 1);
 }
+
+TEST(bounded_cache_does_not_keep_a_value_loaded_across_an_erase)
+{
+    BoundedCache<uint32_t, uint32_t, 8> cache;
+    // The loader runs while another thread erases the key (here: from inside the loader).
+    CHECK(cache.GetOrLoad(5, [&cache] { cache.Erase(5); return 10u; }) == 10u);
+    CHECK(cache.Size() == 0);
+    CHECK(cache.GetOrLoad(5, [] { return 20u; }) == 20u);
+    CHECK(cache.Size() == 1);
+}

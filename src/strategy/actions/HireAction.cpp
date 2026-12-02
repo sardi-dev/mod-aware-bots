@@ -17,6 +17,9 @@
 #include "CharacterCache.h"
 #include "DatabaseEnv.h"
 #include "Event.h"
+#include "ObjectAccessor.h"
+#include "PlayerbotOperation.h"
+#include "PlayerbotWorldThreadProcessor.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "RandomPlayerbotMgr.h"
@@ -33,6 +36,34 @@ uint32 GetTradeDiscountLocal(Player* bot, Player* master)
     name << "trade_discount_" << master->GetGUIDLow();
     return sRandomPlayerbotMgr->GetValue(bot, name.str());
 }
+
+// The hire logs the bot out, which deletes this action's AI and the Player: on a map thread that happens inside the bot's own
+// update. So the world thread does it, in this order: the logout (while the bot is online the account lookup answers with the
+// session's account), the row, then the cached account, so the next question reads the new one.
+class HireOperation : public PlayerbotOperation
+{
+public:
+    HireOperation(BotGuid botGuid, uint32 account) : m_botGuid(botGuid), m_account(account) {}
+
+    bool Execute() override
+    {
+        if (Player* bot = ObjectAccessor::FindPlayer(m_botGuid))
+            sRandomPlayerbotMgr->Remove(bot);
+
+        // Direct, so no reader can load the old account again between the cache entry going and the row changing.
+        CharacterDatabase.DirectPExecute("UPDATE characters SET account = %u WHERE guid = %u", m_account, m_botGuid.GetCounter());
+        sCharacterCache->ForgetCharacterAccount(m_botGuid);
+        return true;
+    }
+
+    BotGuid GetBotGuid() const override { return m_botGuid; }
+    uint32 GetPriority() const override { return 50; }
+    std::string GetName() const override { return "Hire"; }
+
+private:
+    BotGuid m_botGuid;
+    uint32 m_account;
+};
 }
 
 bool HireAction::Execute(Event /*event*/)
@@ -81,10 +112,8 @@ bool HireAction::Execute(Event /*event*/)
     botAI->TellMaster("I will join you at your next relogin");
 
     bot->SetMoney(moneyReq);
-    sRandomPlayerbotMgr->Remove(bot);
-    // Direct, so no reader can load the old account again between the cache entry going and the row changing.
-    CharacterDatabase.DirectPExecute("UPDATE characters SET account = %u WHERE guid = %u", account, bot->GetGUIDLow());
-    sCharacterCache->ForgetCharacterAccount(bot->GetGUID());
+    // Nothing after this line touches the bot or this action: the logout deletes both (on the world thread, later).
+    PlayerbotWorldThreadProcessor::instance().QueueOperation(std::make_unique<HireOperation>(bot->GetGUID(), account));
 
     return true;
 }
