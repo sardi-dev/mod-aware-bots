@@ -55,6 +55,7 @@ struct Trip
     uint32_t workedMs = 0;   // last tick the bot worked the trip (BT-374)
     bool crossMap = false;   // the ender is on another continent (BT-375)
     float startDist = 0.0f;  // yards to the ender at the start (BT-787); 0 for a trip over the sea
+    bool startNoted = false; // startMap is valid (map 0 is Eastern Kingdoms, so the map id alone cannot say)
     uint32_t startMap = 0;   // where the bot stood when the trip began (BT-831), set by the caller
     float startX = 0.0f;
     float startY = 0.0f;

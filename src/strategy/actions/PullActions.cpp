@@ -412,6 +412,7 @@ bool ScoutForMarkAction::Execute(Event /*event*/)
         return false;
 
     float const stop = MarkPullPolicy::ScoutStopYards(MarkedTargetReadyTrigger::PullRange());
+    botAI->ccMarkState.scoutedMark = target->GetGUID();
     if (announcedMark != target->GetGUID())
     {
         announcedMark = target->GetGUID();

@@ -287,7 +287,8 @@ void WatchDuty(PlayerbotAI* ai)
 {
     Player* bot = ai->GetBot();
     Group* group = bot->GetGroup();
-    if (!group || group->isRaidGroup() || !bot->IsAlive())
+    // Dungeons only: open-world groups keep stale icons for hours (review before build 74)
+    if (!group || group->isRaidGroup() || !bot->IsAlive() || !bot->GetMap()->IsDungeon())
         return;
     unsigned marked = 0;
     for (unsigned const icon : ControlIcons)
@@ -327,9 +328,16 @@ void WatchDuty(PlayerbotAI* ai)
         }
         verdict += std::string(verdict.empty() ? "" : "; ") + name + "=" + why;
     }
-    SF_LOG_INFO("playerbots", "[CC] %s watch %s | cc combat=%d nc=%d state=%u active=%d", bot->GetName().c_str(), verdict.c_str(),
-                ai->HasStrategy("cc", BOT_STATE_COMBAT) ? 1 : 0, ai->HasStrategy("cc", BOT_STATE_NON_COMBAT) ? 1 : 0,
-                unsigned(ai->GetState()), ai->AllowActivity() ? 1 : 0);
+    char flags[64];
+    snprintf(flags, sizeof(flags), "cc combat=%d nc=%d state=%u active=%d",
+             ai->HasStrategy("cc", BOT_STATE_COMBAT) ? 1 : 0, ai->HasStrategy("cc", BOT_STATE_NON_COMBAT) ? 1 : 0,
+             unsigned(ai->GetState()), ai->AllowActivity() ? 1 : 0);
+    // A stale icon left after a pull would repeat the same line every 3 s; only a change is news.
+    std::size_t const line = std::hash<std::string>()(verdict + flags);
+    if (line == state.watchedLine)
+        return;
+    state.watchedLine = line;
+    SF_LOG_INFO("playerbots", "[CC] %s watch %s | %s", bot->GetName().c_str(), verdict.c_str(), flags);
 }
 
 void UpdateMarks(PlayerbotAI* ai)

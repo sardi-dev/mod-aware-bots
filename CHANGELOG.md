@@ -294,6 +294,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Review fixes before build 74** (2026-12-02)
+  - Summary: the spot book of BT-831 now records a trip's start with a flag, because map 0 (Eastern Kingdoms) read as
+    "not recorded" and left the book off there; the crowd control watch line runs only in dungeons and only when its
+    verdict changes; a tank that stepped toward a far mark (BT-844) no longer walks back to the leader for that mark.
+  - Why: an adversarial review of the night's changes found the map 0 test, a watch line every 3 s per bot for stale
+    icons, and a possible back-and-forth between the scout step and the walk to the leader.
 - **A tank near the leader steps toward a mark that is just beyond the range and out of sight (BT-844)** (2026-12-02)
   - Summary: A mark the tank could neither reach (beyond `AiPlayerbot.MarkPullRange`, 40 yd) nor see held the tank for as long as nobody moved: the walk to the leader needs the leader more than 20 yd away (`MarkPullPolicy::WalksToLeader`), so a tank standing a few yards behind the leader did nothing. After 10 seconds out of reach and out of sight, with the leader walk not applying and the mark within 60 yd, the tank now steps toward the mark by path and stops 6 yd inside the range (`MarkPullPolicy::ScoutsTowardMark`, `ScoutStopYards`; trigger `marked target scout`, action `scout for mark`, one `[MARKPULL] <bot> steps toward the mark` line per mark and a `cannot step toward the mark` line every 20 s when refused). From there the pull trigger runs as before: it walks to sight and pulls with the tank's ranged ability. Tests in `test_mark_pull.cpp`.
   - Why: Utgarde Keep proof run on build 73 (2026-12-02), pull 24: the leader marked a Dragonflayer Strategist 37.9 yd from its spot, Asca stood 12.2 yd behind the leader and 49.4 yd from the mark, wrote `the mark is out of reach and out of sight` five times in 2.5 minutes, no `[PULL]` line, no walk, and the run aborted with `tank did not pull`. The pack lies on the same floor 45 yd away by navmesh, so it was never unreachable.

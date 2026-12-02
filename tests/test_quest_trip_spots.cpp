@@ -1,5 +1,6 @@
 #include "TestHarness.h"
 #include "FarTripBook.h"
+#include "QuestHandInPolicy.h"
 #include "QuestRetryPolicy.h"
 #include "RouteWalkPolicy.h"
 #include "TripSpotBook.h"
@@ -159,4 +160,16 @@ TEST(route_walk_an_accepted_walk_gives_the_skips_back)
     RouteWalkPolicy::SkipRefusedPoint(refusal, 90, 12.0f, true, now, 0.0f, 0.0f);
     now += RouteWalkPolicy::SKIP_AFTER_MS;
     CHECK(RouteWalkPolicy::SkipRefusedPoint(refusal, 90, 12.0f, true, now, 0.0f, 0.0f));
+}
+
+// Review before build 74: map 0 is Eastern Kingdoms, so "recorded" needs its own flag, not a non-zero map id.
+TEST(trip_start_on_eastern_kingdoms_counts_as_recorded)
+{
+    QuestHandInPolicy::Trip trip;
+    CHECK(!trip.startNoted);
+    trip.startNoted = true;
+    trip.startMap = 0;
+    CHECK(trip.startNoted && trip.startMap == 0);
+    trip = QuestHandInPolicy::Trip();
+    CHECK(!trip.startNoted);
 }

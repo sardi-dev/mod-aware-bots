@@ -1209,7 +1209,7 @@ bool NewRpgBaseAction::TurnInQuest(Quest const* quest, BotGuid guid)
                     trip.crossMap ? " from another continent" : "");
         if (FarHandInPolicy::IsFar(trip.startDist, trip.crossMap, sPlayerbotAIConfig->questFarHandInYards))
             QuestFarTrips::NoteSuccess(trip.ender);
-        if (trip.startMap)
+        if (trip.startNoted)
             TripSpotBook::Forget(botAI->GetTripSpots(), trip.startMap, trip.startX, trip.startY);
         trip = QuestHandInPolicy::Trip();
     }
@@ -2489,9 +2489,9 @@ void NewRpgBaseAction::FailHandInTrip(char const* why)
                 quest ? quest->GetTitle().c_str() : "", why, left, failure.tries,
                 (botAI->GetQuestClockMs() - trip.startMs) / IN_MILLISECONDS, trip.budgetMs / IN_MILLISECONDS,
                 QuestTripDiagnostics(WorldPosition(trip.ender.map, trip.ender.x, trip.ender.y, trip.ender.z)).c_str(),
-                trip.startMap == bot->GetMapId() ? bot->GetExactDist2d(trip.startX, trip.startY) : -1.0f);
+                trip.startNoted && trip.startMap == bot->GetMapId() ? bot->GetExactDist2d(trip.startX, trip.startY) : -1.0f);
     // BT-831: a trip that ended where it began says this spot is a trap for the bot, whatever the ender.
-    if (sPlayerbotAIConfig->questTripSpotBookEnable && QuestRetryPolicy::IsStuckReason(why) && trip.startMap &&
+    if (sPlayerbotAIConfig->questTripSpotBookEnable && QuestRetryPolicy::IsStuckReason(why) && trip.startNoted &&
         TripSpotBook::NoProgress(trip.startMap, trip.startX, trip.startY, bot->GetMapId(), bot->GetPositionX(),
                                  bot->GetPositionY()) &&
         TripSpotBook::NoteStationary(botAI->GetTripSpots(), bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(),
@@ -2529,6 +2529,7 @@ bool NewRpgBaseAction::EndHandInTripIfRoadClosed()
 
 void NewRpgBaseAction::NoteTripStart(QuestHandInPolicy::Trip& trip)
 {
+    trip.startNoted = true;
     trip.startMap = bot->GetMapId();
     trip.startX = bot->GetPositionX();
     trip.startY = bot->GetPositionY();

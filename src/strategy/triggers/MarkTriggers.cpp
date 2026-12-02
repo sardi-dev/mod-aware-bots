@@ -308,7 +308,10 @@ bool MarkedTargetOutOfReachTrigger::IsActive()
     if (!leader || leader == bot || !leader->IsAlive() || leader->FindMap() != bot->FindMap())
         return false;
     float const leaderDistance = bot->GetDistance(leader);
-    bool const leaderWalks = reachable ? MarkPullPolicy::WalksToLeaderForSight(long(outOfReachSince), long(now), leaderDistance)
+    // After a scout step the tank is in range on purpose; walking back to the leader would undo it and start the step
+    // again (review before build 74), so the pull trigger's sight search has the mark.
+    bool const scouted = botAI->ccMarkState.scoutedMark == target->GetGUID();
+    bool const leaderWalks = reachable ? !scouted && MarkPullPolicy::WalksToLeaderForSight(long(outOfReachSince), long(now), leaderDistance)
                                        : MarkPullPolicy::WalksToLeader(long(outOfReachSince), long(now), leaderDistance);
     if (!scout)
         return leaderWalks;

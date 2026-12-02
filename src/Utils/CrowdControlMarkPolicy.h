@@ -167,6 +167,8 @@ struct State
     long started = 0;
     long clearSince = 0; // since when no uncontrolled attacker stands (0 while one does)
     std::uint32_t watchedAtMs = 0; // last [CC] watch line of this bot
+    std::size_t watchedLine = 0;   // hash of that line: an unchanged verdict is not written again
+    std::uint64_t scoutedMark = 0; // the mark a tank stepped toward (BT-844): no walk back to the leader for it
     std::uint32_t sightSearchedAtMs = 0; // last search of a place that sees the duty mark (BT-840)
     bool combat = false;
 };
