@@ -417,11 +417,80 @@ bool MovementAction::ReachCombatTo(Unit* target, float distance)
 
     G3D::Vector3 endPos = BotShortenedPathEnd(bot, path, G3D::Vector3(tx, ty, tz), shortenTo);
     moveRefusal = "";
-    bool const moved = MoveTo(target->GetMapId(), endPos.x, endPos.y, endPos.z, false, false, false, false,
+    moveRefusedBySearch = false;
+    bool moved = MoveTo(target->GetMapId(), endPos.x, endPos.y, endPos.z, false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true);
+    // BT-858: the height search refused the walk to the shortened end, yet the path to the target was validated above.
+    if (!moved && moveRefusedBySearch && WalkValidatedPath(target, path, distance))
+        moved = true;
     // BT-853: every MoveTo branch names its refusal; this text stays only for a branch that was added without one.
     reachFailure = moved ? "" : (moveRefusal[0] ? moveRefusal : "move refused without a recorded gate");
     return moved;
+}
+
+bool MovementAction::WalkValidatedPath(Unit* target, PathGenerator const& path, float wanted)
+{
+    if (bot->GetVehicle() || bot->IsFlying() || BotIsSwimming(bot) || bot->InBattleground())
+        return false;
+    // A complete path only: an incomplete one, a shortcut or a path with no mesh is no validated way.
+    uint32 const type = uint32(path.GetPathType());
+    if (type != ReachFallbackPolicy::TYPE_NORMAL)
+        return false;
+
+    uint32 const now = getMSTime();
+    ReachFallbackPolicy::Decision const decision =
+        ReachFallbackPolicy::Decide(fallbackGuard, now, bot->GetDistance(target), bot->isMoving());
+    if (decision == ReachFallbackPolicy::Decision::BLOCKED)
+        return false;
+    if (decision == ReachFallbackPolicy::Decision::WAIT)
+        return true;
+
+    Movement::PointsArray const& points = path.GetPath();
+    std::vector<float> toTarget;
+    toTarget.reserve(points.size());
+    for (G3D::Vector3 const& point : points)
+        toTarget.push_back(target->GetExactDist(point.x, point.y, point.z));
+    int const end = ReachFallbackPolicy::EndIndex(toTarget.data(), toTarget.size(), wanted);
+    if (end < 1)
+        return false;
+
+    Movement::PointsArray walk(points.begin(), points.begin() + end + 1);
+    walk[0] = G3D::Vector3(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
+
+    Map const* map = bot->GetMap();
+    bool crossesWater = false;
+    for (G3D::Vector3 const& point : walk)
+        if (map->getLiquidStatus(point.x, point.y, point.z, MAP_ALL_LIQUIDS) & (LIQUID_MAP_IN_WATER | LIQUID_MAP_UNDER_WATER))
+            crossesWater = true;
+    size_t segment = 0;
+    G3D::Vector3 hit;
+    bool const doorBlocked = BotPathBlockedByClosedDoor(bot, walk, segment, hit, nullptr);
+    if (!ReachFallbackPolicy::PathAllowed(type, PathGateOf(path, bot) == PathGatePolicy::Gate::OPEN, crossesWater, doorBlocked))
+        return false;
+
+    if (bot->IsSitState())
+        bot->SetStandState(UNIT_STAND_STATE_STAND);
+    bot->GetMotionMaster()->Clear();
+    LaunchDoorCheckedPath(bot, walk);
+    ReachFallbackPolicy::Started(fallbackGuard, now, bot->GetDistance(target));
+
+    G3D::Vector3 const& last = walk.back();
+    float const delay = std::min(float(sPlayerbotAIConfig->maxWaitForMove),
+        1000.0f * MoveDelay(bot->GetExactDist(last.x, last.y, last.z)));
+    AI_VALUE(LastMovement&, "last movement").Set(target->GetMapId(), last.x, last.y, last.z, bot->GetOrientation(), delay,
+                                                 MovementPriority::MOVEMENT_COMBAT);
+
+    uint64 const targetGuid = uint64(target->GetGUID());
+    if (ReachFallbackPolicy::LogDue(fallbackLogGuid == targetGuid, fallbackLogMs, now))
+    {
+        fallbackLogGuid = targetGuid;
+        fallbackLogMs = now ? now : 1;
+        bool const controller = std::string(getName()).find("cc") != std::string::npos;
+        SF_LOG_INFO("playerbots", "%s bot=%s target_entry=%u reach-fallback gate=%s to=%.1f,%.1f,%.1f points=%u",
+                    controller ? "[CC]" : "[PULL]", bot->GetName().c_str(), target->GetEntry(),
+                    PathGatePolicy::GateText(searchGate), last.x, last.y, last.z, unsigned(walk.size()));
+    }
+    return true;
 }
 
 bool MovementAction::IsDuplicateMove(uint32 mapId, float x, float y, float z)
@@ -685,6 +754,7 @@ bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, 
             // values from a short list, so the reports still group the lines by reason.
             char detail[sizeof(moveRefusalDetail)];
             std::snprintf(detail, sizeof(detail), "%s, type 0x%x", PathGatePolicy::GateText(searchGate), searchPathType);
+            moveRefusedBySearch = true;
             return RefuseWithDetail("no ground height or no path found near the spot", detail);
         }
         float distance = bot->GetExactDist(x, y, modifiedZ);
