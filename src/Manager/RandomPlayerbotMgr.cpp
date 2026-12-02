@@ -1109,14 +1109,17 @@ bool RandomTeleportToLocs(Player* bot, std::vector<WorldLocation> const& locs, b
 // reaches a placement from a death (Revive), the periodic teleport and the level-up check; they run on the world thread
 // instead, one tick later (BT-848). The functions below call this first.
 enum class PlacementKind { ForLevel, Grind, HigherBatch };
-bool DeferPlacement(Player* bot, PlacementKind kind);
+// Not: the caller is on the world thread and places the bot itself. Queued: the world thread will. Refused: the queue was
+// full, the bot is asked for again soon (a higher batch caller schedules that itself when told "not placed").
+enum class Deferred { Not, Queued, Refused };
+Deferred DeferPlacement(Player* bot, PlacementKind kind);
 
 // AC RandomPlayerbotMgr::RandomTeleportGrindForLevel (1900-1910) + TravelMgr::GetTeleportLocations (TravelMgr.cpp:4480-4488).
 void RandomTeleportGrindForLevel(Player* bot)
 {
     if (bot->InBattleground())
         return;
-    if (DeferPlacement(bot, PlacementKind::Grind))
+    if (DeferPlacement(bot, PlacementKind::Grind) != Deferred::Not)
         return;
     // #268 S9: this open-copied the same branch; #268 S4 made it a real TravelMgr entry point,
     // so call it (AC TravelMgr.cpp:4480-4488 via RandomPlayerbotMgr::RandomTeleportGrindForLevel).
@@ -1186,9 +1189,17 @@ uint32 RollHigherBatchStartLevel(Player* bot)
 bool PlaceHigherBatchBot(Player* bot)
 {
     // Handed over as placed, so the caller schedules the full interval; the world thread asks for the early regular
-    // teleport itself when the placement finds no cell.
-    if (DeferPlacement(bot, PlacementKind::HigherBatch))
-        return true;
+    // teleport itself when the placement is dropped. A refused hand-over reports "not placed": the caller then asks
+    // for the regular teleport soon.
+    switch (DeferPlacement(bot, PlacementKind::HigherBatch))
+    {
+        case Deferred::Queued:
+            return true;
+        case Deferred::Refused:
+            return false;
+        case Deferred::Not:
+            break;
+    }
 
     std::vector<uint32> const& maps = sPlayerbotAIConfig->higherBatchMaps;
     std::vector<WorldLocation> locs;
@@ -1206,20 +1217,23 @@ public:
 
     bool Execute() override
     {
+        // Every way out for a higher batch bot asks for the regular teleport soon: its caller scheduled the full interval
+        // (days) as if the bot was placed.
+        auto const dropped = [this]
+        {
+            if (m_kind == PlacementKind::HigherBatch)
+                sRandomPlayerbotMgr->ScheduleTeleport(m_botGuid.GetCounter(), 0);
+            return false;
+        };
+
         Player* bot = ObjectAccessor::FindPlayer(m_botGuid);
         if (!bot || !bot->IsInWorld())
-            return false;
+            return dropped();
 
         // The idle bot rules of ProcessBot held when the placement was asked for; the bot kept playing for a tick. A
         // revive placement has no such rule, and RandomTeleportToLocs refuses a group member and moves a leader.
         if (WorldThreadPolicy::DropsIdlePlacement(m_kind == PlacementKind::Grind, bot->IsInCombat(), bot->GetInstanceId() != 0))
-        {
-            // The caller scheduled the full teleport interval (days) for a higher batch bot that was handed over as
-            // placed: ask for the regular teleport soon instead, or the bot would stay at its creation spot.
-            if (m_kind == PlacementKind::HigherBatch)
-                sRandomPlayerbotMgr->ScheduleTeleport(bot->GetGUIDLow(), 0);
-            return false;
-        }
+            return dropped();
 
         switch (m_kind)
         {
@@ -1240,21 +1254,25 @@ public:
     BotGuid GetBotGuid() const override { return m_botGuid; }
     uint32 GetPriority() const override { return 10; }
     std::string GetName() const override { return "RandomPlacement"; }
-    bool IsValid() const override { return ObjectAccessor::FindPlayer(m_botGuid) != nullptr; }
+    // Always valid: Execute asks for a new placement itself when the bot is gone (IsValid would skip it silently).
+    bool IsValid() const override { return true; }
 
 private:
     BotGuid m_botGuid;
     PlacementKind m_kind;
 };
 
-bool DeferPlacement(Player* bot, PlacementKind kind)
+Deferred DeferPlacement(Player* bot, PlacementKind kind)
 {
     if (PlayerbotWorldThreadProcessor::OnWorldThread())
-        return false;
+        return Deferred::Not;
 
-    // A full queue (its operation is dropped) leaves the placement to the caller, as before this hand-over existed.
-    return PlayerbotWorldThreadProcessor::instance().QueueOperation(
-        std::make_unique<PlacementOperation>(bot->GetGUID(), kind));
+    // A full queue drops the operation: the placement is never made on this map thread, the bot is asked for again soon.
+    if (PlayerbotWorldThreadProcessor::instance().QueueOperation(std::make_unique<PlacementOperation>(bot->GetGUID(), kind)))
+        return Deferred::Queued;
+
+    sRandomPlayerbotMgr->ScheduleTeleport(bot->GetGUIDLow(), WorldThreadPolicy::QUEUE_FULL_RETRY_SECONDS);
+    return Deferred::Refused;
 }
 }   // namespace
 
@@ -4181,7 +4199,7 @@ void RandomPlayerbotMgr::RandomTeleportForLevel(Player* bot)
     // AC RandomTeleportForLevel (Bot/RandomPlayerbotMgr.cpp:1804-1832): never touch a bot in an active BG/arena.
     if (bot->InBattleground())
         return;
-    if (DeferPlacement(bot, PlacementKind::ForLevel))
+    if (DeferPlacement(bot, PlacementKind::ForLevel) != Deferred::Not)
         return;
 
     // #268 S9: the destination half is TravelMgr's again, exactly as upstream (AC :1811 / :1818). The

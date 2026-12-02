@@ -40,3 +40,9 @@ TEST(a_revive_placement_is_never_dropped_by_the_idle_rule)
 {
     CHECK(!WorldThreadPolicy::DropsIdlePlacement(true, true, true));
 }
+
+TEST(a_placement_the_full_queue_refused_is_asked_again_soon)
+{
+    CHECK(WorldThreadPolicy::QUEUE_FULL_RETRY_SECONDS > 0);
+    CHECK(WorldThreadPolicy::QUEUE_FULL_RETRY_SECONDS < 600);
+}

@@ -18,6 +18,10 @@ inline bool RunsNow(ThreadId const& worldThread, ThreadId const& current, Thread
     return worldThread == none || worldThread == current;
 }
 
+// A placement the full world thread queue could not take is asked for again this many seconds later (the caller does not
+// place it on the map thread).
+constexpr unsigned QUEUE_FULL_RETRY_SECONDS = 60;
+
 // A queued placement that was due for an idle bot is dropped when the bot is in a fight or an instance by the time the
 // world thread gets to it (a group is left to the placement itself: it refuses a member and moves a leader, as before).
 // A revive placement is never dropped by this rule.
