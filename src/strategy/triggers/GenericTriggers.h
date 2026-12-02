@@ -562,7 +562,10 @@ public:
     bool IsActive() override;
 
 private:
+    // BT-856: one line a minute that says why a caster below its drink threshold does not sit down, or that it will.
+    void NoteState(char const* state);
     time_t noDrinkLoggedAt = 0;
+    time_t stateLoggedAt = 0;
 };
 
 class MediumManaTrigger : public Trigger

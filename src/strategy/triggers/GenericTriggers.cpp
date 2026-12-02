@@ -74,7 +74,10 @@ bool DungeonDrinkTrigger::IsActive()
     Player* master = botAI->GetMaster();
     if (master && master != bot && master->FindMap() == bot->FindMap() &&
         !bot->IsWithinDistInMap(master, DUNGEON_DRINK_LEADER_RANGE))
+    {
+        NoteState("does not drink: the leader is more than 25 yd away");
         return false;
+    }
 
     // Never sit down while the group fights: the bot's own combat flag can lag a pull by a moment.
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
@@ -84,7 +87,10 @@ bool DungeonDrinkTrigger::IsActive()
         // the Deadmines run of 2026-11-13 standing at 8 to 23 percent mana for minutes.
         if (member && member != bot && member->FindMap() == bot->FindMap() && member->IsInCombat() &&
             !StaleCombat::IsStale(member))
+        {
+            NoteState("does not drink: a group member is in combat");
             return false;
+        }
     }
 
     // BT-172: a caster with no drink in its bags cannot sit down, whatever the trigger says; the Deadmines warlock of
@@ -102,7 +108,19 @@ bool DungeonDrinkTrigger::IsActive()
         }
         return false;
     }
+    NoteState("sits down to drink");
     return true;
+}
+
+void DungeonDrinkTrigger::NoteState(char const* state)
+{
+    constexpr time_t STATE_LOG_SECONDS = 60;
+    time_t const now = time(nullptr);
+    if (stateLoggedAt && now - stateLoggedAt < STATE_LOG_SECONDS)
+        return;
+    stateLoggedAt = now;
+    SF_LOG_INFO("playerbots", "[DRINK] %s is at %u percent mana (healer=%d) and %s", bot->GetName().c_str(),
+                unsigned(AI_VALUE2(uint8, "mana", "self target")), PlayerBotSpec::IsHeal(bot) ? 1 : 0, state);
 }
 
 bool MediumManaTrigger::IsActive()

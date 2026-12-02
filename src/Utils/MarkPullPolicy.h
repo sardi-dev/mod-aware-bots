@@ -27,12 +27,25 @@ constexpr bool ManaReady(float mana, bool healer, bool boss, bool fivePlayerDung
 // the wait ran into the 45 s fallback every time and then pulled with the same empty caster. The healer's bar stays
 // strict: a healer without mana ends the pull for everyone.
 constexpr unsigned DAMAGE_MANA_HOLD_SECONDS = 20;
-// True when this member's mana still holds the pull. `cappedDamage` is a damage dealer (not healer, not tank).
-constexpr bool ManaWaits(float mana, bool healer, bool boss, bool cappedDamage, unsigned heldSeconds,
-    bool fivePlayerDungeon, float healerMana)
+// BT-855: a second healer is no healer for the mana wait. Jade Serpent run of 2026-12-02 (build 74): the holy priest queued
+// as damage (the group's healer was the holy paladin) held the first pull 3 minutes and the third for 2 minutes 45 s at
+// 40 and then 65 to 69 percent against the healer bar of 70, and the third pull never started ("tank did not pull"). The
+// healer who outranks the other (the one queued as healer, then the lower guid) keeps the strict bar; the other waits
+// like a damage dealer: the 50 percent bar, held for 20 seconds at most. A boss pull keeps the bar for every healer.
+constexpr bool OutranksAsHealer(bool aQueuedAsHealer, unsigned long long aGuid, bool bQueuedAsHealer,
+    unsigned long long bGuid)
 {
-    return !ManaReady(mana, healer, boss, fivePlayerDungeon, healerMana) &&
-        !(cappedDamage && heldSeconds >= DAMAGE_MANA_HOLD_SECONDS);
+    return aQueuedAsHealer != bQueuedAsHealer ? aQueuedAsHealer : aGuid < bGuid;
+}
+// True when this member's mana still holds the pull. `cappedDamage` is a damage dealer (not healer, not tank);
+// `secondaryHealer` is a healer another healer of the group outranks.
+constexpr bool ManaWaits(float mana, bool healer, bool boss, bool cappedDamage, unsigned heldSeconds,
+    bool fivePlayerDungeon, float healerMana, bool secondaryHealer = false)
+{
+    return secondaryHealer && healer && !boss
+        ? ManaWaits(mana, false, false, true, heldSeconds, fivePlayerDungeon, healerMana, false)
+        : !ManaReady(mana, healer, boss, fivePlayerDungeon, healerMana) &&
+            !(cappedDamage && heldSeconds >= DAMAGE_MANA_HOLD_SECONDS);
 }
 // BT-171: a mark beyond the group range but in sight is walked to (the pull action reaches spell range); out of sight
 // and beyond the range it waits. Live: a mark at 41.4 yd (range 40) held the tank silently for 62 s.

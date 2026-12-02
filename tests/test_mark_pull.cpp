@@ -44,6 +44,34 @@ TEST(mark_pull_healer_and_tank_mana_stay_strict)
     CHECK(!MarkPullPolicy::ManaWaits(70.0f, true, true, false, 0, true, 70));
     CHECK(MarkPullPolicy::ManaWaits(30.0f, false, false, false, 600, true, 70));
 }
+TEST(mark_pull_the_queued_healer_outranks_a_healer_queued_as_damage)
+{
+    // Jade Serpent run, build 74: the paladin queued as healer, the holy priest queued as damage.
+    CHECK(MarkPullPolicy::OutranksAsHealer(true, 900, false, 100));
+    CHECK(!MarkPullPolicy::OutranksAsHealer(false, 100, true, 900));
+}
+TEST(mark_pull_healers_with_the_same_role_rank_by_guid)
+{
+    CHECK(MarkPullPolicy::OutranksAsHealer(false, 100, false, 900));
+    CHECK(!MarkPullPolicy::OutranksAsHealer(false, 900, false, 100));
+    CHECK(MarkPullPolicy::OutranksAsHealer(true, 100, true, 900));
+    CHECK(!MarkPullPolicy::OutranksAsHealer(true, 100, true, 100));
+}
+TEST(mark_pull_a_second_healer_waits_like_a_damage_dealer)
+{
+    // The priest at 40 and then 65 to 69 percent held the pull 2 to 3 minutes against the healer bar of 70.
+    CHECK(MarkPullPolicy::ManaWaits(40.0f, true, false, false, 19, true, 70, true));
+    CHECK(!MarkPullPolicy::ManaWaits(40.0f, true, false, false, 20, true, 70, true));
+    CHECK(!MarkPullPolicy::ManaWaits(69.0f, true, false, false, 0, true, 70, true));
+    CHECK(!MarkPullPolicy::ManaWaits(50.0f, true, false, false, 0, true, 70, true));
+    CHECK(MarkPullPolicy::ManaWaits(49.0f, true, false, false, 0, true, 70, true));
+}
+TEST(mark_pull_the_first_healer_and_a_boss_keep_the_strict_bar)
+{
+    CHECK(MarkPullPolicy::ManaWaits(69.0f, true, false, false, 600, true, 70, false));
+    CHECK(MarkPullPolicy::ManaWaits(69.0f, true, true, false, 600, true, 70, true));
+    CHECK(!MarkPullPolicy::ManaWaits(70.0f, true, true, false, 600, true, 70, true));
+}
 TEST(mark_pull_mark_reach)
 {
     CHECK(MarkPullPolicy::MarkReachable(40.0f, 40.0f, false));

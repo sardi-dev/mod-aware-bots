@@ -31,6 +31,10 @@ public:
     bool Execute(Event event) override;
     bool isUseful() override;
     bool isPossible() override;
+
+private:
+    // BT-856: when this action last said that a drink in the bags was not used.
+    time_t refusedLoggedAt = 0;
 };
 
 #endif

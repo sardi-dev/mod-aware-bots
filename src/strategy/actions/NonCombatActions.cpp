@@ -6,6 +6,7 @@
 #include "NonCombatActions.h"
 
 #include "Event.h"
+#include "Log.h"
 #include "FoodRecovery.h"
 #include "Playerbots.h"
 #include "SpellMgr.h"
@@ -74,7 +75,19 @@ bool DrinkAction::Execute(Event event)
         if (!FoodRecoveryPolicy::UseDrink(FoodRecovery::ReadAuras(bot), fallbackFood, HasFoodBuff(bot, item)))
             continue;
         bot->StopMoving();
-        return UseItem(item);
+        bool const used = UseItem(item);
+        // BT-856: the Jade Serpent healer stood at 40 to 69 percent mana for minutes and never drank, with no line that
+        // said whether she tried; one line a minute names the drink that was refused.
+        constexpr time_t REFUSED_LOG_SECONDS = 60;
+        time_t const now = time(nullptr);
+        if (!used && (!refusedLoggedAt || now - refusedLoggedAt >= REFUSED_LOG_SECONDS))
+        {
+            refusedLoggedAt = now;
+            SF_LOG_INFO("playerbots", "[DRINK] %s could not use drink %u (%u in its bags) at %u percent mana",
+                        bot->GetName().c_str(), item->GetEntry(), unsigned(items.size()),
+                        unsigned(AI_VALUE2(uint8, "mana", "self target")));
+        }
+        return used;
     }
     return false;
 }

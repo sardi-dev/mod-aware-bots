@@ -17,6 +17,7 @@
 #include "PlayerbotAIConfig.h"
 #include "Config.h"
 #include "Group.h"
+#include "LFGMgr.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
@@ -50,8 +51,33 @@ namespace
             member->GetMapId() == tank->GetMapId() && member->IsWithinDistInMap(tank, Range());
     }
 
+    // BT-855: a healer that another healer of the group outranks (MarkPullPolicy::OutranksAsHealer): the one queued as
+    // healer for the dungeon finder comes first, then the lower guid. Dead healers and healers on another map do not count.
+    bool IsSecondaryHealer(Group* group, Player* member)
+    {
+        if (!group || !PlayerBotSpec::IsHeal(member, true))
+            return false;
+        bool const lfgGroup = group->isLFGGroup();
+        auto const queuedAsHealer = [lfgGroup](Player* healer)
+        {
+            return lfgGroup && (sLFGMgr->GetRoles(healer->GetGUID()) & lfg::PLAYER_ROLE_HEALER);
+        };
+        bool const memberQueued = queuedAsHealer(member);
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        {
+            Player* other = ref->GetSource();
+            if (!other || other == member || !other->IsAlive() || other->GetMapId() != member->GetMapId() ||
+                !PlayerBotSpec::IsHeal(other, true))
+                continue;
+            if (MarkPullPolicy::OutranksAsHealer(queuedAsHealer(other), uint64(other->GetGUID()), memberQueued,
+                                                 uint64(member->GetGUID())))
+                return true;
+        }
+        return false;
+    }
+
     // BT-290: `sightWaived` is the tank's waive for this mark (MarkPullPolicy::NoteTankSight).
-    char const* WaitReason(Player* member, Player* tank, bool boss, unsigned heldSeconds, bool sightWaived)
+    char const* WaitReason(Group* group, Player* member, Player* tank, bool boss, unsigned heldSeconds, bool sightWaived)
     {
         if (!CaughtUp(member, tank))
             return "waiting for everyone to catch up";
@@ -67,7 +93,8 @@ namespace
             MarkPullPolicy::ManaWaits(member->GetPower(POWER_MANA) * 100.0f / member->GetMaxPower(POWER_MANA),
                                       healer, boss, cappedDamage, heldSeconds,
                                       tank->GetMap() && tank->GetMap()->IsDungeon() && !tank->GetMap()->IsRaid(),
-                                      sPlayerbotAIConfig->dungeonHealerDrinkMana))
+                                      sPlayerbotAIConfig->dungeonHealerDrinkMana,
+                                      healer && !boss && IsSecondaryHealer(group, member)))
             return "waiting on mana";
         return nullptr;
     }
@@ -228,8 +255,12 @@ bool MarkedTargetReadyTrigger::IsActive()
     // BT-169: the log line names who holds the pull.
     if (!announced && now - waitingSince >= WAIT_NOTICE_SECONDS && (!lastNotice || now - lastNotice >= NOTICE_GAP_SECONDS))
     {
-        SF_LOG_INFO("playerbots", "[MARKPULL] %s waits: %s blocker=%s mark=%u held=%us", bot->GetName().c_str(), reason,
-                    blocker ? blocker->GetName().c_str() : "?", target->GetEntry(), unsigned(now - waitingSince));
+        // BT-855: the blocker's mana, so a wait on mana shows how far the bar is.
+        unsigned const blockerMana = blocker && blocker->GetMaxPower(POWER_MANA) ?
+            unsigned(blocker->GetPower(POWER_MANA) * 100.0f / blocker->GetMaxPower(POWER_MANA)) : 0;
+        SF_LOG_INFO("playerbots", "[MARKPULL] %s waits: %s blocker=%s mark=%u held=%us mana=%u", bot->GetName().c_str(),
+                    reason, blocker ? blocker->GetName().c_str() : "?", target->GetEntry(),
+                    unsigned(now - waitingSince), blockerMana);
         lastNotice = now;
         announced = BotVoice::Say(botAI, "mark_pull_wait", reason, {}, BotVoice::Channel::PARTY, BotVoice::Priority::NOTICE);
     }
@@ -385,7 +416,7 @@ char const* MarkedTargetReadyTrigger::GroupWaitReason(Group* group, Player* tank
     bool const boss = IsBossMark(target);
     PlayerbotAI* tankAI = GET_PLAYERBOT_AI(tank);
     bool const sightWaived = tankAI && target && MarkPullPolicy::SightWaivedFor(tankAI->markTankSight, target->GetGUID());
-    if (char const* reason = WaitReason(tank, tank, boss, heldSeconds, sightWaived))
+    if (char const* reason = WaitReason(group, tank, tank, boss, heldSeconds, sightWaived))
     {
         if (blocker)
             *blocker = tank;
@@ -396,7 +427,7 @@ char const* MarkedTargetReadyTrigger::GroupWaitReason(Group* group, Player* tank
         Player* member = ref->GetSource();
         if (!member || member == tank)
             continue;
-        if (char const* reason = WaitReason(member, tank, boss, heldSeconds, sightWaived))
+        if (char const* reason = WaitReason(group, member, tank, boss, heldSeconds, sightWaived))
         {
             if (blocker)
                 *blocker = member;
