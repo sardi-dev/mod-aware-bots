@@ -67,4 +67,22 @@ private:
     time_t lastHealLog = 0;
 };
 
+// BT-883 "healer sight member": the member the healer steps into sight of - a hurt member (the tank first, then the one with
+// the least health) she has not been able to heal for a few seconds, for lack of sight or of range (HealerSightPolicy.h).
+// Null while nobody qualifies, while she drinks or has no mana, and for 20 s after a step that found no way. Read once per
+// second at most, and the sight tests run only for members hurt under their threshold.
+class HealerSightMemberValue : public UnitCalculatedValue
+{
+public:
+    HealerSightMemberValue(PlayerbotAI* botAI) : UnitCalculatedValue(botAI, "healer sight member", SIGHT_CHECK_MS) {}
+
+protected:
+    Unit* Calculate() override;
+
+private:
+    static constexpr int32 SIGHT_CHECK_MS = 1000;
+    // A group read stops here: the step is a five player dungeon rule first (raid groups are read in group order).
+    static constexpr std::size_t MAX_MEMBERS_READ = 12;
+};
+
 #endif

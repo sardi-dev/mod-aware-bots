@@ -19,6 +19,9 @@ namespace HealerRelevance
 {
 constexpr float PROACTIVE_HOT_OFFSET_OVER_LIGHT_HEAL = 6.0f;
 constexpr float REACH_TANK_OFFSET_OVER_NORMAL = 5.0f;
+// BT-883: the step into sight of a hurt member is one above the walk to the tank (it is the better choice of the two when
+// both apply) and still under every heal band for a member who can be healed.
+constexpr float STEP_INTO_SIGHT_OFFSET_OVER_NORMAL = 6.0f;
 }  // namespace HealerRelevance
 
 namespace HealerUpkeep
@@ -47,7 +50,8 @@ private:
     std::string const spell;
 };
 
-// The healer lost sight of the main tank or stands beyond its heal range from him: it walks back (BT-155 path walk).
+// The healer lost sight of the main tank or stands beyond its heal range from him: it walks back (BT-155 path walk). BT-883:
+// also when a hurt member stays out of her sight or heal range (the value "healer sight member"): the step into sight.
 class HealerTankOutOfSightTrigger : public Trigger
 {
 public:

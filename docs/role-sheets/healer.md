@@ -46,6 +46,13 @@
 - At 30 percent or below, after 15 seconds of combat, the healer says it is low on mana (existing LOW_MANA line, was
   25 percent). Mana cooldowns (Shadowfiend, Mana Tea, Innervate, Mana Tide, Divine Plea) stay as in the class sheets.
 - Walks back to the tank when it lost sight of him or stands beyond its heal range (**core**), by path, around corners.
+- Steps into sight of a hurt member she cannot heal (BT-883): the tank first, then the member with the least health, when he
+  has been out of her sight or beyond her heal range for 3 seconds and is hurt under the tier's line - **core** under 60
+  percent (tank under 75), **good** under 75 (tank 90), **expert** under 90 (tank at any loss). She walks by path to the
+  nearest spot on a ring round him within heal reach (never past 40 yd) that sees him and, if one does, the tank too,
+  outside the hazards the dungeon marks (**core**; the hazard source is `DungeonHazards`, Temple of the Jade Serpent
+  first). She does not walk while she sits to drink (the owner's 50 percent drink rule stands), has no mana to cast
+  (5 percent or less), or has a spell channelled.
 
 ### After the fight
 - Top up with heals over time, raise the dead, drink, then the next pull.
@@ -73,6 +80,10 @@ the bot uses, so the pre-pull line is silent there (class sheet BT-135).
 | Pre-pull window per target | 20 s | `PRE_PULL_WINDOW_MS` |
 | Pull target within | 40 yd of the tank | `PRE_PULL_TARGET_RANGE` |
 | Walk back to the tank beyond | heal distance 25 yd, or no sight | `HealerTankToReachValue`, `AiPlayerbot.HealDistance` |
+| Step into sight of a hurt member: health under, by tier | member 60 / 75 / 90 percent, tank 75 / 90 / 100 | `Utils/HealerSightPolicy.h` `ThresholdPct` |
+| Step into sight: unseen or out of range for | 3 s | `UNSEEN_MS`, value `HealerSightMemberValue` |
+| Step into sight: spots | 3 rings of 12 round the member at 40, 70 and 95 percent of the heal reach (25 yd default, cap 40), floor within 8 yd, 4 path searches, path at most 3 times the straight line plus 20 yd and 90 yd | `RING_SHARES`, `SPOT_MAX_DZ`, `PATH_SEARCHES`, `PathAcceptable` |
+| Step into sight: search gap, walk hold, give-up, log gap, steps per member | 4 s, 8 s, 20 s, 10 s, 5 | `SEARCH_GAP_MS`, `WALK_HOLD_MS`, `GIVE_UP_MS`, `LOG_GAP_MS`, `MAX_STEPS_PER_MEMBER` |
 | Rejoin walk: no member within, then for | 40 yd, 30 s (beyond sight distance, or still 20 s) | `Utils/GroupRejoinPolicy.h`, `StuckMemberPolicy.h` |
 | Rejoin drop of a stale combat flag | two 10 s windows in which the bot moved under 5 yd and gained under 5 yd on the tank, no damage (core hook) for 30 s, no attacker within 6 yd, no player or player pet attacking; then `CombatStop` plus `deleteReferences` | `GroupRejoinPolicy.h` `NextStep`, `FlagIsStale` |
 | In-combat "low on mana" line at or below | 30 percent | `DungeonChat.cpp` `WatchMana` via `ShouldAskToDrink` |
@@ -112,6 +123,7 @@ State at `main`, with file and function. "Done" means implemented in the scratch
 | 21 | A healer could enter the next pull at 50 to 60 percent mana. BT-734 raises the drink start and trash ready bar to 70 by default. | S | core | implemented, live check pending |
 | 22 | Two in-combat Flash of Light casts by a Holy paladin at 91 and 88 percent (Slave Pens 13:02:06, 13:04:44) were not traced to a trigger | S | core | open, inference only: no line of the Holy chain fires above 85 percent; the swap's waste guard now catches them whatever their source. Re-measure with the `[HEAL]` line |
 | 23 | The proof harness holds a mark at a 60 percent mana bar while the bot's own bar is 50, and prints the holder's name without its role ("casterrino mana 52 percent" was a Protection paladin; the Underbog group had no healer) | S | tool | open: lower `READY_MANA` to the bot's bar or print the role |
+| 24 | A healer did not move to regain sight of a hurt member: BT-175's walk went to the member's own position, was silent when refused, and the Wise Mari proof run (build 77, 12:54 to 12:59) logged "cannot heal Otherion at 37 percent: no line of sight (28 to 56.8 yd)" for five minutes with the healer standing still; the 10:58 run was the same at 33 yd | M | core | done as BT-883 to BT-886 on `fix/healer-sight-step`, compile pending: `healer sight member` value, `healer step into sight` action (`HealerActions.cpp`), `HealerSightPolicy.h`, `DungeonHazards`; BT-175's straight walk remains only for 20 s after the step gave up. Live check pending: see 9b |
 
 ## 5. Resurrection (owner report 2026-11-12)
 
@@ -242,3 +254,44 @@ The group must be out of a real fight, the bot must be within 25 yd of the leade
 **Owner questions.**
 2. Keep Flash of Light in the critical band at any mana (recommended), or let the swap pick Holy Light for a member at 15 to 25
    percent when the healer is under 40 percent mana?
+
+## 10. The step into sight (BT-883 to BT-886, 2026-12-02)
+
+**What a player healer does.** A member drops behind a wall, up a rim or round a pillar; she does not wait for him to come
+back and does not run to his feet. She looks for the nearest place from where she sees him (and, if she can, the tank), walks
+there by the way a player would, and heals; she keeps out of the boss's ground effects on the way. If there is no way, she
+says so and goes on healing the rest.
+
+**What was missing (read from the run, BT-883).** The module had a sight step only for the tank's mark (`MarkHealerMoveIntoSight`,
+BT-204/BT-290). For a hurt member BT-175 returned him as "healer tank to reach" after 5 s under 60 percent, and
+`HealerReachTankAction` walked to his own position: with the member on a rim reached by another route the path is incomplete
+or long, `MoveTo(tank, 0)` refuses, and nothing was logged. Inference, not proven: the cause of the refusal in the run is not in
+the logs (the action logged no refusal). The new action logs it.
+
+**How it works.**
+1. `HealerSightMemberValue` (`value/HealerValues.cpp`, cached 1 s, reads at most 12 members, sight tests only for members
+   under their tier's line) keeps the time each member has been unseen (`UnseenTracker`, 8 slots) and returns the one to step to
+   (`HealerSightPolicy::Choose`: tank first, then the least health). Null while she sits, has no mana, or gave up.
+2. `HealerTankOutOfSightTrigger` fires on that value as well as on the tank-to-reach value; every healer strategy lists
+   "healer step into sight" (relevance 16) next to "reach main tank to heal" (15). Heals (20 and above) still win.
+3. `HealerStepIntoSightAction::Execute` (`actions/HealerActions.cpp`): looks again before walking, leaves a launched walk alone
+   for 8 s while she moves, searches at most every 4 s, builds 36 spots on rings round the member, keeps those that see him
+   (spot-to-member sight test), notes whether they see the tank, drops those within 2 yd of a hazard, orders them (both sight,
+   then nearest), asks the navmesh for a complete path to the best four, rejects a path that crosses a hazard, is more than
+   3 times the straight line plus 20 yd, or over 90 yd, and walks the first that `MoveTo` accepts. With no spot it falls back to
+   `ReachCombatTo` (path, BT-858 fallback), but only when no hazard is live. When nothing walks, or after 5 searches for one
+   member without ever seeing him, it gives up for 20 s (BT-175's walk resumes) and logs why.
+4. Hazards: `DungeonHazards` (`strategy/dungeons/DungeonHazards.h`) collects the live shapes of the map's dungeon strategy.
+   Only `MopTjs::CollectHazards` is connected (Temple of the Jade Serpent: Sha residue, Wise Mari's waters, Liu's waves,
+   Touch of Nothingness); every other map answers none. Another dungeon plugs in by adding its collector there.
+
+**Log lines (all `[HEAL]`).**
+- `<healer> steps into sight of <member> at <pct> percent (<no line of sight|out of heal range>, <yd> away): <how>, walks <yd>, <yd> from him` at most once per 10 s;
+- `<healer> gives up stepping into sight of <member> ... for 20 s: <why>`, why one of: no spot with sight of him; every spot
+  with sight of him is inside a hazard; the way to a spot crosses a hazard; no complete path to a spot with sight of him; the
+  text `MoveTo` refused with (BT-840); five steps and still no sight; the `ReachCombatTo` failure text.
+
+**9b. Live check.** Wise Mari again (the first fountain platform and the north rim). Expect: after "cannot heal Otherion ... no
+line of sight" within 3 to 4 s a `steps into sight` line and the healer moving to a spot within 25 yd of him; the next
+`cannot heal` line gone or the member healed; with the Hydrolance and Sha residue shapes live no spot or path inside them. If
+`gives up` appears, its reason is the next fix. Tests: `tests/test_healer_sight_policy.cpp`.

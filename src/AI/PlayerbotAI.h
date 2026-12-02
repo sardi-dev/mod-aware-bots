@@ -16,6 +16,7 @@
 #include "FollowGapPolicy.h"
 #include "ForceRebuff.h"
 #include "GroupRejoinPolicy.h"
+#include "HealerSightPolicy.h"
 #include "MarkPullPolicy.h"
 #include "CrowdControlMarkPolicy.h"
 #include "PullStagePolicy.h"
@@ -209,6 +210,8 @@ public:
     uint32 aiTickSerial = 0;
     PullStagePolicy::State pullStage;
     MarkPullPolicy::HealerSightState markHealerSight;
+    // BT-883: the healer's step into sight of a hurt member she cannot heal (see HealerSightPolicy.h).
+    HealerSightPolicy::State healerSight;
     // BT-290: the tank's clock for a healer out of its sight before a marked pull (step to her, then pull anyway).
     MarkPullPolicy::TankSightState markTankSight;
     CrowdControlMarkPolicy::State ccMarkState;

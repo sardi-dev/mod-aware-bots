@@ -29,6 +29,26 @@ public:
     bool Execute(Event event) override;
 };
 
+class DungeonHazards;
+
+// BT-883 (HealerSightPolicy.h): a hurt member stays out of her sight or heal range ("healer sight member"): the healer walks
+// by path to the nearest spot within heal reach that sees him and, if there is one, the tank too, outside the hazards the
+// dungeon marks. It searches at most every 4 s, logs the step once per 10 s, and gives up for 20 s when no way was found.
+class HealerStepIntoSightAction : public MovementAction
+{
+public:
+    HealerStepIntoSightAction(PlayerbotAI* botAI) : MovementAction(botAI, "healer step into sight") {}
+
+    bool Execute(Event event) override;
+    bool isUseful() override;
+
+private:
+    // The ring search; `why` names the stop when it walks nowhere.
+    bool WalkToSpot(Unit* member, Unit* tank, DungeonHazards const& hazards, uint32 now, char const*& why);
+    void Announce(Unit* member, char const* reason, char const* how, float walk, float spotFromMember, uint32 now);
+    void GiveUp(Unit* member, char const* why, uint32 now);
+};
+
 // A damage over time heal on the "healer proactive target" (a plain buff cast, so the shared save-mana multiplier, which
 // holds back top-ups on members above 65 percent health, does not veto it: the guardrails live in the value).
 class CastHealerProactiveHotAction : public CastBuffSpellAction

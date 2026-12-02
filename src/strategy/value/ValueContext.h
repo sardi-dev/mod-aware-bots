@@ -236,6 +236,7 @@ public:
         creators["healer pre pull"] = &ValueContext::healer_pre_pull;
         creators["healer proactive target"] = &ValueContext::healer_proactive_target;
         creators["healer tank to reach"] = &ValueContext::healer_tank_to_reach;
+        creators["healer sight member"] = &ValueContext::healer_sight_member;
         creators["tank danger"] = &ValueContext::tank_danger;  // BT-292
         // #163 S8 (AC parity): the snared party member Hand of Freedom (and any future cure-snare
         // action) should target.
@@ -516,6 +517,7 @@ private:
     static UntypedValue* healer_pre_pull(PlayerbotAI* botAI) { return new HealerPrePullValue(botAI); }
     static UntypedValue* healer_proactive_target(PlayerbotAI* botAI) { return new HealerProactiveTargetValue(botAI); }
     static UntypedValue* healer_tank_to_reach(PlayerbotAI* botAI) { return new HealerTankToReachValue(botAI); }
+    static UntypedValue* healer_sight_member(PlayerbotAI* botAI) { return new HealerSightMemberValue(botAI); }
     static UntypedValue* tank_danger(PlayerbotAI* botAI) { return new TankDangerValue(botAI); }
     static UntypedValue* party_member_snared_target(PlayerbotAI* botAI) { return new PartyMemberSnaredTargetValue(botAI); }
     static UntypedValue* party_member_to_resurrect(PlayerbotAI* botAI) { return new PartyMemberToResurrect(botAI); }

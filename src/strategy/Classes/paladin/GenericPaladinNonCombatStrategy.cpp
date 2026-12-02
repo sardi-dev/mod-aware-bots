@@ -52,7 +52,8 @@ void GenericPaladinNonCombatStrategy::InitTriggers(std::vector<TriggerNode*>& tr
                               nullptr)));
         triggers.push_back(new TriggerNode(
             "healer tank out of sight",
-            NextAction::array(0, new NextAction("reach main tank to heal", ACTION_NORMAL + HealerRelevance::REACH_TANK_OFFSET_OVER_NORMAL),
+            NextAction::array(0, new NextAction("healer step into sight", ACTION_NORMAL + HealerRelevance::STEP_INTO_SIGHT_OFFSET_OVER_NORMAL),
+                          new NextAction("reach main tank to heal", ACTION_NORMAL + HealerRelevance::REACH_TANK_OFFSET_OVER_NORMAL),
                               nullptr)));
 
         // Class sheet, holy paladin (BT-132): top-ups out of combat with the cheap heals, never Flash of Light (37.8 percent

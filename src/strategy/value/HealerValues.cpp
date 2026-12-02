@@ -4,11 +4,14 @@
 
 #include "HealerValues.h"
 
+#include <algorithm>
+
 #include "AttackersValue.h"
 #include "BotGuid.h"
 #include "BotSkill.h"
 #include "Group.h"
 #include "HealerReachPolicy.h"
+#include "HealerSightPolicy.h"
 #include "Log.h"
 #include "PlayerbotAI.h"
 #include "PlayerbotSpec.h"
@@ -163,8 +166,60 @@ Unit* HealerTankToReachValue::Calculate()
             SF_LOG_INFO("playerbots", "[HEAL] %s cannot heal %s at %u percent for %u s: %s (%.1f yd)", bot->GetName().c_str(),
                         member->GetName().c_str(), unsigned(member->GetHealthPct()), unsigned(now - since), reason, distance);
         }
-        if (!walkTo && HealerGuardrails::ReasonNeedsWalk(inSight, inRange))
+        // BT-883: the step into sight owns this walk; the straight walk to the member is what is left after it gave up.
+        if (!walkTo && HealerGuardrails::ReasonNeedsWalk(inSight, inRange) &&
+            HealerSightPolicy::GivenUp(botAI->healerSight.giveUpAtMs, getMSTime()))
             walkTo = member;
     }
     return walkTo;
+}
+
+Unit* HealerSightMemberValue::Calculate()
+{
+    Group* group = bot->GetGroup();
+    if (!group || !bot->IsAlive())
+        return nullptr;
+
+    HealerSightPolicy::State& state = botAI->healerSight;
+    uint32 const now = getMSTime();
+    if (HealerSightPolicy::GivenUp(state.giveUpAtMs, now) ||
+        uint32(BotGetPowerPct(bot, POWER_MANA)) <= HealerSightPolicy::NO_MANA_PCT)
+        return nullptr;
+
+    bool const usesGood = BotSkill::Uses(bot, BotSkillMath::Tier::GOOD);
+    bool const usesExpert = BotSkill::Uses(bot, BotSkillMath::Tier::EXPERT);
+    uint32 const highest = std::max(HealerSightPolicy::ThresholdPct(true, usesGood, usesExpert),
+                                    HealerSightPolicy::ThresholdPct(false, usesGood, usesExpert));
+
+    HealerSightPolicy::Facts facts[MAX_MEMBERS_READ];
+    Unit* members[MAX_MEMBERS_READ];
+    std::size_t count = 0;
+    for (GroupReference* ref = group->GetFirstMember(); ref && count < MAX_MEMBERS_READ; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (!member || member == bot || !member->IsAlive() || !member->IsInWorld() || member->FindMap() != bot->FindMap())
+            continue;
+        // Far away is the follow code's job (BT-175 reads the same), and a member above every threshold needs no sight test.
+        float const distance = bot->GetDistance2d(member);
+        if (distance > sPlayerbotAIConfig->sightDistance)
+            continue;
+        uint32 const healthPct = uint32(member->GetHealthPct());
+        bool unseen = false;
+        if (healthPct < highest)
+            unseen = !bot->IsWithinLOSInMap(member) || distance > sPlayerbotAIConfig->healDistance;
+        HealerSightPolicy::Facts& fact = facts[count];
+        fact.id = uint64(member->GetGUID());
+        fact.healthPct = healthPct;
+        fact.isTank = PlayerBotSpec::IsMainTank(member);
+        fact.unseenMs = state.unseen.Update(fact.id, unseen, now);
+        members[count++] = member;
+    }
+
+    int const pick = HealerSightPolicy::Choose(facts, count, usesGood, usesExpert);
+    if (pick < 0)
+    {
+        state.Seen();
+        return nullptr;
+    }
+    return members[pick];
 }

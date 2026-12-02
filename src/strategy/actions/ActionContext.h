@@ -238,6 +238,7 @@ public:
         creators["reach melee"] = &ActionContext::ReachMelee;
         creators["reach party member to heal"] = &ActionContext::reach_party_member_to_heal;
         creators["reach main tank to heal"] = &ActionContext::reach_main_tank_to_heal;
+        creators["healer step into sight"] = &ActionContext::healer_step_into_sight;
         creators["reach party member to resurrect"] = &ActionContext::reach_party_member_to_resurrect;
 
         // #408 (AC ActionContext.h): the pull request/perform/lifecycle actions. "reach pull" closes to
@@ -568,6 +569,7 @@ private:
     static Action* ReachMelee(PlayerbotAI* botAI) { return new ReachMeleeAction(botAI); }
     static Action* reach_party_member_to_heal(PlayerbotAI* botAI) { return new ReachPartyMemberToHealAction(botAI); }
     static Action* reach_main_tank_to_heal(PlayerbotAI* botAI) { return new HealerReachTankAction(botAI); }
+    static Action* healer_step_into_sight(PlayerbotAI* botAI) { return new HealerStepIntoSightAction(botAI); }
     static Action* reach_party_member_to_resurrect(PlayerbotAI* botAI) { return new ReachPartyMemberToResurrectAction(botAI); }
 
     // new rpg (runtime roaming)

@@ -47,5 +47,5 @@ bool HealerTankOutOfSightTrigger::IsActive()
     if (!bot->IsAlive() || bot->getStandState() != UNIT_STAND_STATE_STAND || !PlayerBotSpec::IsHeal(bot))
         return false;
 
-    return AI_VALUE(Unit*, "healer tank to reach") != nullptr;
+    return AI_VALUE(Unit*, "healer tank to reach") != nullptr || AI_VALUE(Unit*, "healer sight member") != nullptr;
 }
