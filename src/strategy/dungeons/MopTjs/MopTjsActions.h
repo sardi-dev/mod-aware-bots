@@ -18,6 +18,11 @@ class MopTjsAvoidAction : public MovementAction
 public:
     MopTjsAvoidAction(PlayerbotAI* botAI) : MovementAction(botAI, "mop tjs avoid") {}
     bool Execute(Event event) override;
+
+private:
+    // BT-859: one [TJS] line every few seconds that says what the avoid step did.
+    void Note(char const* what, unsigned hazards, float x, float y, float z);
+    uint32 lastNoteMs = 0;
 };
 
 // #815: attack the add MopTjs::FindLivingWater() names (AC UKActions.cpp:11-31 AttackFrostTombAction shape); walk

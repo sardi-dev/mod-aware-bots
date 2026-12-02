@@ -9,7 +9,24 @@
 #include "MopTjsActions.h"
 #include "MopTjsShared.h"
 #include "Playerbots.h"
+#include "LastMovementValue.h"
+#include "Log.h"
+#include "MotionMaster.h"
+#include "Timer.h"
+#include <algorithm>
+#include <string>
 #include <vector>
+
+void MopTjsAvoidAction::Note(char const* what, unsigned hazards, float x, float y, float z)
+{
+    constexpr uint32 NOTE_MS = 4000;
+    uint32 const now = getMSTime();
+    if (lastNoteMs && now - lastNoteMs < NOTE_MS)
+        return;
+    lastNoteMs = now ? now : 1;
+    SF_LOG_INFO("playerbots", "[TJS] %s stands in a hazard (%u shapes) at %.1f %.1f %.1f, safe spot %.1f %.1f %.1f: %s",
+                bot->GetName().c_str(), hazards, bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), x, y, z, what);
+}
 
 bool MopTjsAvoidAction::Execute(Event /*event*/)
 {
@@ -28,10 +45,36 @@ bool MopTjsAvoidAction::Execute(Event /*event*/)
     float y = 0.0f;
     float z = 0.0f;
     if (!MopTjs::FindSafePoint(bot, hazards, x, y, z))
+    {
+        MopTjs::NoteAvoidFailed(bot);
+        Note("no safe point found", unsigned(hazards.size()), x, y, z);
         return false;
+    }
 
-    return MoveTo(bot->GetMapId(), x, y, z, false, false, false, false, MovementPriority::MOVEMENT_COMBAT, true,
-                  false);
+    if (MoveTo(bot->GetMapId(), x, y, z, false, false, false, false, MovementPriority::MOVEMENT_COMBAT, true, false))
+    {
+        Note("walking", unsigned(hazards.size()), x, y, z);
+        return true;
+    }
+
+    // BT-860: the checked step itself, when only MoveTo's own path test refused it.
+    std::string const refusal = MoveRefusal();
+    if (MopTjsPolicy::RefusalAllowsDirectStep(refusal))
+    {
+        bot->GetMotionMaster()->Clear();
+        bot->GetMotionMaster()->MovePoint(0, x, y, z, false);
+        float const delay = std::min(float(sPlayerbotAIConfig->maxWaitForMove),
+                                     1000.0f * MoveDelay(bot->GetExactDist(x, y, z)));
+        AI_VALUE(LastMovement&, "last movement").Set(bot->GetMapId(), x, y, z, bot->GetOrientation(), delay,
+                                                     MovementPriority::MOVEMENT_COMBAT);
+        Note("walking (the checked step, the path test refused it)", unsigned(hazards.size()), x, y, z);
+        return true;
+    }
+
+    MopTjs::NoteAvoidFailed(bot);
+    std::string const text = "refused: " + refusal;
+    Note(text.c_str(), unsigned(hazards.size()), x, y, z);
+    return false;
 }
 
 bool MopTjsAttackLivingWaterAction::Execute(Event /*event*/)

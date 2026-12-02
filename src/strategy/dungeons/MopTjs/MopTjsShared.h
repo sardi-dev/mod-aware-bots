@@ -291,6 +291,10 @@ bool FindSafePoint(Player* bot, std::vector<Hazard> const& hazards, float& outX,
 // walkable spot) is never frozen in it by the movement lock.
 bool CanEscapeDanger(Player* bot);
 
+// BT-861: the avoid action says its step failed; the movement multiplier then lets the other actions walk for a while.
+void NoteAvoidFailed(Player* bot);
+bool AvoidFailedRecently(Player* bot, uint32& failedAtMs);
+
 // Guids the target values must skip (units that cannot be hurt right now). `tankType` is true for the tank target
 // value, which keeps holding both Strife and Peril.
 void CollectExclusions(Player* bot, bool tankType, GuidSet& out);

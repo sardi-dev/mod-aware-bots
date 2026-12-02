@@ -85,3 +85,48 @@ TEST(mop_tjs_figment_choice_closest_to_bursting_then_healer_then_near)
     // Stacks past the burst point do not outrank anything beyond it.
     CHECK_NEAR(FigmentScore(60, false, 0.0f), FigmentScore(GATHERING_DOUBT_BURST, false, 0.0f), 0.001f);
 }
+
+TEST(mop_tjs_the_bottom_blast_covers_the_rim_where_the_proof_group_stood)
+{
+    using namespace MopTjsPolicy;
+    // Build 76: the group at (1057.7, -2540.3), the leader at (1057.9, -2542.2) and the hunter at (1058.6, -2546.8) were hit.
+    CHECK(InBlast(HydrolanceSide::Bottom, 1057.7f, -2540.3f));
+    CHECK(InBlast(HydrolanceSide::Bottom, 1057.9f, -2542.2f));
+    CHECK(InBlast(HydrolanceSide::Bottom, 1058.6f, -2546.8f));
+    // The staging spot of the route fix, 20 yd from the nearest stalker, is clear even with a margin.
+    CHECK(!InBlast(HydrolanceSide::Bottom, 1056.0f, -2517.3f, 2.0f));
+}
+
+TEST(mop_tjs_each_side_has_its_own_blast_points)
+{
+    using namespace MopTjsPolicy;
+    int count = 0;
+    CHECK(BlastPoints(HydrolanceSide::Bottom, count) != nullptr && count == 10);
+    CHECK(BlastPoints(HydrolanceSide::Left, count) != nullptr && count == 5);
+    CHECK(BlastPoints(HydrolanceSide::Right, count) != nullptr && count == 5);
+    CHECK_NEAR(BlastRadius(HydrolanceSide::Bottom), 8.0f, 0.001f);
+    CHECK_NEAR(BlastRadius(HydrolanceSide::Left), 5.0f, 0.001f);
+    CHECK(InBlast(HydrolanceSide::Left, 1061.4f, -2570.7f));
+    CHECK(!InBlast(HydrolanceSide::Left, 1057.7f, -2540.3f));
+}
+
+TEST(mop_tjs_only_the_two_path_refusals_allow_the_checked_step)
+{
+    using namespace MopTjsPolicy;
+    CHECK(RefusalAllowsDirectStep("no ground height or no path found near the spot (segment through the air, type 0x1)"));
+    CHECK(RefusalAllowsDirectStep("path not walkable (bare shortcut)"));
+    CHECK(!RefusalAllowsDirectStep("duplicate move (same spot within the wait)"));
+    CHECK(!RefusalAllowsDirectStep("path blocked by a closed door"));
+    CHECK(!RefusalAllowsDirectStep("movement not allowed"));
+    CHECK(!RefusalAllowsDirectStep(""));
+}
+
+TEST(mop_tjs_a_failed_avoid_step_lets_the_other_actions_walk_for_three_seconds)
+{
+    using namespace MopTjsPolicy;
+    CHECK(AvoidSilencesMovement(true, false, 5000, 0));          // the avoid step has not failed: silence the rest
+    CHECK(!AvoidSilencesMovement(false, false, 5000, 0));        // no way out: nothing to wait for
+    CHECK(!AvoidSilencesMovement(true, true, 5000, 4000));       // the step failed 1 s ago
+    CHECK(AvoidSilencesMovement(true, true, 5000 + AVOID_FAILED_HOLD_MS, 5000));  // asked again after the hold
+    CHECK(!AvoidSilencesMovement(true, true, 100u, 0xFFFFFF00u));  // the clock wrapped, the failure is 0.4 s old
+}

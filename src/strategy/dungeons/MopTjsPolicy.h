@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstdint>
+#include <string_view>
 
 // Pure decisions of the Temple of the Jade Serpent strategy, kept free of game types so tests/run.sh can check them.
 namespace MopTjsPolicy
@@ -61,6 +62,56 @@ constexpr float HYDROLANCE_BLAST_LEFT[HYDROLANCE_BLAST_POINTS][2] = {
     {1061.411f, -2570.721f}, {1058.921f, -2573.487f}, {1055.910f, -2575.674f}, {1052.511f, -2577.188f},
     {1048.871f, -2577.961f}};
 
+// The bottom side blasts the ten Hydrolance stalkers along the north rim of the lower pool (creature 56542, z 170.29), 8 yd
+// each (spell 106267 on Wowhead, Mists of Pandaria Classic). The proof run of 2026-12-02 (build 76) stood the group and the
+// leader there (1057.9, -2542.2): every one of them took 51k to 134k at 10:57:15 and the leader died to it later. The pool
+// rule alone did not cover a bot standing a little above the pool floor (z 170.9), which the blast still reaches.
+constexpr int HYDROLANCE_BOTTOM_POINTS = 10;
+constexpr float HYDROLANCE_BOTTOM_RADIUS = 8.0f;
+constexpr float HYDROLANCE_BLAST_BOTTOM[HYDROLANCE_BOTTOM_POINTS][2] = {
+    {1070.37f, -2553.73f}, {1068.62f, -2549.29f}, {1065.88f, -2545.26f}, {1062.45f, -2541.35f}, {1058.21f, -2538.86f},
+    {1054.23f, -2537.28f}, {1051.66f, -2545.79f}, {1050.25f, -2536.33f}, {1045.61f, -2535.87f}, {1040.67f, -2536.93f}};
+
+// The blast points of one side, or nullptr (and a count of 0) when the side has none.
+inline float const (*BlastPoints(HydrolanceSide side, int& count))[2]
+{
+    switch (side)
+    {
+        case HydrolanceSide::Bottom:
+            count = HYDROLANCE_BOTTOM_POINTS;
+            return HYDROLANCE_BLAST_BOTTOM;
+        case HydrolanceSide::Right:
+            count = HYDROLANCE_BLAST_POINTS;
+            return HYDROLANCE_BLAST_RIGHT;
+        case HydrolanceSide::Left:
+            count = HYDROLANCE_BLAST_POINTS;
+            return HYDROLANCE_BLAST_LEFT;
+    }
+    count = 0;
+    return nullptr;
+}
+
+inline float BlastRadius(HydrolanceSide side)
+{
+    return side == HydrolanceSide::Bottom ? HYDROLANCE_BOTTOM_RADIUS : HYDROLANCE_BLAST_RADIUS;
+}
+
+// True when (x, y) is within `margin` yards of a blast point of that side.
+inline bool InBlast(HydrolanceSide side, float x, float y, float margin = 0.0f)
+{
+    int count = 0;
+    float const (*points)[2] = BlastPoints(side, count);
+    float const radius = BlastRadius(side) + margin;
+    for (int i = 0; i < count; ++i)
+    {
+        float const dx = x - points[i][0];
+        float const dy = y - points[i][1];
+        if (dx * dx + dy * dy <= radius * radius)
+            return true;
+    }
+    return false;
+}
+
 // The ripples start at the edge of Mari's body (the script adds her 16.5 yd reach to every step) and the pulses are
 // 3.5 yd wide, 2 yd apart, seven of them; a margin covers the pulse that lands a tick late.
 constexpr float HYDROLANCE_BODY_REACH = 16.5f;
@@ -74,6 +125,26 @@ constexpr uint32_t HYDROLANCE_BLAST_HOLD_MS = 800;
 inline bool BlastStillLive(uint32_t now, uint32_t lastActive, uint32_t holdMs = HYDROLANCE_BLAST_HOLD_MS)
 {
     return static_cast<int32_t>(now - lastActive) < static_cast<int32_t>(holdMs);
+}
+
+// BT-860: the step out of a hazard is a short straight line that the avoid action has already checked for collision
+// (CanTakeStepTowards). When MoveTo refuses it because its own height search or path test found nothing (the refusals of
+// BT-846 on stairs and ledges), the bot standing in Sha Residue took 8 to 9 thousand a second for a minute instead of
+// moving; those two refusals, and only those, are answered with the checked step itself.
+inline bool RefusalAllowsDirectStep(std::string_view why)
+{
+    return why.starts_with("no ground height or no path found near the spot") || why.starts_with("path not walkable");
+}
+
+// BT-861: the movement multiplier silences every other walk while the bot can escape a hazard, on the promise that the
+// avoid action walks. When that step was refused (BT-846 family) the bot stood in the hazard and no other action could
+// move it either: the Jade Serpent group stood in Sha Residue and never walked to the next Corrupt Living Water. A failed
+// avoid step lifts the silence for this long.
+constexpr uint32_t AVOID_FAILED_HOLD_MS = 3000;
+
+inline bool AvoidSilencesMovement(bool canEscape, bool avoidFailed, uint32_t now, uint32_t failedAtMs)
+{
+    return canEscape && !(avoidFailed && static_cast<int32_t>(now - failedAtMs) < static_cast<int32_t>(AVOID_FAILED_HOLD_MS));
 }
 
 // Jade Fire (107110): a stalker pool of 3.5 yd that ticks once a second for five seconds (Yu'lon's breath and the

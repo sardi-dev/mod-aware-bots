@@ -25,5 +25,7 @@ float MopTjsAvoidMultiplier::GetValue(Action* action)
         _inDanger = MopTjs::CanEscapeDanger(bot);
     }
 
-    return _inDanger ? 0.0f : 1.0f;
+    uint32 failedAt = 0;
+    bool const failed = MopTjs::AvoidFailedRecently(bot, failedAt);
+    return MopTjsPolicy::AvoidSilencesMovement(_inDanger, failed, now, failedAt) ? 0.0f : 1.0f;
 }

@@ -27,6 +27,7 @@
 #include "Group.h"
 #include "Playerbots.h"
 #include "SpellAuras.h"
+#include "Timer.h"
 #include <algorithm>
 #include <cmath>
 #include <list>
@@ -94,15 +95,12 @@ void CollectWiseMari(Player* bot, std::vector<Hazard>& out)
         float const length = MopTjsPolicy::HYDROLANCE_LANE_END + HYDROLANCE_HALF_WIDTH;
         out.push_back(Hazard::MakeLane(startX, startY, facing, HYDROLANCE_HALF_WIDTH, length, 0.0f));
 
-        // The bottom side blasts the splash stalkers of the lower pool, which the Corrupted Waters rule below keeps clear.
+        // BT-859: the bottom side blasts the ten stalkers on the pool's north rim (8 yd each), the others their five points.
         MopTjsPolicy::HydrolanceSide const side = MopTjsPolicy::SideFromFacing(facing);
-        if (side != MopTjsPolicy::HydrolanceSide::Bottom)
-        {
-            auto const& points = side == MopTjsPolicy::HydrolanceSide::Right ? MopTjsPolicy::HYDROLANCE_BLAST_RIGHT
-                                                                              : MopTjsPolicy::HYDROLANCE_BLAST_LEFT;
-            for (auto const& point : points)
-                out.push_back(Hazard::MakeCircle(point[0], point[1], MopTjsPolicy::HYDROLANCE_BLAST_RADIUS));
-        }
+        int pointCount = 0;
+        float const (*points)[2] = MopTjsPolicy::BlastPoints(side, pointCount);
+        for (int i = 0; i < pointCount; ++i)
+            out.push_back(Hazard::MakeCircle(points[i][0], points[i][1], MopTjsPolicy::BlastRadius(side)));
     }
 
     // #816 Corrupted Waters: the fountain water damages a player whose z is in the water band, inside the half discs the
@@ -420,6 +418,26 @@ bool IsInDanger(Player* bot)
     return !hazards.empty() && InAnyHazard(hazards, bot->GetPositionX(), bot->GetPositionY(), DANGER_GRACE);
 }
 
+namespace
+{
+thread_local std::unordered_map<BotGuid, uint32> avoidFailedAt;
+}
+
+void NoteAvoidFailed(Player* bot)
+{
+    uint32 const now = getMSTime();
+    avoidFailedAt[bot->GetGUID()] = now ? now : 1;
+}
+
+bool AvoidFailedRecently(Player* bot, uint32& failedAtMs)
+{
+    auto const it = avoidFailedAt.find(bot->GetGUID());
+    if (it == avoidFailedAt.end())
+        return false;
+    failedAtMs = it->second;
+    return true;
+}
+
 bool CanEscapeDanger(Player* bot)
 {
     std::vector<Hazard> hazards;
@@ -445,7 +463,10 @@ bool FindSafePoint(Player* bot, std::vector<Hazard> const& hazards, float& outX,
 
     static constexpr float RADII[] = { 3.0f, 5.0f, 7.5f, 10.0f, 14.0f, 19.0f };
     static constexpr int BEARINGS = 16;
-    static constexpr int MAX_WALK_CHECKS = 12;
+    // BT-859: 12 was fewer than the 16 bearings of the first ring; on a narrow ledge every one of them fails and the ring
+    // beyond was never tried (the Jade Serpent group stood in Sha Residue for a minute). The checks are cheap and only run
+    // while the bot stands in a hazard.
+    static constexpr int MAX_WALK_CHECKS = 64;
 
     float const botX = bot->GetPositionX();
     float const botY = bot->GetPositionY();
