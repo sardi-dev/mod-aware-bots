@@ -140,6 +140,7 @@ struct State
     unsigned count = 0;
     long started = 0;
     long clearSince = 0; // since when no uncontrolled attacker stands (0 while one does)
+    std::uint32_t watchedAtMs = 0; // last [CC] watch line of this bot
     bool combat = false;
 };
 }

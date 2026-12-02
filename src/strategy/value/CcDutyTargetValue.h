@@ -22,6 +22,9 @@ constexpr uint32 DutyDiagMs = 3000;
 // Prepare and maintain tank-owned control marks.
 bool PrepareMarks(PlayerbotAI* botAI, Unit* skull);
 void UpdateMarks(PlayerbotAI* botAI);
+// BT-840: one `[CC] <bot> watch ...` line every few seconds for a bot of a dungeon group while a control mark stands: what
+// the bot's duty evaluation answers and why, whatever its engine does. Run from the AI update, not from a trigger.
+void WatchDuty(PlayerbotAI* botAI);
 // The marked unit of a group icon when it is a possible target, else null.
 Unit* MarkedUnit(PlayerbotAI* botAI, Group* group, unsigned icon);
 

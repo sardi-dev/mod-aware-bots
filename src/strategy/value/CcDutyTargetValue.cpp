@@ -283,8 +283,58 @@ static bool ReleaseNow(PlayerbotAI* ai, CrowdControlMarkPolicy::State& state, bo
                                               state.clearSince, now);
 }
 
+void WatchDuty(PlayerbotAI* ai)
+{
+    Player* bot = ai->GetBot();
+    Group* group = bot->GetGroup();
+    if (!group || group->isRaidGroup() || !bot->IsAlive())
+        return;
+    unsigned marked = 0;
+    for (unsigned const icon : ControlIcons)
+        if (group->GetTargetIcon(icon))
+            ++marked;
+    if (!marked)
+        return;
+    uint32 const now = getMSTime();
+    auto& state = ai->ccMarkState;
+    if (state.watchedAtMs && now - state.watchedAtMs < DutyDiagMs)
+        return;
+    state.watchedAtMs = now ? now : 1;
+
+    // The same walk as the duty target, one line per mark with the first condition that fails.
+    std::string verdict;
+    for (unsigned const icon : ControlIcons)
+    {
+        if (!group->GetTargetIcon(icon))
+            continue;
+        char const* name = icon == CrowdControlDutyPolicy::TriangleIcon ? "triangle" :
+                           icon == CrowdControlDutyPolicy::MoonIcon ? "moon" : "square";
+        Unit* mark = ai->GetUnit(group->GetTargetIcon(icon));
+        char const* why = "mine";
+        if (!mark || !mark->IsAlive())
+            why = "mark not found or dead";
+        else if (!AttackersValue::IsPossibleTarget(mark, bot))
+            why = "mark not a possible target";
+        else if (!IsMarkSafe(group, mark))
+            why = "mark not safe (the tank or a player holds it)";
+        else
+        {
+            uint64 const controller = ControllerGuid(group, icon, mark);
+            if (!controller)
+                why = "no group bot can control it";
+            else if (controller != bot->GetGUID())
+                why = "another bot controls it";
+        }
+        verdict += std::string(verdict.empty() ? "" : "; ") + name + "=" + why;
+    }
+    SF_LOG_INFO("playerbots", "[CC] %s watch %s | cc combat=%d nc=%d state=%u active=%d", bot->GetName().c_str(), verdict.c_str(),
+                ai->HasStrategy("cc", BOT_STATE_COMBAT) ? 1 : 0, ai->HasStrategy("cc", BOT_STATE_NON_COMBAT) ? 1 : 0,
+                unsigned(ai->GetState()), ai->AllowActivity() ? 1 : 0);
+}
+
 void UpdateMarks(PlayerbotAI* ai)
 {
+    WatchDuty(ai);
     auto& state = ai->ccMarkState;
     if (!state.skull)
         return;
