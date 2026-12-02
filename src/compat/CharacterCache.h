@@ -9,6 +9,7 @@
 #define MOD_AWARE_BOTS_COMPAT_CHARACTERCACHE_H
 
 #include "BotGuid.h"
+#include "BoundedCache.h"
 #include "ObjectMgr.h"
 #include "Player.h"
 #include "World.h"
@@ -18,6 +19,8 @@
 class CharacterCache
 {
 public:
+    static constexpr std::size_t ACCOUNT_CACHE_LIMIT = 8192;
+
     static CharacterCache* instance()
     {
         static CharacterCache cache;
@@ -31,7 +34,14 @@ public:
 
     BotGuid GetCharacterGuidByName(std::string const& name) const { return BotGuid(sObjectMgr->GetPlayerGUIDByName(name)); }
     bool GetCharacterNameByGuid(BotGuid guid, std::string& name) const { return sObjectMgr->GetPlayerNameByGUID(guid, name); }
-    uint32 GetCharacterAccountIdByGuid(BotGuid guid) const { return sObjectMgr->GetPlayerAccountIdByGUID(guid); }
+    // ObjectMgr answers an offline character with a synchronous query of the characters database, and bot AI asks from the
+    // map threads (PlayerbotAI::IsInRealGuild asks for the guild leader's account in every activity check). The account of
+    // a character does not change, so the answer is kept; the limit only bounds the memory.
+    uint32 GetCharacterAccountIdByGuid(BotGuid guid) const
+    {
+        static BoundedCache<uint64, uint32, ACCOUNT_CACHE_LIMIT> accounts;
+        return accounts.GetOrLoad(uint64(guid), [guid] { return sObjectMgr->GetPlayerAccountIdByGUID(guid); });
+    }
 
     uint32 GetCharacterAccountIdByName(std::string const& name) const
     {
