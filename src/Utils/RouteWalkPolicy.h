@@ -23,33 +23,81 @@ constexpr uint32_t SKIP_AFTER_MS = 15 * 1000;
 // Only a point this near (2D) is skipped: from farther away the refusal says the whole region is cut off.
 constexpr float SKIP_NEAR_YARDS = 60.0f;
 
+// BT-832: a skip that leaves the bot where it stood did not help. In the log after build 72 18 of 24 runs of consecutive
+// skips never moved the bot 5 yd, and none of the 46 trips with a skip ended in a hand-in: every point near the bot was
+// refused because the bot itself stood where no path starts (a ledge, a roof), and each skip gave the stall timer another
+// 120 s. After MAX_STATIONARY_SKIPS skips from one spot the stall timer is left to end the trip.
+constexpr float MOVED_YARDS = 5.0f;
+constexpr uint32_t MAX_STATIONARY_SKIPS = 3;
+
 struct Refusal
 {
     std::size_t idx = 0;
     uint32_t sinceMs = 0;  // 0 = no refusal running
+    uint32_t stationarySkips = 0;
+    float anchorX = 0.0f;  // where the bot stood at the first skip of this spot
+    float anchorY = 0.0f;
+    bool anchored = false;
 };
 
+// The bot stands where it stood at the earlier skips (or this is the first): the skip counts toward the limit.
+// False when the limit is spent.
+inline bool CountStationary(Refusal& refusal, float botX, float botY)
+{
+    float const dx = botX - refusal.anchorX;
+    float const dy = botY - refusal.anchorY;
+    if (!refusal.anchored || dx * dx + dy * dy >= MOVED_YARDS * MOVED_YARDS)
+    {
+        refusal.anchored = true;
+        refusal.anchorX = botX;
+        refusal.anchorY = botY;
+        refusal.stationarySkips = 1;
+        return true;
+    }
+    if (refusal.stationarySkips >= MAX_STATIONARY_SKIPS)
+        return false;
+    ++refusal.stationarySkips;
+    return true;
+}
+
 // The walk to the look-ahead point and to the current point 'idx' were both refused this tick. Returns true when the
-// point should be skipped now (the caller moves on to idx + 1); the watch then starts over.
-inline bool SkipRefusedPoint(Refusal& refusal, std::size_t idx, float distance2d, bool hasNextWalkPoint, uint32_t nowMs)
+// point should be skipped now (the caller moves on to idx + 1); the watch then starts over. With the bot's position
+// (the overload below) the skips from one spot are limited.
+inline bool SkipRefusedPoint(Refusal& refusal, std::size_t idx, float distance2d, bool hasNextWalkPoint, uint32_t nowMs,
+                             bool tracksPosition, float botX, float botY)
 {
     if (!refusal.sinceMs || refusal.idx != idx)
     {
-        refusal = Refusal{idx, nowMs ? nowMs : 1};
+        refusal.idx = idx;
+        refusal.sinceMs = nowMs ? nowMs : 1;
         return false;
     }
     if (nowMs - refusal.sinceMs < SKIP_AFTER_MS)
         return false;
     if (!hasNextWalkPoint || distance2d > SKIP_NEAR_YARDS)
         return false;
-    refusal = Refusal{};
+    if (tracksPosition && !CountStationary(refusal, botX, botY))
+        return false;
+    refusal.idx = 0;
+    refusal.sinceMs = 0;
     return true;
+}
+
+inline bool SkipRefusedPoint(Refusal& refusal, std::size_t idx, float distance2d, bool hasNextWalkPoint, uint32_t nowMs)
+{
+    return SkipRefusedPoint(refusal, idx, distance2d, hasNextWalkPoint, nowMs, false, 0.0f, 0.0f);
+}
+
+inline bool SkipRefusedPoint(Refusal& refusal, std::size_t idx, float distance2d, bool hasNextWalkPoint, uint32_t nowMs,
+                             float botX, float botY)
+{
+    return SkipRefusedPoint(refusal, idx, distance2d, hasNextWalkPoint, nowMs, true, botX, botY);
 }
 
 // A walk was accepted: the refusals so far do not count.
 inline void Accepted(Refusal& refusal)
 {
-    refusal.sinceMs = 0;
+    refusal = Refusal{};
 }
 }  // namespace RouteWalkPolicy
 

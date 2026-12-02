@@ -37,6 +37,17 @@ inline bool CountsAsUnreachable(char const* why)
            (why && !std::strcmp(why, QuestRetryPolicy::NO_ROUTE_TO_CONTINENT));
 }
 
+// BT-830: a trip that started before its ender's spawn was closed goes on until its own clock runs out, and a bot is
+// active a tenth to a quarter of the time, so it holds the trip for hours of play. In the build 72 log 20 trips ended
+// after the closure of the ender they had started toward before it (Thassarian 6, Nyse 4; one ran 2 hours from its start
+// to its end), while no trip started to an ender after all its spawns were closed. A far trip still far from its ender
+// (or on another map) ends when the spawn is closed; a bot that came within the far distance is on a near trip, which the
+// book never holds.
+inline bool InFlightMustEnd(bool bookOn, bool startedFar, bool closed, float yardsLeft, bool otherMap, float farYards)
+{
+    return bookOn && startedFar && closed && (otherMap || yardsLeft >= farYards);
+}
+
 struct Key
 {
     bool gameObject = false;

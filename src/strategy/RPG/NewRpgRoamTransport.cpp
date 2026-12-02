@@ -2782,7 +2782,8 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
     size_t const next = trip.idx + 1;
     bool const hasNext = next < trip.pts.size() && !IsLegStart(trip.pts, next) && IsWalkPoint(trip.pts[next]) &&
                          trip.pts[next].point.GetMapId() == bot->GetMapId();
-    if (RouteWalkPolicy::SkipRefusedPoint(trip.walkRefusal, trip.idx, Dist2d(bot, cur), hasNext, now))
+    if (RouteWalkPolicy::SkipRefusedPoint(trip.walkRefusal, trip.idx, Dist2d(bot, cur), hasNext, now, bot->GetPositionX(),
+                                          bot->GetPositionY()))
     {
         SF_LOG_INFO("playerbots", "[ROAMTRIP] %s walk-skip entry=%u map=%u bot=(%.1f,%.1f,%.1f) point=(%.1f,%.1f,%.1f) %u/%u refused for %u s",
                     bot->GetName().c_str(), trip.pts[trip.idx].entry, bot->GetMapId(), bot->GetPositionX(),

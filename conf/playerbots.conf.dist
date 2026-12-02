@@ -1762,6 +1762,13 @@ AiPlayerbot.QuestFarHandInYards = 2000
 #    Default: 1
 AiPlayerbot.QuestFarHandInBookEnable = 1
 
+# BT-831 (fork only): a bot whose hand-in trips twice ended without moving (within 30 yd of where they began) from the same
+# spot (within 40 yd) starts no hand-in trip from that spot for 10 minutes of its play, and does other work instead, which
+# moves it. In the log after build 72 two thirds of the trips that gave up never left their start, and a quarter began at a
+# spot where the same bot had already ended one without moving. A hand-in from that spot clears it.
+#    Default: 1
+AiPlayerbot.QuestTripSpotBookEnable = 1
+
 # BT-791 (fork only): a far hand-in trip (AiPlayerbot.QuestFarHandInYards or more, or to another continent) starts only
 # when a flight path the bot already knows covers it: a known taxi node within 400 yd of the ender, a known node it can
 # start from (within 1,500 yd of the bot, or up to 2,000 yd away on the straight way to the ender) and known nodes joining

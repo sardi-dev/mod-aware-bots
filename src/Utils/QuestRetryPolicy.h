@@ -50,6 +50,10 @@ constexpr char const* TRANSPORT_WAIT_TIMED_OUT = "waiting for the transport time
 // BT-787: the far hand-in trip ended where the travel graph had no route to the ender's continent.
 constexpr char const* NO_ROUTE_TO_CONTINENT = "no route to the ender's continent";
 
+// BT-830: a far trip under way ended because the shared book closed its ender while the bot was on the road. The bot did
+// not fail; the reason is not a stuck reason, so it adds nothing to the quest's stuck count.
+constexpr char const* ENDER_CLOSED = "the road to the ender was closed";
+
 inline bool IsStuckReason(char const* why)
 {
     return why && (!std::strcmp(why, STUCK_ON_THE_WAY) || !std::strcmp(why, STOOD_STILL) ||

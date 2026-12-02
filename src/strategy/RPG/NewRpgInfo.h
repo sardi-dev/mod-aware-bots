@@ -151,6 +151,7 @@ struct NewRpgInfo
     StaleMovePolicy::Watch moveFarStale;
     QuestGiverDetourPolicy::State giverDetour;
     uint32 giverDetourTicks{0};
+    uint32 giverDetourSerial{0};  // the status serial giverDetourTicks counts for
     // END MOVE_FAR
 
     // BT-254: where and since when the bot has stood still while its status wants it to move

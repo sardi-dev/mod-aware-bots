@@ -24,6 +24,7 @@
 #include "QuestInteractPolicy.h"
 #include "QuestItemSourcePolicy.h"
 #include "QuestRetryPolicy.h"
+#include "TripSpotBook.h"
 #include "Item.h"
 #include "PlayerbotAIBase.h"
 #include "PlayerbotSecurity.h"
@@ -313,6 +314,8 @@ public:
     QuestHandInPolicy::Trip& GetHandInTrip() { return _handInTrip; }
     // BT-786: when a far hand-in of a quest was last logged as waiting (quest id -> quest clock ms).
     std::unordered_map<uint32, uint32>& GetFarDeferLog() { return _farDeferLog; }
+    // BT-831: the spots where this bot's hand-in trips ended without moving.
+    TripSpotBook::Book& GetTripSpots() { return _tripSpots; }
     // BT-791: the same for a far hand-in that waits for a flight path, and the remembered "covered" answers per ender spot.
     std::unordered_map<uint32, uint32>& GetFlightWaitLog() { return _flightWaitLog; }
     std::unordered_map<uint64_t, FarTripFlightPolicy::Memo>& GetFlightCoverMemo() { return _flightCoverMemo; }
@@ -461,6 +464,7 @@ protected:
     NewRpgStatistic _rpgStatistic;
     QuestRetryPolicy::Book _questRetries;
     QuestHandInPolicy::Trip _handInTrip;
+    TripSpotBook::Book _tripSpots;
     std::unordered_map<uint32, uint32> _farDeferLog;
     std::unordered_map<uint32, uint32> _flightWaitLog;
     std::unordered_map<uint64_t, FarTripFlightPolicy::Memo> _flightCoverMemo;

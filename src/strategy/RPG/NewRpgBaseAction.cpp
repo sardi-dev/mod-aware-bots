@@ -54,6 +54,7 @@
 #include "FarHandInPolicy.h"
 #include "FarTripFlightPolicy.h"
 #include "FarTripBook.h"
+#include "TripSpotBook.h"
 #include "QuestHandInPolicy.h"
 #include "RoamPolicy.h"
 #include "PlaystylePolicy.h"
@@ -1208,6 +1209,8 @@ bool NewRpgBaseAction::TurnInQuest(Quest const* quest, BotGuid guid)
                     trip.crossMap ? " from another continent" : "");
         if (FarHandInPolicy::IsFar(trip.startDist, trip.crossMap, sPlayerbotAIConfig->questFarHandInYards))
             QuestFarTrips::NoteSuccess(trip.ender);
+        if (trip.startMap)
+            TripSpotBook::Forget(botAI->GetTripSpots(), trip.startMap, trip.startX, trip.startY);
         trip = QuestHandInPolicy::Trip();
     }
     return true;
@@ -1479,6 +1482,13 @@ bool NewRpgBaseAction::SearchQuestGiverAndAcceptOrReward()
         {
             LogGiverSkipped(npcOrGo, "walk did not arrive");
             return false;
+        }
+        // BT-833: the count belongs to one status (one trip); it ran from the bot's login before, so a give-up line
+        // could not tell a trip eaten by the detour from a bot that had detoured for hours.
+        if (info.giverDetourSerial != info.serial)
+        {
+            info.giverDetourSerial = info.serial;
+            info.giverDetourTicks = 0;
         }
         ++info.giverDetourTicks;
 
@@ -2453,7 +2463,8 @@ std::string NewRpgBaseAction::QuestTripDiagnostics(WorldPosition const& dest)
                   bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), dest.GetMapId(),
                   dest.GetPositionX(), dest.GetPositionY(), dest.GetPositionZ(), unsigned(leg.hasTarget),
                   leg.x, leg.y, leg.z, info.moveFarPathType, unsigned(bot->movespline && !bot->movespline->Finalized()),
-                  MoveFarTrace::Name(info.moveFarExit), info.moveFarCalls, info.moveFarStaleResets, info.giverDetourTicks,
+                  MoveFarTrace::Name(info.moveFarExit), info.moveFarCalls, info.moveFarStaleResets,
+                  info.giverDetourSerial == info.serial ? info.giverDetourTicks : 0u,
                   unsigned(bot->isMoving()));
     return text;
 }
@@ -2473,11 +2484,22 @@ void NewRpgBaseAction::FailHandInTrip(char const* why)
                            ? bot->GetExactDist(trip.ender.x, trip.ender.y, trip.ender.z)
                            : -1.0f;
     SF_LOG_INFO("playerbots",
-                "[QUEST] %s gives up the trip to %s to hand in %u %s: %s, %.0f yd left, failed tries %u, %us of %us used%s",
+                "[QUEST] %s gives up the trip to %s to hand in %u %s: %s, %.0f yd left, failed tries %u, %us of %us used%s moved=%.0f",
                 bot->GetName().c_str(), QuestEnderIndex::EnderName(trip.ender).c_str(), questId,
                 quest ? quest->GetTitle().c_str() : "", why, left, failure.tries,
                 (botAI->GetQuestClockMs() - trip.startMs) / IN_MILLISECONDS, trip.budgetMs / IN_MILLISECONDS,
-                QuestTripDiagnostics(WorldPosition(trip.ender.map, trip.ender.x, trip.ender.y, trip.ender.z)).c_str());
+                QuestTripDiagnostics(WorldPosition(trip.ender.map, trip.ender.x, trip.ender.y, trip.ender.z)).c_str(),
+                trip.startMap == bot->GetMapId() ? bot->GetExactDist2d(trip.startX, trip.startY) : -1.0f);
+    // BT-831: a trip that ended where it began says this spot is a trap for the bot, whatever the ender.
+    if (sPlayerbotAIConfig->questTripSpotBookEnable && QuestRetryPolicy::IsStuckReason(why) && trip.startMap &&
+        TripSpotBook::NoProgress(trip.startMap, trip.startX, trip.startY, bot->GetMapId(), bot->GetPositionX(),
+                                 bot->GetPositionY()) &&
+        TripSpotBook::NoteStationary(botAI->GetTripSpots(), bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(),
+                                     botAI->GetQuestClockMs()))
+        SF_LOG_INFO("playerbots", "[QUEST] %s starts no hand-in trip from here for %u minutes: %u trips ended within %.0f yd of where they began, at (%.1f,%.1f,%.1f) map %u",
+                    bot->GetName().c_str(), TripSpotBook::HOLD_MS / 60000, TripSpotBook::FAIL_LIMIT,
+                    TripSpotBook::NO_PROGRESS_YARDS, bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(),
+                    bot->GetMapId());
     // BT-787: a far trip that could not get there counts against its ender for every bot.
     if (sPlayerbotAIConfig->questFarHandInBookEnable && FarTripBook::CountsAsUnreachable(why) &&
         FarHandInPolicy::IsFar(trip.startDist, trip.crossMap, sPlayerbotAIConfig->questFarHandInYards) &&
@@ -2487,6 +2509,29 @@ void NewRpgBaseAction::FailHandInTrip(char const* why)
                     trip.ender.spawnId, FarTripBook::CLOSE_MS / 60000, FarTripBook::FAIL_LIMIT);
     trip = QuestHandInPolicy::Trip();
     botAI->GetRpgInfo().ChangeToIdle();
+}
+
+bool NewRpgBaseAction::EndHandInTripIfRoadClosed()
+{
+    QuestHandInPolicy::Trip const& trip = botAI->GetHandInTrip();
+    float const farYards = sPlayerbotAIConfig->questFarHandInYards;
+    if (!trip.active || !sPlayerbotAIConfig->questFarHandInBookEnable ||
+        !FarHandInPolicy::IsFar(trip.startDist, trip.crossMap, farYards) || bot->IsInFlight() || bot->GetTransport() ||
+        bot->IsBeingTeleported())
+        return false;
+    bool const otherMap = trip.ender.map != bot->GetMapId();
+    float const left = otherMap ? -1.0f : bot->GetExactDist2d(trip.ender.x, trip.ender.y);
+    if (!FarTripBook::InFlightMustEnd(true, true, QuestFarTrips::Closed(trip.ender), left, otherMap, farYards))
+        return false;
+    FailHandInTrip(QuestRetryPolicy::ENDER_CLOSED);
+    return true;
+}
+
+void NewRpgBaseAction::NoteTripStart(QuestHandInPolicy::Trip& trip)
+{
+    trip.startMap = bot->GetMapId();
+    trip.startX = bot->GetPositionX();
+    trip.startY = bot->GetPositionY();
 }
 
 uint32 NewRpgBaseAction::FailQuestWorkStoodStill()
@@ -2562,6 +2607,11 @@ bool NewRpgBaseAction::StartQuestHandInTrip()
     }
 
     if (!(bot->GetPhaseMask() & PHASEMASK_NORMAL))
+        return false;
+
+    // BT-831: two trips of this bot ended without moving from this spot; other work takes the bot away first.
+    if (sPlayerbotAIConfig->questTripSpotBookEnable &&
+        TripSpotBook::Held(botAI->GetTripSpots(), bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(), now))
         return false;
 
     GameEventMgr::ActiveEvents const active = QuestHubSearch::ActiveEventsSnapshot();
@@ -2704,6 +2754,7 @@ bool NewRpgBaseAction::StartQuestHandInTrip()
         // The quest's own zone names the destination: a zone lookup on another map would load its terrain here.
         uint32 const zone = quest->GetZoneOrSort() > 0 ? uint32(quest->GetZoneOrSort()) : 0;
         trip = QuestHandInPolicy::StartCrossMap(chosen, zone, now);
+        NoteTripStart(trip);
         SF_LOG_INFO("playerbots", "[QUEST] %s travels to %s (%s, map %u) to hand in %u %s, on another continent",
                     bot->GetName().c_str(), QuestEnderIndex::EnderName(chosen.spawn).c_str(),
                     QuestEnderIndex::ZoneName(zone).c_str(), chosen.spawn.map, chosen.questId, quest->GetTitle().c_str());
@@ -2715,6 +2766,7 @@ bool NewRpgBaseAction::StartQuestHandInTrip()
     Quest const* quest = sObjectMgr->GetQuestTemplate(chosen.questId);
     uint32 const zone = bot->GetMap()->GetZoneId(chosen.spawn.x, chosen.spawn.y, chosen.spawn.z);
     trip = QuestHandInPolicy::Start(chosen, zone, now);
+    NoteTripStart(trip);
     SF_LOG_INFO("playerbots", "[QUEST] %s travels to %s (%s) to hand in %u %s, %.0f yd away",
                 bot->GetName().c_str(), QuestEnderIndex::EnderName(chosen.spawn).c_str(),
                 QuestEnderIndex::ZoneName(zone).c_str(), chosen.questId, quest->GetTitle().c_str(), chosen.dist);

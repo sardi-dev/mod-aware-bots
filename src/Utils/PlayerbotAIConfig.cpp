@@ -259,6 +259,7 @@ bool PlayerbotAIConfig::Initialize()
     questFarHandInDeferEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.QuestFarHandInDeferEnable", true);
     questFarHandInYards = std::max(0.0f, sConfigMgr->GetFloatDefault("AiPlayerbot.QuestFarHandInYards", 2000.0f));
     questFarHandInBookEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.QuestFarHandInBookEnable", true);
+    questTripSpotBookEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.QuestTripSpotBookEnable", true);
     // BT-791: fork-only (AC has no hand-in trips). Off until the owner decides on the build 72 numbers.
     questFarTripsNeedFlightPath = sConfigMgr->GetBoolDefault("AiPlayerbot.QuestFarTripsNeedFlightPath", false);
 

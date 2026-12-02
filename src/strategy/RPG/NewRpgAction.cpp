@@ -1808,6 +1808,9 @@ bool NewRpgDoQuestAction::DoCompletedQuest(NewRpgInfo::DoQuest& data)
 bool NewRpgDoQuestAction::DoHandInTrip()
 {
     QuestHandInPolicy::Trip& trip = botAI->GetHandInTrip();
+    // BT-830: the shared book closed this ender's spawn after the trip began.
+    if (EndHandInTripIfRoadClosed())
+        return true;
     WorldPosition const dest(trip.ender.map, trip.ender.x, trip.ender.y, trip.ender.z);
     if (bot->GetMapId() != trip.ender.map)
     {

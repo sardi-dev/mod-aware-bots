@@ -210,6 +210,7 @@ public:
     float questFarHandInYards = 2000.0f;
     // BT-787: far hand-in trips that failed three times to one ender close it to all bots for 3 hours.
     bool questFarHandInBookEnable = true;
+    bool questTripSpotBookEnable = true;
     // BT-791: a far hand-in trip starts only when a flight path the bot knows covers it (default off).
     bool questFarTripsNeedFlightPath = false;
 

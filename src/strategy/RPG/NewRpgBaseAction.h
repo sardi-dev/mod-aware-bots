@@ -85,6 +85,10 @@ protected:
     bool QuestWorkInReach();
     /// BT-210: the hand-in trip ends without a turn-in; the quest waits in the retry book and the bot goes idle.
     void FailHandInTrip(char const* why);
+    // BT-830: ends a far hand-in trip whose ender's spawn the shared book closed while the bot was on the road.
+    bool EndHandInTripIfRoadClosed();
+    // BT-831: where the bot stood when a hand-in trip began.
+    void NoteTripStart(QuestHandInPolicy::Trip& trip);
     std::string QuestTripDiagnostics(WorldPosition const& dest);
     /// BT-210: dest is the running hand-in trip's ender, so a stuck move fails the trip instead of teleporting.
     bool HandInTripOwns(WorldPosition const& dest);
