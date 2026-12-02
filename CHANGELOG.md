@@ -294,6 +294,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **A bot added to its master's group gets the group strategies** (2026-12-02)
+  - Summary: a bot logged in with `.playerbots bot add` reset its strategies before it joined the master's group, so the
+    strategies that need a group, such as the pre-pull crowd control duty, were missing; the strategies are now rebuilt
+    once the bot is in the group (BT-850).
+  - Why: the crowd control watch line of the Utgarde Keep proof run on 2026-12-02 showed `nc=0` for the mage and the
+    hunter: 28 marks and no control cast before a pull.
 - **Review fixes before build 74** (2026-12-02)
   - Summary: the spot book of BT-831 now records a trip's start with a flag, because map 0 (Eastern Kingdoms) read as
     "not recorded" and left the book off there; the crowd control watch line runs only in dungeons and only when its

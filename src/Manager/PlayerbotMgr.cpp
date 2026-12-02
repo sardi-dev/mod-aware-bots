@@ -661,6 +661,11 @@ void PlayerbotHolder::OnBotLogin(Player* const bot)
         newGroup->AddMember(bot);
     }
 
+    // The engines above were built before the bot joined its master's group, so the strategies a group adds (the
+    // pre-pull crowd control duty, BT-850) were missing until something else reset them.
+    if (!group && bot->GetGroup())
+        botAI->ResetStrategies();
+
     if (master)
     {
         bot->TeleportTo(BotGetWorldLocation(master));
