@@ -63,3 +63,18 @@ TEST(bounded_cache_answers_from_two_threads)
     CHECK(!wrong);
     CHECK(cache.Size() == 500);
 }
+
+TEST(bounded_cache_loads_again_after_an_erase)
+{
+    BoundedCache<uint32_t, uint32_t, 8> cache;
+    uint32_t answer = 10;
+    auto const load = [&answer] { return answer; };
+
+    CHECK(cache.GetOrLoad(5, load) == 10u);
+    answer = 20;
+    CHECK(cache.GetOrLoad(5, load) == 10u);
+    cache.Erase(5);
+    CHECK(cache.GetOrLoad(5, load) == 20u);
+    cache.Erase(99);
+    CHECK(cache.Size() == 1);
+}

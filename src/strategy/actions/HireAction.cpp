@@ -14,6 +14,7 @@
 #include "HireAction.h"
 
 #include "ChatHelper.h"
+#include "CharacterCache.h"
 #include "DatabaseEnv.h"
 #include "Event.h"
 #include "PlayerbotAI.h"
@@ -81,8 +82,9 @@ bool HireAction::Execute(Event /*event*/)
 
     bot->SetMoney(moneyReq);
     sRandomPlayerbotMgr->Remove(bot);
-    CharacterDatabase.PExecute("UPDATE characters SET account = %u WHERE guid = %u", account,
-                               bot->GetGUIDLow());
+    // Direct, so no reader can load the old account again between the cache entry going and the row changing.
+    CharacterDatabase.DirectPExecute("UPDATE characters SET account = %u WHERE guid = %u", account, bot->GetGUIDLow());
+    sCharacterCache->ForgetCharacterAccount(bot->GetGUID());
 
     return true;
 }

@@ -38,6 +38,13 @@ public:
         return value;
     }
 
+    // For a value that changed: the next question loads it again.
+    void Erase(Key const& key)
+    {
+        std::lock_guard<std::mutex> guard(_mutex);
+        _values.erase(key);
+    }
+
     std::size_t Size() const
     {
         std::lock_guard<std::mutex> guard(_mutex);

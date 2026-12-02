@@ -21,6 +21,14 @@ class CharacterCache
 public:
     static constexpr std::size_t ACCOUNT_CACHE_LIMIT = 8192;
 
+    using AccountCacheType = BoundedCache<uint64, uint32, ACCOUNT_CACHE_LIMIT>;
+
+    static AccountCacheType& AccountCache()
+    {
+        static AccountCacheType accounts;
+        return accounts;
+    }
+
     static CharacterCache* instance()
     {
         static CharacterCache cache;
@@ -36,12 +44,14 @@ public:
     bool GetCharacterNameByGuid(BotGuid guid, std::string& name) const { return sObjectMgr->GetPlayerNameByGUID(guid, name); }
     // ObjectMgr answers an offline character with a synchronous query of the characters database, and bot AI asks from the
     // map threads (PlayerbotAI::IsInRealGuild asks for the guild leader's account in every activity check). The account of
-    // a character does not change, so the answer is kept; the limit only bounds the memory.
+    // a character changes only when the module moves it to another account (HireAction), which calls
+    // ForgetCharacterAccount; the limit only bounds the memory.
     uint32 GetCharacterAccountIdByGuid(BotGuid guid) const
     {
-        static BoundedCache<uint64, uint32, ACCOUNT_CACHE_LIMIT> accounts;
-        return accounts.GetOrLoad(uint64(guid), [guid] { return sObjectMgr->GetPlayerAccountIdByGUID(guid); });
+        return AccountCache().GetOrLoad(uint64(guid), [guid] { return sObjectMgr->GetPlayerAccountIdByGUID(guid); });
     }
+
+    void ForgetCharacterAccount(BotGuid guid) const { AccountCache().Erase(uint64(guid)); }
 
     uint32 GetCharacterAccountIdByName(std::string const& name) const
     {
