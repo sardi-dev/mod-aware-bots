@@ -9,13 +9,28 @@
 #include "BotVoice.h"
 #include "Event.h"
 #include "Group.h"
+#include "GroupCalls.h"
 #include "ObjectAccessor.h"
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotTextMgr.h"
 #include "Playerbots.h"
 #include "WorldSession.h"
 
-bool LeaveGroupAction::Leave(Player* player)
+bool LeaveGroupAction::Leave(Player* /*player*/)
+{
+    // BT-869: the group change is made on the world thread when this runs on a map thread (GroupCalls.h); the goodbye and
+    // the bot's own reset follow it there, in the same order as before. A second call while the first waits adds nothing.
+    Group* group = bot->GetGroup();
+    GroupCalls::Outcome const outcome = GroupCalls::Submit(bot, GroupCallPolicy::Kind::Leave, "leave",
+        group ? group->GetGUID() : 0, [](Player* leaver)
+        {
+            if (PlayerbotAI* leaverAI = GET_PLAYERBOT_AI(leaver))
+                LeaveGroupAction::LeaveNow(leaverAI, leaver);
+        });
+    return outcome != GroupCalls::Outcome::Lost;
+}
+
+void LeaveGroupAction::LeaveNow(PlayerbotAI* botAI, Player* bot)
 {
     // #177: this used to refuse to run the moment `player` (the chat command's sender, normally the
     // bot's master) was a real player instead of another bot, so a real player whispering "leave" to
@@ -51,8 +66,6 @@ bool LeaveGroupAction::Leave(Player* player)
         botAI->ResetStrategies();
 
     botAI->Reset();
-
-    return true;
 }
 
 bool LeaveGroupAction::Execute(Event event)

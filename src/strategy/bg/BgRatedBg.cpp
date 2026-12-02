@@ -18,6 +18,7 @@
 #include "Config.h"
 #include "DBCStores.h"
 #include "Group.h"
+#include "GroupCalls.h"
 #include "GroupMgr.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
@@ -174,6 +175,16 @@ bool PlayerbotRatedBg::CanLead(Player* bot)
 
 bool PlayerbotRatedBg::GatherAndQueue(Player* bot)
 {
+    // BT-869: the pick, the group and the teleports are made on the world thread when this runs on a map thread
+    // (GroupCalls.h); the answer is then not known yet and the caller hears false.
+    if (GroupCalls::MustQueue())
+    {
+        Group* leaderGroup = bot->GetGroup();
+        GroupCalls::Submit(bot, GroupCallPolicy::Kind::Party, "rated battleground group",
+            leaderGroup ? leaderGroup->GetGUID() : 0, [](Player* leader) { PlayerbotRatedBg::GatherAndQueue(leader); });
+        return false;
+    }
+
     uint32 const teamSize = TeamSize();
     Battleground* tmpl = RatedTemplate();
     if (!tmpl)
@@ -319,6 +330,15 @@ void PlayerbotRatedBg::LeaveGroupAfterMatch(Player* bot)
     Group* group = bot->GetGroup();
     if (!group || bot->InBattleground())
         return;
+
+    // BT-869: leaving the raid is a group change, made on the world thread when this runs on a map thread (GroupCalls.h);
+    // the checks below are read again there.
+    if (GroupCalls::MustQueue())
+    {
+        GroupCalls::Submit(bot, GroupCallPolicy::Kind::LeaveAfterMatch, "rated battleground group leave", group->GetGUID(),
+            [](Player* leaver) { PlayerbotRatedBg::LeaveGroupAfterMatch(leaver); });
+        return;
+    }
 
     for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
     {

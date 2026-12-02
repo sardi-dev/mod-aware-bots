@@ -40,6 +40,10 @@ public:
     /// `inviter` is not already in one. Mirrors WorldSession::HandleGroupInviteOpcode's checks
     /// (GroupHandler.cpp) without going through the opcode/WorldPacket layer.
     virtual bool Invite(Player* inviter, Player* player);
+
+    /// The invite itself, on the thread that may change a group (GroupCalls.h): Invite() calls it directly or from the
+    /// world thread queue, so every check is made again where the group is changed.
+    static bool InviteNow(Player* inviter, Player* player);
 };
 
 // Ported from AC mod-playerbots InviteToGroupAction.h:38-42 (#177): the "join" chat command - the

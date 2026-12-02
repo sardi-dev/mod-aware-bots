@@ -10,8 +10,11 @@
 #include "Event.h"
 #include "GuildMgr.h"
 #include "Group.h"
+#include "GroupCalls.h"
 #include "ObjectAccessor.h"
 #include "Playerbots.h"
+
+#include <memory>
 
 namespace
 {
@@ -36,6 +39,29 @@ namespace
 }
 
 bool InviteToGroupAction::Invite(Player* inviter, Player* player)
+{
+    if (!inviter || !player || inviter == player)
+        return false;
+
+    // A player whose leave waits for the world thread is free by the time the invite is made (the queue keeps its order).
+    if (!GroupCalls::IsPending(player, GroupCallPolicy::Kind::Leave) && (player->GetGroup() || player->GetGroupInvite()))
+        return false;
+
+    // BT-871: the invite changes the inviter's group and the invitee's pending group, so on a map thread it is made on the
+    // world thread (GroupCalls.h). Run at once, its answer is the caller's; queued, the caller hears "sent".
+    auto sent = std::make_shared<bool>(false);
+    BotGuid const playerGuid = player->GetGUID();
+    Group* inviterGroup = inviter->GetGroup();
+    GroupCalls::Outcome const outcome = GroupCalls::Submit(inviter, GroupCallPolicy::Kind::Invite, "invite",
+        inviterGroup ? inviterGroup->GetGUID() : 0, [sent, playerGuid](Player* from)
+        {
+            if (Player* target = ObjectAccessor::FindPlayer(playerGuid))
+                *sent = InviteNow(from, target);
+        });
+    return outcome == GroupCalls::Outcome::RanNow ? *sent : outcome == GroupCalls::Outcome::Queued;
+}
+
+bool InviteToGroupAction::InviteNow(Player* inviter, Player* player)
 {
     if (!inviter || !player || inviter == player)
         return false;

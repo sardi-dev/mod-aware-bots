@@ -35,6 +35,7 @@
 #include "Config.h"
 #include "DBCStores.h"
 #include "Group.h"
+#include "GroupCalls.h"
 #include "GroupMgr.h"
 #include "LFGMgr.h"
 #include "BotLfg.h"
@@ -58,6 +59,7 @@
 namespace BotScenario { bool BotScenarioHoldsArenaRoster(Player* bot); }
 
 #include <algorithm>
+#include <memory>
 
 bool IsSupportedBgQueue(BattlegroundQueueTypeId queueTypeId)
 {
@@ -712,8 +714,27 @@ bool BGJoinAction::Execute(Event /*event*/)
             if (!ArenaAnyLevelBots::Enabled() || bot->GetGroup())
                 return false;
         }
-        else if (!gatherArenaParty(arenaType))
-            return false;
+        else
+        {
+            // BT-869: the party is built (members taken out of their groups, a new group, the members added and
+            // teleported) and queued on the world thread when this runs on a map thread (GroupCalls.h), where the bots it
+            // picks are chosen as well, so the pick is never older than the build.
+            auto queued = std::make_shared<bool>(false);
+            Group* leaderGroup = bot->GetGroup();
+            GroupCalls::Outcome const outcome = GroupCalls::Submit(bot, GroupCallPolicy::Kind::Party, "arena party",
+                leaderGroup ? leaderGroup->GetGUID() : 0,
+                [queued, arenaType, queueTypeId, rated = ratedList](Player* leader)
+                {
+                    PlayerbotAI* leaderAI = GET_PLAYERBOT_AI(leader);
+                    if (!leaderAI)
+                        return;
+
+                    BGJoinAction join(leaderAI);
+                    join.ratedList = rated;
+                    *queued = join.gatherArenaParty(arenaType) && join.JoinQueue(queueTypeId);
+                });
+            return outcome == GroupCalls::Outcome::RanNow ? *queued : outcome == GroupCalls::Outcome::Queued;
+        }
     }
 
     return JoinQueue(queueTypeId);
@@ -1012,9 +1033,14 @@ bool BGStatusAction::Execute(Event /*event*/)
 
         // PORT: LoA leaves every dungeon finder queue of the bot here; SkyFire's LFG has one queue per player, left only
         // while it is still a queue (leaving in a dungeon would pull the bot out of its group).
-        lfg::LfgState const lfgState = BotLfg()->GetState(bot->GetGUID());
-        if (lfgState == lfg::LFG_STATE_ROLECHECK || lfgState == lfg::LFG_STATE_QUEUED || lfgState == lfg::LFG_STATE_PROPOSAL)
-            BotLfg()->LeaveLfg(bot->GetGUID());
+        // BT-871: leaving a finder queue changes the role check, the group's queue state or the proposal, other players'
+        // state, so it is made on the world thread and the state is read again there (GroupCalls.h).
+        GroupCalls::Submit(bot, GroupCallPolicy::Kind::Finder, "battleground accept leaves the finder", 0, [](Player* leaver)
+            {
+                lfg::LfgState const state = BotLfg()->GetState(leaver->GetGUID());
+                if (state == lfg::LFG_STATE_ROLECHECK || state == lfg::LFG_STATE_QUEUED || state == lfg::LFG_STATE_PROPOSAL)
+                    BotLfg()->LeaveLfg(leaver->GetGUID());
+            });
 
         // AC modules/mod-playerbots/src/Ai/Base/Actions/BattleGroundJoinAction.cpp:1037: rebuild the
         // strategies when the bot accepts, so a bot grouped with a real player GAINS the battleground

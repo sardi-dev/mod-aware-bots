@@ -4,6 +4,7 @@
 #include "Config.h"
 #include "Event.h"
 #include "Group.h"
+#include "GroupCalls.h"
 #include "LikingStore.h"
 #include "LFGMgr.h"
 #include "BotLfg.h"
@@ -17,6 +18,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <memory>
 #include <mutex>
 #include <unordered_map>
 
@@ -294,7 +296,28 @@ void AcceptInvitationAction::NoteJoinRequest(Player* bot)
     joinRequests[bot->GetGUIDLow()] = time(nullptr);
 }
 
-bool AcceptInvitationAction::Execute(Event event)
+bool AcceptInvitationAction::Execute(Event /*event*/)
+{
+    if (!bot->GetGroupInvite())
+        return false;
+
+    // BT-871: the answer to an invite adds the bot to the inviter's group (or ends the invite), so on a map thread it is
+    // given on the world thread (GroupCalls.h); the goal check, the join, the bot's reset and its greeting all follow
+    // there in the same order. Run at once, the answer is the action's own; queued, the action reports the invite handled.
+    auto joined = std::make_shared<bool>(false);
+    GroupCalls::Outcome const outcome = GroupCalls::Submit(bot, GroupCallPolicy::Kind::Accept, "accept invitation", 0,
+        [joined](Player* invited)
+        {
+            if (PlayerbotAI* invitedAI = GET_PLAYERBOT_AI(invited))
+            {
+                AcceptInvitationAction action(invitedAI);
+                *joined = action.AnswerInvite();
+            }
+        });
+    return outcome == GroupCalls::Outcome::RanNow ? *joined : outcome == GroupCalls::Outcome::Queued;
+}
+
+bool AcceptInvitationAction::AnswerInvite()
 {
     Group* grp = bot->GetGroupInvite();
     if (!grp)

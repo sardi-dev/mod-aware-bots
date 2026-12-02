@@ -50,6 +50,7 @@
 
 #include "Event.h"
 #include "Group.h"
+#include "GroupCalls.h"
 #include "LFGMgr.h"
 #include "BotLfg.h"
 #include "LfgAnyLevelRequests.h"  // #702: any-level LFG bot fill (off by default)
@@ -453,7 +454,7 @@ namespace
 bool LfgTeleportRetryAction::Execute(Event /*event*/)
 {
     Group* group = bot->GetGroup();
-    if (!group)
+    if (!group || GroupCalls::IsPending(bot, GroupCallPolicy::Kind::Leave))
         return false;
 
     uint32 const now = getMSTime();
@@ -489,6 +490,7 @@ bool LfgTeleportRetryAction::Execute(Event /*event*/)
 
     if (leave)
     {
+        // BT-869: the leave is made on the world thread (GroupCalls.h).
         SF_LOG_INFO("playerbots", "[LFGTELE] %s could not get into its finder group's dungeon after %u asks, leaves the group",
             bot->GetName().c_str(), LfgTeleportPolicy::MAX_ASKS);
         bool humanInGroup = false;
@@ -500,10 +502,18 @@ bool LfgTeleportRetryAction::Execute(Event /*event*/)
         if (humanInGroup)
             botAI->SayToParty("I can't get in, sorry, I have to leave the group");
 
-        bot->RemoveFromGroup();
-        botAI->SetMaster(nullptr);
-        botAI->ResetStrategies();
-        botAI->Reset();
+        GroupCalls::Submit(bot, GroupCallPolicy::Kind::Leave, "finder leave", group->GetGUID(), [](Player* leaver)
+            {
+                if (leaver->GetGroup())
+                    leaver->RemoveFromGroup();
+
+                if (PlayerbotAI* leaverAI = GET_PLAYERBOT_AI(leaver))
+                {
+                    leaverAI->SetMaster(nullptr);
+                    leaverAI->ResetStrategies();
+                    leaverAI->Reset();
+                }
+            });
         return true;
     }
 

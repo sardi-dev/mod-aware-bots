@@ -19,6 +19,10 @@ public:
     bool Execute(Event event) override;
 
     virtual bool Leave(Player* player);
+
+    /// The leave itself (goodbye, out of the group, the bot's own reset), on the thread that may change a group
+    /// (GroupCalls.h). Leave() calls it directly or from the world thread queue.
+    static void LeaveNow(PlayerbotAI* botAI, Player* bot);
 };
 
 class UninviteAction : public LeaveGroupAction

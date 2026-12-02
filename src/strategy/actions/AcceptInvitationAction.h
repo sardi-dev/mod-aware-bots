@@ -16,6 +16,9 @@ public:
 
     bool Execute(Event event) override;
 
+    /// The goal check and the answer to the pending invite, on the thread that may change a group (GroupCalls.h).
+    bool AnswerInvite();
+
     // A player asked this bot to join ("join" command): the next invite is accepted without the goal check.
     static void NoteJoinRequest(Player* bot);
 };

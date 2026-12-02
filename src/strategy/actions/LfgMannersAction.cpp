@@ -12,6 +12,7 @@
 #include "Config.h"
 #include "Event.h"
 #include "Group.h"
+#include "GroupCalls.h"
 #include "LFGMgr.h"
 #include "BotLfg.h"
 #include "LfgCrawlAction.h"
@@ -426,7 +427,7 @@ namespace
 
     // Out of the group: the core takes the bot out of the dungeon (LFGGroupScript::OnRemoveMember), the bot goes back to
     // being a free random bot.
-    void LeaveGroup(PlayerbotAI* botAI, Player* bot)
+    void LeaveGroupNow(PlayerbotAI* botAI, Player* bot)
     {
         if (bot->GetGroup())
             bot->RemoveFromGroup();
@@ -435,6 +436,22 @@ namespace
         botAI->ResetStrategies();
         botAI->Reset();
         Forget(bot->GetGUIDLow());
+    }
+
+    // BT-869: the group change is made on the world thread when this runs on a map thread (GroupCalls.h). The goodbye (said
+    // first, while the bot still is in the group) goes with it.
+    void LeaveGroup(Player* bot, Step step, Group* group)
+    {
+        GroupCalls::Submit(bot, GroupCallPolicy::Kind::Leave, "finder manners leave", group->GetGUID(), [step](Player* leaver)
+            {
+                PlayerbotAI* leaverAI = GET_PLAYERBOT_AI(leaver);
+                if (!leaverAI)
+                    return;
+
+                if (step == Step::LeaveWithBye)
+                    Say(leaverAI, step);
+                LeaveGroupNow(leaverAI, leaver);
+            });
     }
 
     bool Eligible(Player* bot, Group*& group)
@@ -474,6 +491,10 @@ bool LfgMannersAction::Execute(Event /*event*/)
     if (!Eligible(bot, group) || !bot->IsAlive())
         return false;
 
+    // A leave already waits for the world thread: no second goodbye, no second line.
+    if (GroupCalls::IsPending(bot, GroupCallPolicy::Kind::Leave))
+        return false;
+
     char const* reason = nullptr;
     Step const step = Plan(botAI, bot, group, &reason);
     if (step == Step::LeaveWithBye || step == Step::LeaveQuietly)
@@ -486,11 +507,8 @@ bool LfgMannersAction::Execute(Event /*event*/)
         case Step::None:
             return false;
         case Step::LeaveWithBye:
-            Say(botAI, step);
-            LeaveGroup(botAI, bot);
-            return true;
         case Step::LeaveQuietly:
-            LeaveGroup(botAI, bot);
+            LeaveGroup(bot, step, group);
             return true;
         default:
             if (!Commit(bot, group, step))

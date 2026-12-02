@@ -31,7 +31,8 @@ namespace PlayerbotRatedBg
     /// booked TeamSize() bots of its faction against the quota (AC :258-265 pattern).
     bool CanLead(Player* bot);
     /// Bot thread: gather a same-faction raid of TeamSize() level-max random bots around `bot`, then queue it
-    /// through WorldSession::HandleBattlemasterJoinRated. True when the leader ends up in the rated BG queue.
+    /// through WorldSession::HandleBattlemasterJoinRated. True when the leader ends up in the rated BG queue; false from a map
+    /// thread with more than one map thread, where the whole gathering is queued for the world thread (GroupCalls.h).
     bool GatherAndQueue(Player* bot);
     /// A real player is queued or inside a rated BG (as of the last census tick): bots keep their queue for them.
     bool PlayerWaiting();
