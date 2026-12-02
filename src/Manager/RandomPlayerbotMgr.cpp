@@ -60,6 +60,8 @@
 #include "Helper.h"
 #include "LFGMgr.h"
 #include "BotLfg.h"
+#include "PlayerbotOperation.h"
+#include "PlayerbotWorldThreadProcessor.h"
 #include "BotGuilds.h"
 #include "LikingStore.h"
 #include "SocialOffers.h"
@@ -1098,10 +1100,19 @@ bool RandomTeleportToLocs(Player* bot, std::vector<WorldLocation> const& locs, b
     return false;
 }
 
+// A placement reads the terrain, water and height of its destination map, and the destination is drawn from every map of
+// the random bot list, so a map thread would read a map another map thread is updating (and create its grids). Bot AI
+// reaches a placement from a death (Revive), the periodic teleport and the level-up check; they run on the world thread
+// instead, one tick later (BT-848). The functions below call this first.
+enum class PlacementKind { ForLevel, Grind, HigherBatch };
+bool DeferPlacement(Player* bot, PlacementKind kind);
+
 // AC RandomPlayerbotMgr::RandomTeleportGrindForLevel (1900-1910) + TravelMgr::GetTeleportLocations (TravelMgr.cpp:4480-4488).
 void RandomTeleportGrindForLevel(Player* bot)
 {
     if (bot->InBattleground())
+        return;
+    if (DeferPlacement(bot, PlacementKind::Grind))
         return;
     // #268 S9: this open-copied the same branch; #268 S4 made it a real TravelMgr entry point,
     // so call it (AC TravelMgr.cpp:4480-4488 via RandomPlayerbotMgr::RandomTeleportGrindForLevel).
@@ -1170,6 +1181,11 @@ uint32 RollHigherBatchStartLevel(Player* bot)
 // Design decision 0025: the one placement of a higher batch bot, on a level-fit grind cell of the configured continents.
 bool PlaceHigherBatchBot(Player* bot)
 {
+    // Handed over as placed, so the caller schedules the full interval; the world thread asks for the early regular
+    // teleport itself when the placement finds no cell.
+    if (DeferPlacement(bot, PlacementKind::HigherBatch))
+        return true;
+
     std::vector<uint32> const& maps = sPlayerbotAIConfig->higherBatchMaps;
     std::vector<WorldLocation> locs;
     for (WorldLocation const& loc : sTravelMgr.GetTeleportLocations(bot))
@@ -1177,6 +1193,57 @@ bool PlaceHigherBatchBot(Player* bot)
             locs.push_back(loc);
 
     return RandomTeleportToLocs(bot, locs, false, true);
+}
+
+class PlacementOperation : public PlayerbotOperation
+{
+public:
+    PlacementOperation(BotGuid botGuid, PlacementKind kind) : m_botGuid(botGuid), m_kind(kind) {}
+
+    bool Execute() override
+    {
+        Player* bot = ObjectAccessor::FindPlayer(m_botGuid);
+        if (!bot || !bot->IsInWorld())
+            return false;
+
+        // The idle bot rules of ProcessBot held when the placement was asked for; the bot kept playing for a tick. A
+        // revive placement has no such rule (a grouped dead bot is placed too) and RandomTeleportToLocs checks the rest.
+        if (m_kind != PlacementKind::Grind && (bot->GetGroup() || bot->IsInCombat() || bot->GetInstanceId()))
+            return false;
+
+        switch (m_kind)
+        {
+            case PlacementKind::ForLevel:
+                sRandomPlayerbotMgr->RandomTeleportForLevel(bot);
+                break;
+            case PlacementKind::Grind:
+                RandomTeleportGrindForLevel(bot);
+                break;
+            case PlacementKind::HigherBatch:
+                if (!PlaceHigherBatchBot(bot))
+                    sRandomPlayerbotMgr->ScheduleTeleport(bot->GetGUIDLow(), 0);
+                break;
+        }
+        return true;
+    }
+
+    BotGuid GetBotGuid() const override { return m_botGuid; }
+    uint32 GetPriority() const override { return 10; }
+    std::string GetName() const override { return "RandomPlacement"; }
+    bool IsValid() const override { return ObjectAccessor::FindPlayer(m_botGuid) != nullptr; }
+
+private:
+    BotGuid m_botGuid;
+    PlacementKind m_kind;
+};
+
+bool DeferPlacement(Player* bot, PlacementKind kind)
+{
+    if (PlayerbotWorldThreadProcessor::OnWorldThread())
+        return false;
+
+    PlayerbotWorldThreadProcessor::instance().QueueOperation(std::make_unique<PlacementOperation>(bot->GetGUID(), kind));
+    return true;
 }
 }   // namespace
 
@@ -4102,6 +4169,8 @@ void RandomPlayerbotMgr::RandomTeleportForLevel(Player* bot)
 
     // AC RandomTeleportForLevel (Bot/RandomPlayerbotMgr.cpp:1804-1832): never touch a bot in an active BG/arena.
     if (bot->InBattleground())
+        return;
+    if (DeferPlacement(bot, PlacementKind::ForLevel))
         return;
 
     // #268 S9: the destination half is TravelMgr's again, exactly as upstream (AC :1811 / :1818). The

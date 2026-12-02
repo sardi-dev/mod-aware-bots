@@ -58,6 +58,10 @@ public:
 
     Statistics GetStatistics() const;
 
+    /// Update() records its thread as the world thread; true while the caller is that thread, or while none is recorded yet
+    /// (WorldThreadPolicy.h). Work that must not run on a map thread asks this and queues itself otherwise.
+    static bool OnWorldThread();
+
     /// When disabled, operations are still queued but not processed.
     void SetEnabled(bool enabled) { m_enabled = enabled; }
     bool IsEnabled() const { return m_enabled; }

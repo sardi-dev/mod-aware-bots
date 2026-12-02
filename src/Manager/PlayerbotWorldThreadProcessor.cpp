@@ -10,13 +10,29 @@
 
 #include "Log.h"
 #include "Timer.h"
+#include "WorldThreadPolicy.h"
+
+#include <atomic>
+#include <thread>
 
 #include <algorithm>
 #include <exception>
 #include <vector>
 
+namespace
+{
+std::atomic<std::thread::id> gWorldThread{std::thread::id()};
+}
+
+bool PlayerbotWorldThreadProcessor::OnWorldThread()
+{
+    return WorldThreadPolicy::RunsNow(gWorldThread.load(), std::this_thread::get_id(), std::thread::id());
+}
+
 void PlayerbotWorldThreadProcessor::Update(uint32 diff)
 {
+    gWorldThread.store(std::this_thread::get_id());
+
     if (!m_enabled)
         return;
 
