@@ -150,6 +150,9 @@ public:
     // Persist a recipe count through the end of its UTC day.
     void SetRecipePurchaseCount(Player* bot, uint32 count, uint32 secondsLeft);
     void Remove(Player* bot);
+    // Same by guid, for a bot that is out of the world (mid teleport) or already logged out: its rows, event cache and
+    // place in the current bots go either way. World thread.
+    void RemoveByGuid(BotGuid owner);
     void CheckPlayers();
     float getActivityMod() { return _activityMod; }
     float getActivityPercentage() { return _activityMod * 100.0f; }

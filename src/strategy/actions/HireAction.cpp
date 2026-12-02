@@ -17,7 +17,6 @@
 #include "CharacterCache.h"
 #include "DatabaseEnv.h"
 #include "Event.h"
-#include "ObjectAccessor.h"
 #include "PlayerbotOperation.h"
 #include "PlayerbotWorldThreadProcessor.h"
 #include "PlayerbotAI.h"
@@ -47,8 +46,9 @@ public:
 
     bool Execute() override
     {
-        if (Player* bot = ObjectAccessor::FindPlayer(m_botGuid))
-            sRandomPlayerbotMgr->Remove(bot);
+        // By guid: the bot may be mid teleport (out of the world) or already logged out by the manager in this tick; its
+        // rows and listing must go either way, or a later ProcessBot logs it in as a random bot on the new account.
+        sRandomPlayerbotMgr->RemoveByGuid(m_botGuid);
 
         // Direct, so no reader can load the old account again between the cache entry going and the row changing.
         CharacterDatabase.DirectPExecute("UPDATE characters SET account = %u WHERE guid = %u", m_account, m_botGuid.GetCounter());
@@ -109,11 +109,13 @@ bool HireAction::Execute(Event /*event*/)
         return false;
     }
 
-    botAI->TellMaster("I will join you at your next relogin");
+    // Queued first: a full queue drops the hire, and then the bot says nothing and keeps its money. The operation runs on
+    // the world thread after the maps finished, so this action may still use the bot below.
+    if (!PlayerbotWorldThreadProcessor::instance().QueueOperation(std::make_unique<HireOperation>(bot->GetGUID(), account)))
+        return false;
 
+    botAI->TellMaster("I will join you at your next relogin");
     bot->SetMoney(moneyReq);
-    // Nothing after this line touches the bot or this action: the logout deletes both (on the world thread, later).
-    PlayerbotWorldThreadProcessor::instance().QueueOperation(std::make_unique<HireOperation>(bot->GetGUID(), account));
 
     return true;
 }

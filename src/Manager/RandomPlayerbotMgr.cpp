@@ -570,8 +570,11 @@ void RandomPlayerbotMgr::AddRandomBotsFromPool(bool higherBatch)
 
 void RandomPlayerbotMgr::Remove(Player* bot)
 {
-    BotGuid owner = bot->GetGUID();
+    RemoveByGuid(bot->GetGUID());
+}
 
+void RandomPlayerbotMgr::RemoveByGuid(BotGuid owner)
+{
     PlayerbotsPreparedStatement* stmt = PlayerbotsDatabase.GetPreparedStatement(PLAYERBOTS_DEL_RANDOM_BOTS_BY_OWNER);
     stmt->setUInt32(0, 0);
     stmt->setUInt32(1, owner.GetCounter());
@@ -581,6 +584,9 @@ void RandomPlayerbotMgr::Remove(Player* bot)
         std::lock_guard<std::recursive_mutex> guard(EventCacheLock());
         _eventCache[owner.GetCounter()].clear();
     }
+
+    // A later ProcessBot would log a bot that is still listed in as a random bot, with no account check.
+    _currentBots.erase(std::remove(_currentBots.begin(), _currentBots.end(), owner.GetCounter()), _currentBots.end());
 
     LogoutPlayerBot(owner);
 }
