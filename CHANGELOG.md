@@ -294,6 +294,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Leather and mail armor can be scored again: hunters, shamans, rogues, druids and monks get armor from the gear picker** (2026-12-02)
+  - Summary: The stat collector no longer reads leather and mail armor as a weapon. The core's `ItemTemplate::IsRangedWeapon()` is `Class == WEAPON || SubClass == BOW || ...` with no brackets, so it is true for every armor item of subclass 2 (leather) and 3 (mail); their damage per second was `0 / 0` (armor has no damage and a delay of 0 in `item_template`), which made the whole score NaN, and a NaN never wins a comparison. A weapon-damage bucket is now chosen only for an item of the weapon class that has a delay (`ItemDpsPolicy.h`, with tests); weapons keep the bucket they had (BT-851).
+  - Why: `.botscenario <hunter> randomize 87` then `equip blue` left the test hunters Lavinia (87) and Bhurdahr (90) with 7 items (neck, rings, trinkets, back, main hand) and no head, shoulder, chest, waist, legs, feet, wrist or hand piece although they have the Mail and Leather skills; the average item level of 174 locked the Temple of the Jade Serpent (325) for the group. The same score is used to value loot, quest rewards, vendor buys and upgrades, so those classes could not rank leather or mail there either.
 - **A bot added to its master's group gets the group strategies** (2026-12-02)
   - Summary: a bot logged in with `.playerbots bot add` reset its strategies before it joined the master's group, so the
     strategies that need a group, such as the pre-pull crowd control duty, were missing; the strategies are now rebuilt

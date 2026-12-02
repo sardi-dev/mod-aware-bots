@@ -32,6 +32,7 @@
 #include "StatsCollector.h"
 
 #include "DBCStores.h"
+#include "ItemDpsPolicy.h"
 #include "Player.h"  // 5.4.8: ItemTemplate lives in ItemPrototype.h, which is not self-contained
 #include "SpellAuraDefines.h"
 #include "SpellInfo.h"
@@ -50,15 +51,17 @@ void StatsCollector::Reset()
 
 void StatsCollector::CollectItemStats(ItemTemplate const* proto)
 {
-    if (proto->IsRangedWeapon())
+    // BT-851: ItemTemplate::IsRangedWeapon() is true for leather and mail armor on this core (see ItemDpsPolicy.h), and
+    // their delay of 0 made the damage per second NaN, so no leather or mail piece could be scored.
+    ItemDpsPolicy::Bucket const dpsBucket =
+        ItemDpsPolicy::Classify(proto->Class == ITEM_CLASS_WEAPON, proto->IsRangedWeapon(), proto->Delay);
+    if (dpsBucket == ItemDpsPolicy::Bucket::Ranged)
     {
-        float val = (proto->DamageMin + proto->DamageMax) * 1000 / 2 / proto->Delay;
-        stats[STATS_TYPE_RANGED_DPS] += val;
+        stats[STATS_TYPE_RANGED_DPS] += ItemDpsPolicy::DamagePerSecond(proto->DamageMin, proto->DamageMax, proto->Delay);
     }
-    else if (proto->Class == ITEM_CLASS_WEAPON)
+    else if (dpsBucket == ItemDpsPolicy::Bucket::Melee)
     {
-        float val = (proto->DamageMin + proto->DamageMax) * 1000 / 2 / proto->Delay;
-        stats[STATS_TYPE_MELEE_DPS] += val;
+        stats[STATS_TYPE_MELEE_DPS] += ItemDpsPolicy::DamagePerSecond(proto->DamageMin, proto->DamageMax, proto->Delay);
         // 5.4.8: no separate "feral attack power" item field on this expansion (dropped, see file
         // header) - feral druids are scored by Agility/Attack Power like any other agility melee.
     }
