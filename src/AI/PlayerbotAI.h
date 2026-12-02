@@ -18,6 +18,7 @@
 #include "GroupRejoinPolicy.h"
 #include "HealerSightPolicy.h"
 #include "MarkPullPolicy.h"
+#include "MopTjsState.h"
 #include "CrowdControlMarkPolicy.h"
 #include "PullStagePolicy.h"
 #include "QuestClockPolicy.h"
@@ -215,6 +216,8 @@ public:
     // BT-290: the tank's clock for a healer out of its sight before a marked pull (step to her, then pull anyway).
     MarkPullPolicy::TankSightState markTankSight;
     CrowdControlMarkPolicy::State ccMarkState;
+    // The Temple of the Jade Serpent strategy's holds and log gaps (see MopTjsState.h).
+    MopTjsState::State tjs;
     // BT-292: the tank's last danger reading (TankDangerPolicy::Level) and when it was taken, read by its healers.
     uint8 tankDanger = 0;
     uint32 tankDangerAtMs = 0;

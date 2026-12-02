@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <string_view>
 
+#include "MopTjsState.h"
+
 // Pure decisions of the Temple of the Jade Serpent strategy, kept free of game types so tests/run.sh can check them.
 namespace MopTjsPolicy
 {
@@ -163,7 +165,7 @@ struct AddCandidate
 };
 
 constexpr float ENGAGED_ADD_YARDS = 25.0f;
-constexpr uint32_t UNREACHABLE_HOLD_MS = 20000;
+constexpr uint32_t UNREACHABLE_HOLD_MS = MopTjsState::ADD_HOLD_MS;
 
 constexpr int AddRank(AddCandidate const& add)
 {

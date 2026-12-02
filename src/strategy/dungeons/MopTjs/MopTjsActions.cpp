@@ -85,7 +85,7 @@ bool MopTjsAttackLivingWaterAction::Execute(Event /*event*/)
 
     if (!bot->IsWithinLOSInMap(water))
     {
-        if (IsWaitingForLastMove(MovementPriority::MOVEMENT_COMBAT))
+        if (IsWaitingForLastMove(MovementPriority::MOVEMENT_COMBAT) || MopTjs::LivingWaterWalkBackedOff(bot))
             return false;
 
         // BT-874: by path, not along the straight line to the add: the fountains stand on platforms round a pool, and the

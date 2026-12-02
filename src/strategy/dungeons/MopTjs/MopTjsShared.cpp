@@ -261,28 +261,27 @@ void CollectExclusions(Player* bot, bool tankType, GuidSet& out)
 // so the add parks at the end of the partial path (:142) and never evades. It stayed in the healer's attacker list and
 // out of every bot's "attackers" for 270 s: "T:no attackers", Mari kept the bubble, no Bubble Burst (106612 cast=0). AC AttackFrostTombAction
 // (UKActions.cpp:11-31) finds its add the same way, from "possible targets no los" instead of the threat lists.
-namespace
+void NoteAddUnreachable(Player* bot, Unit* add)
 {
-thread_local std::unordered_map<uint64, uint32> addUnreachableAt;
-thread_local std::unordered_map<BotGuid, uint32> waterNoteAt;
-}
-
-void NoteAddUnreachable(Player* /*bot*/, Unit* add)
-{
-    if (!add)
+    PlayerbotAI* ai = GET_PLAYERBOT_AI(bot);
+    if (!ai || !add)
         return;
     uint32 const now = getMSTime();
-    addUnreachableAt[uint64(add->GetGUID())] = now ? now : 1;
+    MopTjsState::MarkAdd(ai->tjs, uint64(add->GetGUID()), now);
+    MopTjsState::WalkRefused(ai->tjs, now);
+}
+
+bool LivingWaterWalkBackedOff(Player* bot)
+{
+    PlayerbotAI* ai = GET_PLAYERBOT_AI(bot);
+    return ai && MopTjsState::WalkBackedOff(ai->tjs, getMSTime());
 }
 
 void NoteLivingWaterState(Player* bot, char const* what)
 {
-    constexpr uint32 NOTE_MS = 10000;
-    uint32 const now = getMSTime();
-    uint32& at = waterNoteAt[bot->GetGUID()];
-    if (at && now - at < NOTE_MS)
+    PlayerbotAI* ai = GET_PLAYERBOT_AI(bot);
+    if (!ai || !MopTjsState::NoteDue(ai->tjs, getMSTime()))
         return;
-    at = now ? now : 1;
 
     // Everything of the first phase in range with the reason the generic rules give, so a stall can be read.
     std::string list;
@@ -335,8 +334,8 @@ Unit* FindLivingWater(Player* bot)
             Unit* victim = add->GetVictim();
             candidate.onGroupMember = victim && victim->GetTypeId() == TYPEID_PLAYER &&
                                       candidate.distance <= MopTjsPolicy::ENGAGED_ADD_YARDS;
-            auto const it = addUnreachableAt.find(uint64(add->GetGUID()));
-            candidate.recentlyUnreachable = it != addUnreachableAt.end() && MopTjsPolicy::StillUnreachable(now, it->second);
+            PlayerbotAI* ai = GET_PLAYERBOT_AI(bot);
+            candidate.recentlyUnreachable = ai && MopTjsState::AddMarked(ai->tjs, uint64(add->GetGUID()), now);
             ranked.push_back(candidate);
             units.push_back(add);
         }
@@ -474,23 +473,21 @@ bool IsInDanger(Player* bot)
     return !hazards.empty() && InAnyHazard(hazards, bot->GetPositionX(), bot->GetPositionY(), DANGER_GRACE);
 }
 
-namespace
-{
-thread_local std::unordered_map<BotGuid, uint32> avoidFailedAt;
-}
-
 void NoteAvoidFailed(Player* bot)
 {
-    uint32 const now = getMSTime();
-    avoidFailedAt[bot->GetGUID()] = now ? now : 1;
+    if (PlayerbotAI* ai = GET_PLAYERBOT_AI(bot))
+    {
+        uint32 const now = getMSTime();
+        ai->tjs.avoidFailedAtMs = now ? now : 1;
+    }
 }
 
 bool AvoidFailedRecently(Player* bot, uint32& failedAtMs)
 {
-    auto const it = avoidFailedAt.find(bot->GetGUID());
-    if (it == avoidFailedAt.end())
+    PlayerbotAI* ai = GET_PLAYERBOT_AI(bot);
+    if (!ai || !ai->tjs.avoidFailedAtMs)
         return false;
-    failedAtMs = it->second;
+    failedAtMs = ai->tjs.avoidFailedAtMs;
     return true;
 }
 
