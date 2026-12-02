@@ -399,6 +399,43 @@ bool WalkToLeaderForMarkAction::Execute(Event /*event*/)
     return false;
 }
 
+bool ScoutForMarkAction::isUseful()
+{
+    return !botAI->HasStrategy("stay", botAI->GetState()) && !bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL) &&
+        PlayerBotSpec::IsTank(bot, true);
+}
+
+bool ScoutForMarkAction::Execute(Event /*event*/)
+{
+    Unit* target = MarkedTargetReadyTrigger::CurrentMark(botAI);
+    if (!target)
+        return false;
+
+    float const stop = MarkPullPolicy::ScoutStopYards(MarkedTargetReadyTrigger::PullRange());
+    if (announcedMark != target->GetGUID())
+    {
+        announcedMark = target->GetGUID();
+        SF_LOG_INFO("playerbots", "[MARKPULL] %s steps toward the mark %s (%u) from %.1f yd: out of reach and out of sight "
+                    "with the leader near, ends at %.0f yd", bot->GetName().c_str(), target->GetName().c_str(),
+                    target->GetEntry(), bot->GetDistance(target), stop);
+    }
+
+    // By path, so a wall between the two is walked round; the trigger ends as soon as the mark is in range.
+    if (ReachCombatTo(target, stop))
+        return true;
+
+    // A refused step (no path, a closed door) is said now and then, so a tank that cannot get nearer shows it.
+    constexpr time_t FAILED_LOG_SECONDS = 20;
+    time_t const now = time(nullptr);
+    if (now - failedLoggedAt >= FAILED_LOG_SECONDS)
+    {
+        failedLoggedAt = now;
+        SF_LOG_INFO("playerbots", "[MARKPULL] %s cannot step toward the mark %u at %.1f yd: %s", bot->GetName().c_str(),
+                    target->GetEntry(), bot->GetDistance(target), ReachFailure());
+    }
+    return false;
+}
+
 bool StepIntoHealerSightAction::isUseful()
 {
     return !botAI->HasStrategy("stay", botAI->GetState()) && !bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL) &&

@@ -102,6 +102,31 @@ constexpr bool WalksToLeaderForSight(long blindSince, long now, float leaderDist
 {
     return blindSince != 0 && now - blindSince >= BLIND_MARK_WALK_AFTER_SECONDS && leaderDistance > BLIND_LEADER_NEAR_YARDS;
 }
+// BT-844: the tank stands within 20 yd of the leader (so the walk above never starts) and the mark is just beyond the
+// group range with a wall between them. Utgarde Keep proof run (2026-12-02, pull 24): the leader marked a Dragonflayer
+// Strategist 37.9 yd from its own spot, the tank stood a few yards behind the leader, past 40 yd and without sight, said
+// "out of reach and out of sight" five times in 2.5 minutes and never pulled; nobody moved, so nothing could change. A
+// player tank steps up the way the pack lies until the pull is in reach. After this many seconds out of reach and out of
+// sight the tank steps toward the mark, never beyond the pull range (the pull trigger then takes over and walks to sight).
+constexpr long SCOUT_AFTER_SECONDS = LEADER_WALK_AFTER_SECONDS;
+// The step ends this far inside the group range, so a finished step always passes the reach test (BT-185 did the same
+// for the pull walk).
+constexpr float SCOUT_MARGIN_YARDS = 6.0f;
+// Only a mark that is plausibly the leader's next pack: farther than this the leader walk or the stale-mark drop is the
+// answer, never a tank walking off alone.
+constexpr float SCOUT_MAX_YARDS = MARK_REACH_YARDS;
+// `outOfReachSince`: since when the mark is out of reach and out of sight (0 = it is not); `leaderWalks`: the leader walk
+// above applies, which goes first (the tank beside the leader sees more than the tank far from it).
+constexpr bool ScoutsTowardMark(long outOfReachSince, long now, bool leaderWalks, float markDistance, float groupRange)
+{
+    return outOfReachSince != 0 && now - outOfReachSince >= SCOUT_AFTER_SECONDS && !leaderWalks &&
+        markDistance > groupRange && markDistance <= SCOUT_MAX_YARDS;
+}
+// Where the step ends: the distance to the mark the tank walks to.
+constexpr float ScoutStopYards(float groupRange)
+{
+    return groupRange > SCOUT_MARGIN_YARDS ? groupRange - SCOUT_MARGIN_YARDS : 0.0f;
+}
 // BT-204: a healer blocking a marked pull steps into the tank's sight after ten seconds.
 constexpr long HEALER_SIGHT_WAIT_SECONDS = 10;
 constexpr long HEALER_SIGHT_WALK_SECONDS = 15;

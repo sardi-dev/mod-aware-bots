@@ -308,8 +308,17 @@ bool MarkedTargetOutOfReachTrigger::IsActive()
     if (!leader || leader == bot || !leader->IsAlive() || leader->FindMap() != bot->FindMap())
         return false;
     float const leaderDistance = bot->GetDistance(leader);
-    return reachable ? MarkPullPolicy::WalksToLeaderForSight(long(outOfReachSince), long(now), leaderDistance)
-                     : MarkPullPolicy::WalksToLeader(long(outOfReachSince), long(now), leaderDistance);
+    bool const leaderWalks = reachable ? MarkPullPolicy::WalksToLeaderForSight(long(outOfReachSince), long(now), leaderDistance)
+                                       : MarkPullPolicy::WalksToLeader(long(outOfReachSince), long(now), leaderDistance);
+    if (!scout)
+        return leaderWalks;
+    return MarkPullPolicy::ScoutsTowardMark(long(outOfReachSince), long(now), leaderWalks, bot->GetDistance(target),
+                                            Range());
+}
+
+float MarkedTargetReadyTrigger::PullRange()
+{
+    return Range();
 }
 
 void MarkedTargetReadyTrigger::NoteBlocker(Unit* target, char const* reason, char const* who, bool say)

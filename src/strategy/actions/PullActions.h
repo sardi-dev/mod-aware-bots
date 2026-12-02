@@ -159,6 +159,21 @@ private:
     time_t failedLoggedAt = 0;
 };
 
+// BT-844 (MarkPullPolicy::ScoutsTowardMark): the mark is beyond the group range and out of sight and the tank is already
+// near the leader: step toward the mark until it is within the range. Never a pull; the pull trigger decides that.
+class ScoutForMarkAction : public MovementAction
+{
+public:
+    ScoutForMarkAction(PlayerbotAI* botAI) : MovementAction(botAI, "scout for mark") {}
+
+    bool Execute(Event event) override;
+    bool isUseful() override;
+
+private:
+    uint64 announcedMark = 0;
+    time_t failedLoggedAt = 0;
+};
+
 // BT-290 (MarkHealerOutOfTankSightTrigger): the healer is still out of the tank's sight after her own walk had its time:
 // the tank steps toward her until they see each other. It never pulls by this walk.
 class StepIntoHealerSightAction : public MovementAction

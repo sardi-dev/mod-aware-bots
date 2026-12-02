@@ -212,3 +212,36 @@ TEST(mark_pull_approaches_undetected_stealth_only_when_ready_and_outside_stop_di
     CHECK(!ShouldApproachStealthed(true, false, true, STEALTH_APPROACH_STOP_YARDS));
     CHECK(!ShouldApproachStealthed(true, false, true, 5.0f));
 }
+
+// BT-844: Utgarde Keep proof run, pull 24: the mark 40 to 46 yd from a tank that stands near the leader and sees nothing.
+TEST(mark_pull_tank_scouts_toward_a_blind_mark_just_beyond_the_range)
+{
+    using namespace MarkPullPolicy;
+    constexpr float RANGE = 40.0f;
+    // No clock: the mark is not out of reach.
+    CHECK(!ScoutsTowardMark(0, 1000, false, 44.0f, RANGE));
+    // The first nine seconds the tank waits as before (the leader walk waits as long); at ten it steps.
+    CHECK(!ScoutsTowardMark(1000, 1000 + SCOUT_AFTER_SECONDS - 1, false, 44.0f, RANGE));
+    CHECK(ScoutsTowardMark(1000, 1000 + SCOUT_AFTER_SECONDS, false, 44.0f, RANGE));
+    // The pull-24 reading: five lines in 2.5 minutes with the leader near, the tank never stepped.
+    CHECK(ScoutsTowardMark(1000, 1150, false, 41.0f, RANGE));
+    // The walk to the leader goes first, and the step waits until it is done.
+    CHECK(!ScoutsTowardMark(1000, 1150, true, 44.0f, RANGE));
+    // In the range the pull trigger owns the mark (it walks to sight itself); past the cap the leader walk or the stale
+    // drop answers, never a tank off alone.
+    CHECK(!ScoutsTowardMark(1000, 1150, false, RANGE, RANGE));
+    CHECK(ScoutsTowardMark(1000, 1150, false, SCOUT_MAX_YARDS, RANGE));
+    CHECK(!ScoutsTowardMark(1000, 1150, false, SCOUT_MAX_YARDS + 0.1f, RANGE));
+}
+
+TEST(mark_pull_scout_step_ends_inside_the_range)
+{
+    using namespace MarkPullPolicy;
+    // A finished step always passes the reach test, even out of sight (BT-185 had the same edge for the pull walk).
+    CHECK(MarkReachable(ScoutStopYards(40.0f), 40.0f, false));
+    CHECK(ScoutStopYards(40.0f) < 40.0f);
+    CHECK(ScoutStopYards(40.0f) == 34.0f);
+    // A tiny configured range never gives a negative stop.
+    CHECK(ScoutStopYards(SCOUT_MARGIN_YARDS) == 0.0f);
+    CHECK(ScoutStopYards(2.0f) == 0.0f);
+}

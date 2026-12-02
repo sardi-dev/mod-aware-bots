@@ -248,6 +248,7 @@ public:
         creators["body pull mark"] = &ActionContext::body_pull_mark;  // BT-191
         creators["mark healer move into sight"] = &ActionContext::mark_healer_move_into_sight;  // BT-204
         creators["walk to leader for mark"] = &ActionContext::walk_to_leader_for_mark;  // BT-200
+        creators["scout for mark"] = &ActionContext::scout_for_mark;  // BT-844
         creators["step into healer sight"] = &ActionContext::step_into_healer_sight;  // BT-290
         creators["tank danger small defensive"] = &ActionContext::tank_danger_small_defensive;  // BT-292
         creators["tank danger big defensive"] = &ActionContext::tank_danger_big_defensive;  // BT-292
@@ -715,6 +716,7 @@ private:
     static Action* body_pull_mark(PlayerbotAI* botAI) { return new BodyPullMarkAction(botAI); }
     static Action* mark_healer_move_into_sight(PlayerbotAI* botAI) { return new MarkHealerMoveIntoSightAction(botAI); }
     static Action* walk_to_leader_for_mark(PlayerbotAI* botAI) { return new WalkToLeaderForMarkAction(botAI); }
+    static Action* scout_for_mark(PlayerbotAI* botAI) { return new ScoutForMarkAction(botAI); }
     static Action* step_into_healer_sight(PlayerbotAI* botAI) { return new StepIntoHealerSightAction(botAI); }
     static Action* tank_danger_small_defensive(PlayerbotAI* botAI) { return new TankDangerDefensiveAction(botAI, false); }
     static Action* tank_danger_big_defensive(PlayerbotAI* botAI) { return new TankDangerDefensiveAction(botAI, true); }

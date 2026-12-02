@@ -45,6 +45,8 @@ public:
     // BT-191 (MarkPullPolicy::BodyPull): a boss of a five-player dungeon that is immune to players until it aggroes and
     // wakes when someone comes close; nothing else blocks it.
     static bool IsBodyPullMark(Player* bot, Unit* target);
+    // AiPlayerbot.MarkPullRange, for the actions that walk toward a mark (BT-844).
+    static float PullRange();
 
 private:
     // BT-169: say once per mark why a mark nobody can pull is not pulled.
@@ -75,16 +77,22 @@ public:
 
 // BT-200 (MarkPullPolicy::WalksToLeader): a living mark that is out of reach and out of sight for a while, with the tank
 // far from the leader. The tank walks to the leader's side; the pull trigger above still decides every pull.
+// BT-844 (MarkPullPolicy::ScoutsTowardMark): the same state with the tank already near the leader, so the walk above
+// does not apply: the tank steps toward the mark until it is in the group range. The two never run together.
 class MarkedTargetOutOfReachTrigger : public Trigger
 {
 public:
-    MarkedTargetOutOfReachTrigger(PlayerbotAI* botAI) : Trigger(botAI, "marked target out of reach", 2) {}
+    MarkedTargetOutOfReachTrigger(PlayerbotAI* botAI, bool scout = false)
+        : Trigger(botAI, scout ? "marked target scout" : "marked target out of reach", 2), scout(scout)
+    {
+    }
 
     bool IsActive() override;
 
 private:
     uint64 markGuid = 0;
     time_t outOfReachSince = 0;
+    bool const scout;
 };
 
 // A healer who is the current mark-pull blocker walks to the tank after a short wait.

@@ -163,6 +163,7 @@ public:
         creators["marked target ready"] = &TriggerContext::marked_target_ready;
         creators["mark healer out of sight"] = &TriggerContext::mark_healer_out_of_sight;  // BT-204
         creators["marked target out of reach"] = &TriggerContext::marked_target_out_of_reach;  // BT-200
+        creators["marked target scout"] = &TriggerContext::marked_target_scout;  // BT-844
         creators["mark healer out of tank sight"] = &TriggerContext::mark_healer_out_of_tank_sight;  // BT-290
         creators["tank danger small defensive"] = &TriggerContext::tank_danger_small_defensive;  // BT-292
         creators["tank danger big defensive"] = &TriggerContext::tank_danger_big_defensive;  // BT-292
@@ -448,6 +449,7 @@ private:
     static Trigger* marked_target_ready(PlayerbotAI* botAI) { return new MarkedTargetReadyTrigger(botAI); }
     static Trigger* mark_healer_out_of_sight(PlayerbotAI* botAI) { return new MarkHealerOutOfSightTrigger(botAI); }
     static Trigger* marked_target_out_of_reach(PlayerbotAI* botAI) { return new MarkedTargetOutOfReachTrigger(botAI); }
+    static Trigger* marked_target_scout(PlayerbotAI* botAI) { return new MarkedTargetOutOfReachTrigger(botAI, true); }
     static Trigger* mark_healer_out_of_tank_sight(PlayerbotAI* botAI) { return new MarkHealerOutOfTankSightTrigger(botAI); }
     static Trigger* tank_danger_small_defensive(PlayerbotAI* botAI) { return new TankDangerDefensiveTrigger(botAI, false); }
     static Trigger* tank_danger_big_defensive(PlayerbotAI* botAI) { return new TankDangerDefensiveTrigger(botAI, true); }
