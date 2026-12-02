@@ -8,9 +8,12 @@
 #include "HealerGuardrails.h"
 #include "HealerSightPolicy.h"
 #include "MarkTriggers.h"
+#include "PlayerbotSpec.h"
 #include "MarkPullPolicy.h"
 #include "ReachPolicy.h"
 #include "Log.h"
+#include <algorithm>
+#include <cstdio>
 #include <ctime>
 
 #include "Event.h"
@@ -25,12 +28,35 @@ namespace
 constexpr float TANK_OUT_OF_SIGHT_APPROACH_DISTANCE = 8.0f;
 // How close it walks to a tank it sees but stands too far from: a few yards inside its heal range, never into melee.
 constexpr float TANK_IN_SIGHT_RANGE_MARGIN = 8.0f;
+
+// The main tank of the group on the healer's map, found by the group and not by the "main tank" value: that one drops a tank
+// out of the healer's sight, which is the case the spot search is for, and it is cached on a raw pointer.
+Player* FindGroupMainTank(Player* bot)
+{
+    Group* group = bot->GetGroup();
+    if (!group)
+        return nullptr;
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (member && member != bot && member->IsAlive() && member->IsInWorld() && member->GetMap() == bot->GetMap() &&
+            PlayerBotSpec::IsMainTank(member))
+            return member;
+    }
+    return nullptr;
+}
 }  // namespace
 
 bool HealerReachTankAction::Execute(Event /*event*/)
 {
     Unit* tank = AI_VALUE(Unit*, "healer tank to reach");
     if (!tank)
+        return false;
+
+    // BT-883: while the step into sight owns the walks (a member is picked, or it gave up a moment ago) and a dungeon hazard
+    // is live, this walk, which does not know the shapes, waits.
+    if ((botAI->healerSight.pickedGuid || HealerSightPolicy::GivenUp(botAI->healerSight.giveUpAtMs, getMSTime())) &&
+        DungeonHazards(bot).Any())
         return false;
 
     bool const inSight = bot->IsWithinLOSInMap(tank);
@@ -95,12 +121,24 @@ bool HealerStepIntoSightAction::isUseful()
     if (botAI->HasStrategy("stay", botAI->GetState()) || bot->GetCurrentSpell(CURRENT_CHANNELED_SPELL) != nullptr)
         return false;
 
-    return AI_VALUE(Unit*, "healer sight member") != nullptr;
+    // The value is only asked whether it names someone; the member is found again by guid (SightMember).
+    return AI_VALUE(Unit*, "healer sight member") != nullptr && SightMember() != nullptr;
+}
+
+Player* HealerStepIntoSightAction::SightMember()
+{
+    uint64 const guid = botAI->healerSight.pickedGuid;
+    if (!guid)
+        return nullptr;
+    // The value is cached for a second: the member may have logged out or changed map since, and a test of sight on
+    // another map's collision tree runs against that map's own thread.
+    Player* member = ObjectAccessor::GetPlayer(*bot, ObjectGuid(guid));
+    return member && member->IsInWorld() && member->IsAlive() && member->GetMap() == bot->GetMap() ? member : nullptr;
 }
 
 bool HealerStepIntoSightAction::Execute(Event /*event*/)
 {
-    Unit* member = AI_VALUE(Unit*, "healer sight member");
+    Unit* member = SightMember();
     if (!member)
         return false;
 
@@ -131,7 +169,7 @@ bool HealerStepIntoSightAction::Execute(Event /*event*/)
         return false;
     }
 
-    Unit* tank = AI_VALUE(Unit*, "main tank");
+    Unit* tank = FindGroupMainTank(bot);
     DungeonHazards const hazards(bot);
     char const* why = "no spot with sight of him";
     if (WalkToSpot(member, tank, hazards, now, why))
@@ -147,8 +185,9 @@ bool HealerStepIntoSightAction::Execute(Event /*event*/)
         if (ReachCombatTo(member, healReach))
         {
             state.walkStartedMs = now;
-            Announce(member, inSight ? "out of heal range" : "no line of sight", "no spot with sight of him, so by path to him",
-                     distance, 0.0f, now);
+            char how[160];
+            std::snprintf(how, sizeof(how), "%s, so by path to him", why);
+            Announce(member, inSight ? "out of heal range" : "no line of sight", how, distance, 0.0f, now);
             return true;
         }
         why = ReachFailure();
@@ -160,8 +199,7 @@ bool HealerStepIntoSightAction::Execute(Event /*event*/)
 bool HealerStepIntoSightAction::WalkToSpot(Unit* member, Unit* tank, DungeonHazards const& hazards, uint32 now,
                                            char const*& why)
 {
-    // Eye height of a standing player, for the sight tests from a spot.
-    constexpr float EYE_HEIGHT = 1.5f;
+    // IsWithinLOS lifts both ends by the height of a standing player itself, so the spot's ground z is passed as it is.
     Map* map = bot->GetMap();
     if (!map)
         return false;
@@ -177,8 +215,9 @@ bool HealerStepIntoSightAction::WalkToSpot(Unit* member, Unit* tank, DungeonHaza
             PullSightPolicy::RingOffset(RingYards(sPlayerbotAIConfig->healDistance, ring), i, dx, dy);
             float const x = member->GetPositionX() + dx;
             float const y = member->GetPositionY() + dy;
-            float const z = map->GetHeight(x, y, memberZ + PullSightPolicy::MAX_SPOT_DZ);
-            if (z <= INVALID_HEIGHT || !SpotFloorOk(z, memberZ) || !member->IsWithinLOS(x, y, z + EYE_HEIGHT))
+            // The ground search starts as high above the member as a spot may lie, so a ledge over him is found.
+            float const z = map->GetHeight(x, y, memberZ + SPOT_MAX_DZ);
+            if (z <= INVALID_HEIGHT || !SpotFloorOk(z, memberZ) || !member->IsWithinLOS(x, y, z))
                 continue;
             Spot& spot = spots[count++];
             spot.x = x;
@@ -186,7 +225,7 @@ bool HealerStepIntoSightAction::WalkToSpot(Unit* member, Unit* tank, DungeonHaza
             spot.z = z;
             spot.fromBot = bot->GetExactDist(x, y, z);
             spot.seesMember = true;
-            spot.seesTank = !tank || tank == member || tank->IsWithinLOS(x, y, z + EYE_HEIGHT);
+            spot.seesTank = !tank || tank == member || tank->IsWithinLOS(x, y, z);
             spot.inHazard = hazards.Blocks(x, y, HAZARD_MARGIN_YARDS);
         }
 

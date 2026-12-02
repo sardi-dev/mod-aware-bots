@@ -50,7 +50,7 @@
   has been out of her sight or beyond her heal range for 3 seconds and is hurt under the tier's line - **core** under 60
   percent (tank under 75), **good** under 75 (tank 90), **expert** under 90 (tank at any loss). She walks by path to the
   nearest spot on a ring round him within heal reach (never past 40 yd) that sees him and, if one does, the tank too,
-  outside the hazards the dungeon marks (**core**; the hazard source is `DungeonHazards`, Temple of the Jade Serpent
+  outside the hazards the dungeon marks (**core**; out of a fight only a member who is fighting and out of her sight counts, the rest is the follow walk; the hazard source is `DungeonHazards`, Temple of the Jade Serpent
   first). She does not walk while she sits to drink (the owner's 50 percent drink rule stands), has no mana to cast
   (5 percent or less), or has a spell channelled.
 
@@ -276,10 +276,11 @@ the logs (the action logged no refusal). The new action logs it.
    "healer step into sight" (relevance 16) next to "reach main tank to heal" (15). Heals (20 and above) still win.
 3. `HealerStepIntoSightAction::Execute` (`actions/HealerActions.cpp`): looks again before walking, leaves a launched walk alone
    for 8 s while she moves, searches at most every 4 s, builds 36 spots on rings round the member, keeps those that see him
-   (spot-to-member sight test), notes whether they see the tank, drops those within 2 yd of a hazard, orders them (both sight,
+   (spot-to-member sight test), notes whether they see the tank (the tank is found by the group, not by the "main tank" value,
+   which drops a tank out of her sight; the member is found again by guid on her own map, because the value is cached), drops those within 2 yd of a hazard, orders them (both sight,
    then nearest), asks the navmesh for a complete path to the best four, rejects a path that crosses a hazard, is more than
    3 times the straight line plus 20 yd, or over 90 yd, and walks the first that `MoveTo` accepts. With no spot it falls back to
-   `ReachCombatTo` (path, BT-858 fallback), but only when no hazard is live. When nothing walks, or after 5 searches for one
+   `ReachCombatTo` (path, BT-858 fallback), but only when no hazard is live; BT-175's straight walk and the walk to the tank also wait while a hazard is live and the step owns the walks. When nothing walks, or after 5 searches for one
    member without ever seeing him, it gives up for 20 s (BT-175's walk resumes) and logs why.
 4. Hazards: `DungeonHazards` (`strategy/dungeons/DungeonHazards.h`) collects the live shapes of the map's dungeon strategy.
    Only `MopTjs::CollectHazards` is connected (Temple of the Jade Serpent: Sha residue, Wise Mari's waters, Liu's waves,

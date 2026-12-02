@@ -10,6 +10,7 @@
 #include "BotGuid.h"
 #include "BotSkill.h"
 #include "Group.h"
+#include "DungeonHazards.h"
 #include "HealerReachPolicy.h"
 #include "HealerSightPolicy.h"
 #include "Log.h"
@@ -166,9 +167,10 @@ Unit* HealerTankToReachValue::Calculate()
             SF_LOG_INFO("playerbots", "[HEAL] %s cannot heal %s at %u percent for %u s: %s (%.1f yd)", bot->GetName().c_str(),
                         member->GetName().c_str(), unsigned(member->GetHealthPct()), unsigned(now - since), reason, distance);
         }
-        // BT-883: the step into sight owns this walk; the straight walk to the member is what is left after it gave up.
+        // BT-883: the step into sight owns this walk; the straight walk to the member is what is left after it gave up, and
+        // never while a dungeon hazard is live (that walk does not know the shapes).
         if (!walkTo && HealerGuardrails::ReasonNeedsWalk(inSight, inRange) &&
-            HealerSightPolicy::GivenUp(botAI->healerSight.giveUpAtMs, getMSTime()))
+            HealerSightPolicy::GivenUp(botAI->healerSight.giveUpAtMs, getMSTime()) && !DungeonHazards(bot).Any())
             walkTo = member;
     }
     return walkTo;
@@ -181,6 +183,7 @@ Unit* HealerSightMemberValue::Calculate()
         return nullptr;
 
     HealerSightPolicy::State& state = botAI->healerSight;
+    state.pickedGuid = 0;
     uint32 const now = getMSTime();
     if (HealerSightPolicy::GivenUp(state.giveUpAtMs, now) ||
         uint32(BotGetPowerPct(bot, POWER_MANA)) <= HealerSightPolicy::NO_MANA_PCT)
@@ -205,8 +208,11 @@ Unit* HealerSightMemberValue::Calculate()
             continue;
         uint32 const healthPct = uint32(member->GetHealthPct());
         bool unseen = false;
-        if (healthPct < highest)
-            unseen = !bot->IsWithinLOSInMap(member) || distance > sPlayerbotAIConfig->healDistance;
+        // Out of a fight only a fighting member counts, so the sight test is spared for the rest.
+        if (healthPct < highest && (bot->IsInCombat() || member->IsInCombat()))
+            unseen = HealerSightPolicy::CountsAsUnseen(bot->IsInCombat(), member->IsInCombat(),
+                                                       bot->IsWithinLOSInMap(member),
+                                                       distance <= sPlayerbotAIConfig->healDistance);
         HealerSightPolicy::Facts& fact = facts[count];
         fact.id = uint64(member->GetGUID());
         fact.healthPct = healthPct;
@@ -221,5 +227,6 @@ Unit* HealerSightMemberValue::Calculate()
         state.Seen();
         return nullptr;
     }
+    state.pickedGuid = facts[pick].id;
     return members[pick];
 }

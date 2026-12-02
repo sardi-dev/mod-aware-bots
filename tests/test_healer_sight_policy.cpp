@@ -192,3 +192,25 @@ TEST(healer_sight_proof_run_case_steps_for_the_leader_at_37_percent)
     Facts group[] = { Member(1, 100, 0, true), Member(2, 37, 6000), Member(3, 100, 0) };
     CHECK(Choose(group, 3, false, false) == 1);
 }
+
+TEST(healer_sight_in_a_fight_sight_and_range_both_count)
+{
+    CHECK(CountsAsUnseen(true, false, false, true));
+    CHECK(CountsAsUnseen(true, false, true, false));
+    CHECK(!CountsAsUnseen(true, false, true, true));
+}
+
+TEST(healer_sight_out_of_a_fight_only_a_fighting_member_out_of_sight_counts)
+{
+    CHECK(CountsAsUnseen(false, true, false, false));
+    CHECK(!CountsAsUnseen(false, false, false, false));  // a hurt member of the group after the pull: the follow walk
+    CHECK(!CountsAsUnseen(false, true, true, false));    // in sight but far: the follow walk too
+}
+
+TEST(healer_sight_give_up_forgets_the_picked_member)
+{
+    State state;
+    state.pickedGuid = 77;
+    state.GiveUp(1000);
+    CHECK(state.pickedGuid == 0);
+}

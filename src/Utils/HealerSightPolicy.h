@@ -42,6 +42,14 @@ constexpr std::uint32_t ThresholdPct(bool isTank, bool usesGood, bool usesExpert
                   : (usesExpert ? MEMBER_EXPERT_PCT : usesGood ? MEMBER_GOOD_PCT : MEMBER_CORE_PCT);
 }
 
+// Whether a member counts as unseen (the healer cannot heal him now). In a fight (hers) sight and range both count. Out of a
+// fight only a member who is fighting and out of her sight does: a hurt member beside the group after a pull is the follow
+// code's walk, not a search every few seconds.
+constexpr bool CountsAsUnseen(bool healerInCombat, bool memberInCombat, bool inSight, bool inRange)
+{
+    return healerInCombat ? (!inSight || !inRange) : (memberInCombat && !inSight);
+}
+
 // What the healer knows of one member.
 struct Facts
 {
@@ -236,6 +244,9 @@ struct State
     std::uint32_t lastLogMs = 0;
     std::uint32_t walkStartedMs = 0;
     std::uint64_t memberId = 0;     // the member the steps were for
+    // The member the value "healer sight member" picked, by guid: the action finds him again on its own map (the value is
+    // cached for a second, in which a member can log out or change map).
+    std::uint64_t pickedGuid = 0;
     unsigned steps = 0;             // searches for him since he was last seen
 
     // A search for this member begins: true while the count of searches is within the limit.
@@ -249,7 +260,7 @@ struct State
         return ++steps <= MAX_STEPS_PER_MEMBER;
     }
     void Seen() { steps = 0; memberId = 0; }
-    void GiveUp(std::uint32_t nowMs) { giveUpAtMs = nowMs ? nowMs : 1; steps = 0; }
+    void GiveUp(std::uint32_t nowMs) { giveUpAtMs = nowMs ? nowMs : 1; steps = 0; pickedGuid = 0; }
 };
 }  // namespace HealerSightPolicy
 

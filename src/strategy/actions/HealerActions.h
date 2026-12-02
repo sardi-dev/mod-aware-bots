@@ -43,6 +43,8 @@ public:
     bool isUseful() override;
 
 private:
+    // The picked member, found again by guid on the healer's own map; null when he left it or the world.
+    Player* SightMember();
     // The ring search; `why` names the stop when it walks nowhere.
     bool WalkToSpot(Unit* member, Unit* tank, DungeonHazards const& hazards, uint32 now, char const*& why);
     void Announce(Unit* member, char const* reason, char const* how, float walk, float spotFromMember, uint32 now);
