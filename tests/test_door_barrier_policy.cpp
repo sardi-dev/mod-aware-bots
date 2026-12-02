@@ -44,3 +44,13 @@ TEST(door_barrier_plain_names_are_not_effects)
     CHECK(!IsEffectDoodad("unk name", ""));
     CHECK(!IsEffectDoodad("Cannon", "Defias_Cannon.m2"));
 }
+
+TEST(door_barrier_words_match_whole_name_parts_only)
+{
+    // "ember" inside "Chamber", "fx" inside a longer word: not an effect
+    CHECK(!IsEffectDoodad("Doodad_ChamberSeal01", "ChamberSeal01.m2"));
+    CHECK(!IsEffectDoodad("Membership_Hatch", "Hatch.m2"));
+    // camel case and underscores still split the parts
+    CHECK(IsEffectDoodad("SteamVent_Doodad", "steamvent01.m2"));
+    CHECK(IsEffectDoodad("Coilfang_Steam_On", "x.m2"));
+}

@@ -29,7 +29,8 @@ private:
     /// Nearest herb/mining node the bot has the skill to harvest (within a short walk).
     GameObject* FindGatherableNode();
 
-    GameObject* _node{nullptr};
+    // A guid, not a pointer: the node can despawn between isUseful and a later Execute.
+    uint64 _nodeGuid{0};
 };
 
 #endif

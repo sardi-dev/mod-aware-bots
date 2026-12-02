@@ -54,6 +54,22 @@ inline bool Due(Timer& timer, uint32_t diffMs, uint32_t firstMinutes, uint32_t i
 }
 
 // "VmRSS:   4816000 kB" out of /proc/self/status, in MiB; 0 when the line is missing.
+// VmSwap of /proc/self/status in MiB (0 when missing). A trim walks the free chunks, and swapped pages would be read
+// back first: a long world-thread stall, so the trim waits while more than SWAP_SKIP_MIB is swapped out.
+constexpr uint32_t SWAP_SKIP_MIB = 300;
+inline uint32_t SwapMiBFromStatus(std::string const& status)
+{
+    size_t const at = status.find("VmSwap:");
+    if (at == std::string::npos)
+        return 0;
+
+    unsigned long long kib = 0;
+    if (std::sscanf(status.c_str() + at, "VmSwap: %llu", &kib) != 1)
+        return 0;
+
+    return uint32_t(kib / 1024);
+}
+
 inline uint32_t RssMiBFromStatus(std::string const& status)
 {
     size_t const at = status.find("VmRSS:");

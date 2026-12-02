@@ -51,6 +51,17 @@ void MemoryTrim::Update(uint32 diff)
         return;
 
     // The world scripts run after the map threads finished their update, so no map thread is allocating meanwhile.
+    {
+        std::ifstream file("/proc/self/status");
+        std::stringstream text;
+        text << file.rdbuf();
+        uint32 const swapped = MemoryTrimPolicy::SwapMiBFromStatus(text.str());
+        if (swapped > MemoryTrimPolicy::SWAP_SKIP_MIB)
+        {
+            SF_LOG_INFO("playerbots", "[MEM] malloc_trim skipped: %u MiB swapped out", swapped);
+            return;
+        }
+    }
     uint32 const before = ResidentMiB();
     uint32 const startedAt = getMSTime();
     malloc_trim(0);

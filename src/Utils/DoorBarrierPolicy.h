@@ -14,14 +14,27 @@
 
 namespace DoorBarrierPolicy
 {
+// A word counts only at the start of a name part (parts split at non-letters and at a lower to upper case step), so
+// "ember" does not match "Chamber" while "Doodad_VR_ForgeFire_First" still has "forge" and "fire" ("forgefire" starts
+// with "forge"; "fire" starts the camel case part "Fire").
 inline bool Has(std::string const& text, char const* const* words)
 {
-    std::string lower;
-    lower.reserve(text.size());
+    std::string marked;
+    marked.reserve(text.size() * 2);
+    char prev = 0;
     for (char c : text)
-        lower += char(std::tolower(static_cast<unsigned char>(c)));
+    {
+        bool const letter = std::isalpha(static_cast<unsigned char>(c)) != 0;
+        bool const step = letter && std::isupper(static_cast<unsigned char>(c)) && prev && std::islower(static_cast<unsigned char>(prev));
+        if (!letter || step)
+            marked += ' ';
+        if (letter)
+            marked += char(std::tolower(static_cast<unsigned char>(c)));
+        prev = letter ? c : 0;
+    }
     for (; *words; ++words)
-        if (lower.find(*words) != std::string::npos)
+        for (size_t at = marked.find(*words); at != std::string::npos; at = marked.find(*words, at + 1))
+            if (at == 0 || marked[at - 1] == ' ')
             return true;
     return false;
 }

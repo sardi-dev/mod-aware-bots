@@ -1863,7 +1863,6 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
         trip.startMs = trip.phaseMs = trip.progressMs = now;
         trip.walkStallWatch = {};
         trip.walkRefusal = {};
-        trip.walkRefusal = {};
         trip.bestDist = -1.0f;
         trip.legs = 0;
         trip.transportEntry = 0;

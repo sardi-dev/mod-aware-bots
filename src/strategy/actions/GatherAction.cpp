@@ -116,26 +116,30 @@ GameObject* GatherAction::FindGatherableNode()
 
 bool GatherAction::isUseful()
 {
-    _node = FindGatherableNode();
-    return _node != nullptr;
+    GameObject* node = FindGatherableNode();
+    _nodeGuid = node ? node->GetGUID() : 0;
+    return node != nullptr;
 }
 
 bool GatherAction::Execute(Event /*event*/)
 {
-    if (!_node)
-        _node = FindGatherableNode();
+    GameObject* node = _nodeGuid ? ObjectAccessor::GetGameObject(*bot, _nodeGuid) : nullptr;
+    if (!node)
+        node = FindGatherableNode();
 
-    if (!_node)
+    if (!node)
+    {
+        _nodeGuid = 0;
         return false;
-
-    GameObject* node = _node;
+    }
+    _nodeGuid = node->GetGUID();
 
     // Walk to the node first; harvest once it is in reach.
     if (!bot->IsWithinDistInMap(node, INTERACTION_DISTANCE))
     {
         if (!node->IsInWorld() || node->GetMapId() != bot->GetMapId())
         {
-            _node = nullptr;
+            _nodeGuid = 0;
             return false;
         }
 
@@ -154,7 +158,7 @@ bool GatherAction::Execute(Event /*event*/)
         return MoveTo(node->GetMapId(), x, y, z, false, false, false, true);
     }
 
-    _node = nullptr;
+    _nodeGuid = 0;
 
     // Re-validate immediately before harvesting: another bot may have taken it during the walk.
     GatheringNode info;

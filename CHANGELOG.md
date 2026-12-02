@@ -279,6 +279,13 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Pre-build review fixes for build 72** (2026-12-01)
+  - Summary: a disenchant run casts its items in turn (the 90 s look gap applied inside a run); a bot that logs out
+    gives its fast walk place back; door names match effect words only at the start of a name part ("ember" no longer
+    matches "Chamber"); malloc_trim waits while more than 300 MiB is swapped out; the first rank money compares as
+    64 bit; the gather action keeps the node's guid instead of a pointer across ticks; a duplicated line removed.
+  - Why: the step 4b review of everything merged since build 71 found them before they went live (the gather pointer
+    was older: a node that despawned between ticks could be read after it was freed).
 - **Quest trips stop standing at a quest giver and at refused route points** (2026-12-01)
   - Summary: (1) The quest-giver detour of a quest walk gives up on a giver after 3 visits that took and handed in nothing, or after 90 s of walking to it, and leaves it alone for 10 minutes, so the trip's own walk runs (one `[QUEST] ... leaves quest giver ... alone` line per giver). (2) A move that the core reports as running but that has not changed the bot's position for 15 s is cleared and recomputed, and the stuck rule sees the bot again (`stale_resets` on the give-up lines). (3) The route walk of a travel-graph trip skips a route point that the bot stands within 60 yd of and has been refused a path to for 15 s, and goes on with the next point (one `[ROAMTRIP] ... walk-skip` line per skip); far points are left to the 120 s stall rule. (4) The give-up and stillness lines now name the exit MoveFarTo took last (`exit=`), how often it ran (`calls=`), the stale resets, the detour ticks and the core's moving flag. Pure rules in `QuestGiverDetourPolicy.h`, `StaleMovePolicy.h`, `RouteWalkPolicy.h` and `MoveFarTrace.h` with tests (BT-789, BT-790).
   - Why: In the quest log of 2026-12-01 (01:30 to 11:08) 168 of 275 "stood still" hand-in give-ups on one map had `path_type=-1`, which means only that the leg, direct or early exits ran (they never write it), not that no path was computed. 22 percent of those bots stood within 3 yd of a quest giver (9 percent of the others), the same spot trip after trip, and 637 route walk stalls ended hand-in and travel trips, 464 of them within 100 yd of the point the bot was sent to.

@@ -339,8 +339,31 @@ PlayerbotAI::PlayerbotAI(Player* bot)
 
 std::set<std::string> PlayerbotAI::unsecuredCommands;
 
+namespace
+{
+// BT-813: the fast walk places (FastWalkBudget.h), shared by all bots; the destructor gives a held place back.
+std::mutex& FastWalkLock()
+{
+    static std::mutex lock;
+    return lock;
+}
+
+FastWalkBudget::Budget& FastWalks()
+{
+    static FastWalkBudget::Budget budget;
+    return budget;
+}
+}  // namespace
+
 PlayerbotAI::~PlayerbotAI()
 {
+    // A bot that logs out mid-walk frees its place at once instead of after FastWalkBudget::HOLD_MS
+    if (fastWalkHeld && bot)
+    {
+        std::lock_guard<std::mutex> guard(FastWalkLock());
+        FastWalks().Release(bot->GetGUID());
+    }
+
     for (uint8 i = 0; i < BOT_STATE_MAX; i++)
     {
         if (_engines[i])
@@ -1895,15 +1918,13 @@ bool PlayerbotAI::AllowActive(ActivityType activityType)
         bool const walking = walk && walk->farActive;
         if (walking || fastWalkHeld)
         {
-            static std::mutex fastWalkLock;
-            static FastWalkBudget::Budget fastWalks;
-            std::lock_guard<std::mutex> guard(fastWalkLock);
+            std::lock_guard<std::mutex> guard(FastWalkLock());
             if (!walking)
             {
-                fastWalks.Release(bot->GetGUID());
+                FastWalks().Release(bot->GetGUID());
                 fastWalkHeld = false;
             }
-            else if (fastWalks.Claim(bot->GetGUID(), getMSTime()))
+            else if (FastWalks().Claim(bot->GetGUID(), getMSTime()))
             {
                 fastWalkHeld = true;
                 return true;

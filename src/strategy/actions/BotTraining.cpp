@@ -301,8 +301,8 @@ uint32 BotTraining::LearnAffordable(PlayerbotAI* botAI, Player* bot, Creature* t
         // The money a player would keep for repairs and travel stays untouched, as in TrainerAction::Learn. A first rank
         // (10 copper) is paid from the bot's own money whatever the reserve says (ProfessionTrainerPolicy::Affordable).
         uint32 const cost = uint32(std::floor(trainerSpell.spellCost * discount));
-        uint32 const freeMoney = firstRank ? bot->GetMoney() : botAI->GetAiObjectContext()->GetValue<uint32>("free money for",
-            int32(NeedMoneyFor::spells))->Get();
+        uint64 const freeMoney = firstRank ? bot->GetMoney() : uint64(botAI->GetAiObjectContext()->GetValue<uint32>("free money for",
+            int32(NeedMoneyFor::spells))->Get());
         if (freeMoney < cost)
             continue;
 

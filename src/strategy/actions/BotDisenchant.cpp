@@ -115,7 +115,8 @@ Item* BotDisenchant::FindCandidate(PlayerbotAI* botAI, Player* bot)
             return nullptr;
         if (state.candidate && DisenchantPolicy::ElapsedMs(state.candidateAtMs, now) < CANDIDATE_CACHE_MS)
             return bot->GetItemByGuid(state.candidate);
-        if (!DisenchantPolicy::MayLook(state.lookedBefore, state.lastLookMs, now))
+        // Inside a run the candidate cache already spaces the looks; the 90 s gap is for idle bots.
+        if (!state.inRun && !DisenchantPolicy::MayLook(state.lookedBefore, state.lastLookMs, now))
             return nullptr;
         // Between runs the bot waits; inside a run it goes on until its casts or failures run out.
         if (!state.inRun && !DisenchantPolicy::MayStartRun(state.ranBefore, state.lastRunEndMs, now))
