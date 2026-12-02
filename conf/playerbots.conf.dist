@@ -2427,6 +2427,21 @@ AiPlayerbot.MemoryTrim.FirstMinutes = 10
 # Default: 30
 AiPlayerbot.MemoryTrim.IntervalMinutes = 30
 
+# At startup the travel caches read the area of about 600 flight master and innkeeper spawns. The full lookup creates each
+# spawn's grid (terrain, vmap tile and navmesh tile: 884 MB at the peak and 16.5 s). With this on, the module reads the terrain
+# file and the vmap tile of each spawn's tile itself, answers, and drops both again (BT-823). The answers are the core's own
+# (same terrain area flag, same WMO test), and the module proves it on every start: the full lookup runs on the first
+# SelfCheckSpawns spawns and on one spawn per zone whose area came from a WMO (inns, Undercity, Dalaran); one difference
+# switches to the full lookup for every spawn and logs a warning, so the result never changes, only the cost does. The log
+# line ">> Travel destination areas" shows the counts. With 0 the full lookup is used for every spawn (the old behaviour).
+# Default: 1
+AiPlayerbot.Travel.VMapAreaLookup.Enable = 1
+
+# Spawns the full lookup is compared on first (each loads its whole grid). 0 keeps only the one-per-WMO-zone check.
+# Once a deploy has logged "0 differ", a smaller number saves the memory those grids take.
+# Default: 40
+AiPlayerbot.Travel.VMapAreaLookup.SelfCheckSpawns = 40
+
 # A random placement (RandomTeleportToLocs) is a draw among destinations that all suit the bot, and every grid a bot stands in
 # keeps its creatures, navmesh and vmap tiles in memory (about 10 MiB a grid). With this on, the draw leans mildly toward a
 # destination in a grid that other bots already use: a grid with three bots or more weighs 1 + OccupiedBonusPercent / 100

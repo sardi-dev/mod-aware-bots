@@ -16,7 +16,9 @@
 #include "DBCEnums.h"
 #include "DBCStores.h"
 #include "DBCStructure.h"
+#include "DestinationAreaPolicy.h"
 #include "Field.h"
+#include "IVMapManager.h"
 #include "GameObjectData.h"
 #include "CellImpl.h"
 #include "Log.h"
@@ -37,6 +39,7 @@
 #include "SharedValueContext.h"
 #include "Timer.h"
 #include "TravelNode.h"
+#include "VMapFactory.h"
 #include "World.h"
 
 #include <algorithm>
@@ -44,6 +47,7 @@
 #include <cstdlib>
 #include <iterator>
 #include <limits>
+#include <map>
 #include <numeric>
 #include <random>
 #include <set>
@@ -271,6 +275,212 @@ namespace
         std::unordered_map<uint64, std::array<uint16, 256>> _grids;
     };
 
+    // BT-823: the area of a flight master or innkeeper spawn without creating its grid.
+    //
+    // Map::GetAreaId on a fresh grid loads the terrain file, the vmap tile with its models and the navmesh tile of the
+    // grid; for the ~600 flight master, innkeeper and banker spawns that was 884 MB at the startup peak and 16.5 s
+    // (heaptrack, 2026-12-01), all for one number per spawn. The number needs the terrain (its area flag and its height) and
+    // the vmap tile (the WMO a point stands in: inns, Undercity, Dalaran), nothing else, so this reads those two for each
+    // tile, answers every spawn of the tile and drops both again. It is Map::GetAreaFlag and Map::GetAreaInfo, step for
+    // step, and DestinationAreaPolicy.h holds the two rules that decide.
+    //
+    // A startup check keeps it honest: the full Map::GetAreaId runs on the first spawns and on one spawn per zone whose
+    // answer came from a WMO, and one difference drops every quick answer, so the caller falls back to the full lookup as
+    // before. A grid that already exists (the core owns its tiles) is never touched either.
+    class QuickAreaIndex
+    {
+    public:
+        struct Query
+        {
+            uint32 spawn;
+            uint32 mapId;
+            float x;
+            float y;
+            float z;
+        };
+
+        void Build(std::vector<Query> const& queries, uint32 selfCheckSpawns)
+        {
+            uint32 const startedAt = getMSTime();
+
+            // Tiles in map order, so the vmap tree of a map stays loaded from its first tile to its last.
+            std::map<uint64, std::vector<std::size_t>> byTile;
+            for (std::size_t i = 0; i < queries.size(); ++i)
+            {
+                Query const& query = queries[i];
+                if (!Skyfire::IsValidMapCoord(query.x, query.y))
+                    continue;
+
+                GridCoord const p = Skyfire::ComputeGridCoord(query.x, query.y);
+                byTile[TileKey(query.mapId, (MAX_NUMBER_OF_GRIDS - 1) - p.x_coord, (MAX_NUMBER_OF_GRIDS - 1) - p.y_coord)]
+                    .push_back(i);
+            }
+
+            VMAP::IVMapManager* const vmaps = VMAP::VMapFactory::createOrGetVMapManager();
+            std::string const vmapPath = sWorld->GetDataPath() + "vmaps";
+
+            struct LoadedTile
+            {
+                bool loaded = false;
+                uint32 mapId = 0;
+                uint32 gx = 0;
+                uint32 gy = 0;
+            } previous;
+
+            auto unload = [&](LoadedTile& tile)
+            {
+                if (tile.loaded)
+                    vmaps->unloadMap(tile.mapId, tile.gx, tile.gy);
+                tile.loaded = false;
+            };
+
+            for (auto const& [key, indexes] : byTile)
+            {
+                uint32 const mapId = uint32(key >> 16);
+                uint32 const gx = uint32((key >> 8) & 0xFF);
+                uint32 const gy = uint32(key & 0xFF);
+
+                Map* map = sMapMgr->CreateBaseMap(mapId);
+                // A grid that exists already holds its own terrain and vmap tile, and the vmap manager counts a tile once:
+                // loading and dropping it here would pull it out from under the grid. Those spawns keep the full lookup.
+                if (!map || !map->IsRemovalGrid(queries[indexes.front()].x, queries[indexes.front()].y))
+                    continue;
+
+                // The next tile of the same map loads before the previous one drops, so the map's vmap tree (its tree file
+                // and model table, rebuilt on every first tile) is built once per map, not once per tile.
+                if (previous.loaded && previous.mapId != mapId)
+                    unload(previous);
+
+                LoadedTile current;
+                current.mapId = mapId;
+                current.gx = gx;
+                current.gy = gy;
+                current.loaded = vmaps->loadMap(vmapPath.c_str(), mapId, gx, gy) != VMAP::VMAP_LOAD_RESULT_IGNORED;
+
+                // Map::LoadMap's file name. A missing file loads as an empty GridMap (area 0, no height), as in the core.
+                char path[1024];
+                snprintf(path, sizeof(path), "%smaps/%04u_%02u_%02u.map", sWorld->GetDataPath().c_str(), mapId, gx, gy);
+                GridMap terrain;
+                terrain.loadData(path);
+
+                for (std::size_t index : indexes)
+                    _areas[queries[index].spawn] = Resolve(terrain, vmaps, queries[index]);
+
+                unload(previous);
+                previous = current;
+                ++_tiles;
+            }
+            unload(previous);
+
+            uint32 const buildMs = GetMSTimeDiffToNow(startedAt);
+            DestinationArea::Tally const tally = SelfCheck(queries, selfCheckSpawns);
+
+            if (!tally.Trusted())
+            {
+                for (DestinationArea::Mismatch const& m : tally.First())
+                    SF_LOG_WARN("playerbots", "Travel: spawn %u has area %u by the full lookup but %u by the vmap-only lookup",
+                                m.spawn, m.fullArea, m.quickArea);
+                SF_LOG_WARN("playerbots", ">> Travel destination areas: the vmap-only lookup differs from the full one on "
+                                          "%u of %u checked spawns, so every spawn uses the full lookup",
+                            tally.Mismatches(), tally.Compared());
+                _areas.clear();
+                return;
+            }
+
+            SF_LOG_INFO("playerbots", ">> Travel destination areas: %u of %u spawns on %u tiles by the vmap-only lookup in "
+                                      "%u ms (%u left to the full lookup); self-check %u compared, 0 differ",
+                        uint32(_areas.size()), uint32(queries.size()), _tiles, buildMs,
+                        uint32(queries.size() - _areas.size()), tally.Compared());
+        }
+
+        bool TryGet(uint32 spawn, uint32& areaId) const
+        {
+            auto itr = _areas.find(spawn);
+            if (itr == _areas.end())
+                return false;
+
+            areaId = itr->second.areaId;
+            return true;
+        }
+
+    private:
+        struct Answer
+        {
+            uint32 areaId = 0;
+            bool fromModel = false;
+        };
+
+        static uint64 TileKey(uint32 mapId, uint32 gx, uint32 gy)
+        {
+            return (uint64(mapId) << 16) | (uint64(gx) << 8) | uint64(gy);
+        }
+
+        // Map::GetAreaFlag with the grid's terrain in hand: the WMO area when the vmap has one at the point and the
+        // terrain does not stand between it and the point (Map::GetAreaInfo), else the terrain's area flag.
+        static Answer Resolve(GridMap const& terrain, VMAP::IVMapManager* vmaps, Query const& query)
+        {
+            bool haveModelArea = false;
+            uint16 modelAreaBit = 0;
+
+            float modelZ = query.z;
+            uint32 flags = 0;
+            int32 adtId = 0;
+            int32 rootId = 0;
+            int32 groupId = 0;
+            if (vmaps->getAreaInfo(query.mapId, query.x, query.y, modelZ, flags, adtId, rootId, groupId) &&
+                !DestinationArea::TerrainHidesModel(query.z, terrain.getHeight(query.x, query.y), modelZ))
+            {
+                WMOAreaTableEntry const* wmo = GetWMOAreaTableEntryByTripple(rootId, adtId, groupId);
+                AreaTableEntry const* wmoArea = wmo ? GetAreaEntryByAreaID(wmo->areaId) : nullptr;
+                if (wmoArea)
+                {
+                    haveModelArea = true;
+                    modelAreaBit = wmoArea->m_AreaBit;
+                }
+            }
+
+            Answer answer;
+            answer.areaId = Map::GetAreaIdByAreaFlag(
+                DestinationArea::PickAreaFlag(haveModelArea, modelAreaBit, terrain.getArea(query.x, query.y)), query.mapId);
+            answer.fromModel = haveModelArea;
+            return answer;
+        }
+
+        // The full Map::GetAreaId, as PrepareDestinationCache called it before: one throw-away call to create the grid
+        // and load its vmap tile (#703), the second is the answer.
+        DestinationArea::Tally SelfCheck(std::vector<Query> const& queries, uint32 firstCount) const
+        {
+            DestinationArea::CheckPlan plan(firstCount);
+            DestinationArea::Tally tally;
+            uint32 asked = 0;
+
+            for (Query const& query : queries)
+            {
+                auto itr = _areas.find(query.spawn);
+                if (itr == _areas.end())
+                    continue;
+
+                AreaTableEntry const* area = GetAreaEntryByAreaID(itr->second.areaId);
+                uint32 const zone = area ? (area->m_ParentAreaID ? area->m_ParentAreaID : area->m_ID) : 0;
+                if (!plan.Wants(asked++, itr->second.fromModel, (uint64(query.mapId) << 32) | zone))
+                    continue;
+
+                Map* map = sMapMgr->CreateBaseMap(query.mapId);
+                if (!map)
+                    continue;
+
+                map->GetAreaId(query.x, query.y, query.z);
+                tally.Record(query.spawn, map->GetAreaId(query.x, query.y, query.z), itr->second.areaId);
+            }
+
+            return tally;
+        }
+
+        std::unordered_map<uint32, Answer> _areas;
+        uint32 _tiles = 0;
+    };
+
+
 
 }
 
@@ -438,6 +648,38 @@ void TravelMgr::PrepareZone2LevelBracket()
                     "flight destinations by zone level.");
 }
 
+namespace
+{
+    // The spawns whose area PrepareDestinationCache reads through Map::GetAreaId: flight masters and innkeepers on
+    // continents, minus the entries it skips. Never fewer than the loop asks for (a spawn listed here and skipped later only
+    // costs one lookup); the grind and banker arms never ask. Off with AiPlayerbot.Travel.VMapAreaLookup.Enable = 0.
+    void BuildQuickAreas(QuickAreaIndex& index)
+    {
+        if (!sConfigMgr->GetBoolDefault("AiPlayerbot.Travel.VMapAreaLookup.Enable", true))
+            return;
+
+        std::vector<QuickAreaIndex::Query> queries;
+        for (auto const& itr : sObjectMgr->GetAllCreatureData())
+        {
+            CreatureData const& data = itr.second;
+            CreatureTemplate const* creatureTemplate = sObjectMgr->GetCreatureTemplate(data.id);
+            if (!creatureTemplate || (creatureTemplate->npcflag & UNIT_NPC_FLAG_BANKER))
+                continue;
+
+            if (!((creatureTemplate->npcflag | data.npcflag) & (UNIT_NPC_FLAG_FLIGHTMASTER | UNIT_NPC_FLAG_INNKEEPER)))
+                continue;
+
+            MapEntry const* mapEntry = sMapStore.LookupEntry(data.mapid);
+            if (!mapEntry || mapEntry->IsDungeon() || mapEntry->IsBattlegroundOrArena())
+                continue;
+
+            queries.push_back({itr.first, uint32(data.mapid), data.posX, data.posY, data.posZ});
+        }
+
+        index.Build(queries, uint32(sConfigMgr->GetIntDefault("AiPlayerbot.Travel.VMapAreaLookup.SelfCheckSpawns", 40)));
+    }
+}
+
 void TravelMgr::PrepareDestinationCache()
 {
     uint32 const maxLevel = sWorld->getIntConfig(CONFIG_MAX_PLAYER_LEVEL);
@@ -453,6 +695,9 @@ void TravelMgr::PrepareDestinationCache()
     std::map<uint32, std::map<uint32, std::vector<WorldLocation>>> tempCreatureCache;
     // #703: terrain-only area ids for the CREATURES arm (see TerrainAreaCache); freed when this function returns.
     TerrainAreaCache terrainAreas;
+    // BT-823: the areas of the flight master and innkeeper spawns, read from the terrain file and the vmap tile only.
+    QuickAreaIndex quickAreas;
+    BuildQuickAreas(quickAreas);
 
     for (auto const& itr : sObjectMgr->GetAllCreatureData())
     {
@@ -625,8 +870,13 @@ void TravelMgr::PrepareDestinationCache()
         // so the first lookup on a fresh grid misses WMO areas (Undercity, Dalaran inns...). Before #703 the grind
         // arm had already created almost every grid; now it no longer does, so warm the grid with one throw-away
         // lookup and take the second, which is what this arm effectively saw before.
-        map->GetAreaId(x, y, z);
-        AreaTableEntry const* area = GetAreaEntryByAreaID(map->GetAreaId(x, y, z));
+        uint32 areaId = 0;
+        if (!quickAreas.TryGet(spawnGuid, areaId))
+        {
+            map->GetAreaId(x, y, z);
+            areaId = map->GetAreaId(x, y, z);
+        }
+        AreaTableEntry const* area = GetAreaEntryByAreaID(areaId);
         if (!area)
             continue;
 
