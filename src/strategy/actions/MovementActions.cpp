@@ -6,6 +6,7 @@
 #include "MovementActions.h"
 
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <iomanip>
 #include <string>
@@ -13,6 +14,7 @@
 #include <unordered_map>
 
 #include "DoorPathMath.h"
+#include "PathGatePolicy.h"
 #include "DropLinkPolicy.h"
 #include "Event.h"
 #include "FleeManager.h"
@@ -120,6 +122,12 @@ void RefreshBotLiquidMovementFlags(Player* bot)
              !bot->HasAuraType(SPELL_AURA_WATER_WALK))
         bot->SetSwim(true);
 }
+
+// BT-853: the policy header mirrors the core's path type bits so it needs no game headers.
+static_assert(PathGatePolicy::TYPE_NORMAL == PATHFIND_NORMAL && PathGatePolicy::TYPE_SHORTCUT == PATHFIND_SHORTCUT &&
+              PathGatePolicy::TYPE_INCOMPLETE == PATHFIND_INCOMPLETE && PathGatePolicy::TYPE_NOPATH == PATHFIND_NOPATH &&
+              PathGatePolicy::TYPE_NOT_USING_PATH == PATHFIND_NOT_USING_PATH && PathGatePolicy::TYPE_SHORT == PATHFIND_SHORT,
+              "PathGatePolicy path type bits differ from the core's PathType");
 
 namespace
 {
@@ -411,7 +419,8 @@ bool MovementAction::ReachCombatTo(Unit* target, float distance)
     moveRefusal = "";
     bool const moved = MoveTo(target->GetMapId(), endPos.x, endPos.y, endPos.z, false, false, false, false,
         MovementPriority::MOVEMENT_COMBAT, true);
-    reachFailure = moved ? "" : (moveRefusal[0] ? moveRefusal : "move refused");
+    // BT-853: every MoveTo branch names its refusal; this text stays only for a branch that was added without one.
+    reachFailure = moved ? "" : (moveRefusal[0] ? moveRefusal : "move refused without a recorded gate");
     return moved;
 }
 
@@ -522,6 +531,13 @@ bool MovementAction::MoveTo(WorldObject* target, float distance, MovementPriorit
     return MoveTo(target->GetMapId(), dx, dy, dz, false, false, false, false, priority);
 }
 
+bool MovementAction::RefuseWithDetail(char const* why, char const* detail)
+{
+    std::snprintf(moveRefusalDetail, sizeof(moveRefusalDetail), "%s (%s)", why, detail);
+    moveRefusal = moveRefusalDetail;
+    return false;
+}
+
 bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, bool react, bool normal_only,
     bool exact_waypoint, MovementPriority priority, bool lessDelay, bool backwards)
 {
@@ -609,8 +625,8 @@ bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, 
                 {
                     PathGenerator gen(bot);
                     gen.CalculatePath(x, y, z, false);
-                    if (!PathTypeIsWalkable(gen, bot))
-                        return Refuse("path not walkable");
+                    if (PathGatePolicy::Gate const gate = PathGateOf(gen, bot); gate != PathGatePolicy::Gate::OPEN)
+                        return RefuseWithDetail("path not walkable", PathGatePolicy::GateText(gate));
                     checked = gen.GetPath();
                 }
                 else
@@ -665,7 +681,11 @@ bool MovementAction::MoveTo(uint32 mapId, float x, float y, float z, bool idle, 
         Movement::PointsArray path = SearchForBestPath(x, y, z, modifiedZ, sPlayerbotAIConfig->maxMovementSearchTime, normal_only);
         if (modifiedZ == INVALID_HEIGHT || path.empty())
         {
-            return Refuse("no ground height or no path found near the spot");
+            // BT-853: the first candidate's gate and path type bits, so the next log line says which check refused. Only
+            // values from a short list, so the reports still group the lines by reason.
+            char detail[sizeof(moveRefusalDetail)];
+            std::snprintf(detail, sizeof(detail), "%s, type 0x%x", PathGatePolicy::GateText(searchGate), searchPathType);
+            return RefuseWithDetail("no ground height or no path found near the spot", detail);
         }
         float distance = bot->GetExactDist(x, y, modifiedZ);
         if (distance > 0.01f)
@@ -1152,19 +1172,25 @@ const Movement::PointsArray MovementAction::SearchForBestPath(float x, float y, 
     gen.CalculatePath(startX, startY, startZ, x, y, tempZ);
     Movement::PointsArray result = gen.GetPath();
     float min_length = BotPathLength(gen);
+    // BT-853: the first candidate names the refusal when none of them is walkable.
+    searchGroundFound = tempZ > INVALID_HEIGHT;
+    searchPathType = uint32(gen.GetPathType());
+    PathGatePolicy::Gate const baseGate = PathGateOf(gen, bot);
+    bool const baseWalkable = baseGate == PathGatePolicy::Gate::OPEN;
+    searchGate = PathGatePolicy::RefusalGate(searchGroundFound, baseGate);
     // #747 (diverges from AC :1709-1748): AC tests the type with a bitmask, which also accepts NORMAL|NOPATH,
     // NORMAL|SHORT and the NOT_USING_PATH shortcuts (the core ORs those bits onto the type - PathGenerator.cpp:111,
     // 280, 617, 623 here, AC core MovementGenerators/PathGenerator.cpp:686-692). MoveTo then calls MovePoint, the
     // core re-runs PathGenerator, rejects on the NOPATH bit and glides the bot in a straight line through terrain
     // (Twin Peaks flag carriers crossing the river and the mid basin in the air, wave 19). A real NORMAL or
     // INCOMPLETE path passes exactly as before. A destination in liquid has one candidate z, the bed (#747).
-    if (PathTypeIsWalkable(gen, bot) && (destInLiquid || std::abs(tempZ - z) < 0.5f))
+    if (baseWalkable && (destInLiquid || std::abs(tempZ - z) < 0.5f))
     {
         modified_z = tempZ;
         return result;
     }
     // Start searching
-    if (PathTypeIsWalkable(gen, bot))
+    if (baseWalkable)
     {
         modified_z = tempZ;
         found = true;
@@ -1238,43 +1264,42 @@ const Movement::PointsArray MovementAction::SearchForBestPath(float x, float y, 
 // which are the one legitimate source of a long airborne segment.
 namespace
 {
-    bool SegmentLeavesSurface(Map const* map, Unit const* unit, G3D::Vector3 const& a, G3D::Vector3 const& b)
+    PathGatePolicy::Gate SegmentGate(Map const* map, Unit const* unit, G3D::Vector3 const& a, G3D::Vector3 const& b)
     {
         float const len = (b - a).length();
         if (len <= 8.0f)
-            return false;
+            return PathGatePolicy::Gate::OPEN;
         for (float d = 0.0f; d <= len; d += 4.0f)
         {
             G3D::Vector3 const p = a + (b - a) * (d / len);
             float ground = INVALID_HEIGHT;
             float const surface = map->GetWaterOrGroundLevel(p.x, p.y, p.z, &ground, false);
             if (surface > INVALID_HEIGHT && p.z - surface > 3.0f)  // through the air
-                return true;
+                return PathGatePolicy::Gate::SEGMENT_IN_AIR;
             if (ground > INVALID_HEIGHT && ground - p.z > 3.0f)  // under a floor (water between bed and surface is fine)
-                return true;
+                return PathGatePolicy::Gate::SEGMENT_UNDER_FLOOR;
             // Map::GetHeight only reports the ADT surface for a point at or above it, so a point already under the
             // terrain comes back with no ground at all: ask the grid directly.
             float const terrain = BotGridHeight(map, p.x, p.y);
             if (terrain > INVALID_HEIGHT && terrain - p.z > 3.0f)  // through the terrain
-                return true;
+                return PathGatePolicy::Gate::SEGMENT_IN_TERRAIN;
         }
-        return false;
+        return PathGatePolicy::Gate::OPEN;
     }
 }
 
-bool MovementAction::PathTypeIsWalkable(PathGenerator const& gen, Unit const* unit)
+PathGatePolicy::Gate MovementAction::PathGateOf(PathGenerator const& gen, Unit const* unit)
 {
     PathType const type = gen.GetPathType();
-    if (!(type & (PATHFIND_NORMAL | PATHFIND_INCOMPLETE)))
-        return false;
-    if (type & (PATHFIND_NOPATH | PATHFIND_SHORT))
-        return false;
+    if (PathGatePolicy::Gate const typeGate = PathGatePolicy::GateOfType(uint32(type));
+        typeGate != PathGatePolicy::Gate::OPEN)
+        return typeGate;
 
     // no navmesh for this map (or pathfinding switched off for the unit): the shortcut is all there is, as on AC
     if ((type & PATHFIND_NOT_USING_PATH) &&
         (unit->HasUnitState(UNIT_STATE_IGNORE_PATHFINDING) ||
          !MMAP::MMapFactory::createOrGetMMapManager()->GetNavMesh(unit->GetMapId(), unit->GetTerrainSwaps())))
-        return true;
+        return PathGatePolicy::Gate::OPEN;
 
     // #747 (map 726, see SearchForBestPath): the swim shortcut is never the only way across a bed-only mesh, and the
     // core rides it as one straight segment above the water (the 3-yd sampling below let the ford glide through,
@@ -1284,7 +1309,7 @@ bool MovementAction::PathTypeIsWalkable(PathGenerator const& gen, Unit const* un
     if (type & PATHFIND_NOT_USING_PATH)
     {
         if (unit->GetMapId() == 726)
-            return false;
+            return PathGatePolicy::Gate::SHORTCUT_MAP;
 
         if (SurfaceSwimMap(unit->GetMapId()))
         {
@@ -1294,7 +1319,7 @@ bool MovementAction::PathTypeIsWalkable(PathGenerator const& gen, Unit const* un
                 ((shortcutMap->getLiquidStatus(unit->GetPositionX(), unit->GetPositionY(), unit->GetPositionZ(), MAP_ALL_LIQUIDS) &
                   (LIQUID_MAP_IN_WATER | LIQUID_MAP_UNDER_WATER)) ||
                  (shortcutMap->getLiquidStatus(end.x, end.y, end.z, MAP_ALL_LIQUIDS) & (LIQUID_MAP_IN_WATER | LIQUID_MAP_UNDER_WATER))))
-                return false;
+                return PathGatePolicy::Gate::SHORTCUT_IN_WATER;
         }
     }
 
@@ -1305,14 +1330,19 @@ bool MovementAction::PathTypeIsWalkable(PathGenerator const& gen, Unit const* un
     // fallback (within 4 yd of the tip centre) missed the tip corner the path parks the bot on (6.5 yd away), so both
     // teams stood on their pipe tips for the whole match (wave 31b DS 2v2, leftstart dist 29.5/32.9 = the corners).
     if (unit->GetMap()->IsBattleArena())
-        return true;
+        return PathGatePolicy::Gate::OPEN;
 
     Movement::PointsArray const& pts = gen.GetPath();
     Map const* map = unit->GetMap();
     for (size_t i = 1; i < pts.size(); ++i)
-        if (SegmentLeavesSurface(map, unit, pts[i - 1], pts[i]))
-            return false;
-    return true;
+        if (PathGatePolicy::Gate const gate = SegmentGate(map, unit, pts[i - 1], pts[i]); gate != PathGatePolicy::Gate::OPEN)
+            return gate;
+    return PathGatePolicy::Gate::OPEN;
+}
+
+bool MovementAction::PathTypeIsWalkable(PathGenerator const& gen, Unit const* unit)
+{
+    return PathGateOf(gen, unit) == PathGatePolicy::Gate::OPEN;
 }
 
 bool MovementAction::PathIsWalkable(float x, float y, float z)

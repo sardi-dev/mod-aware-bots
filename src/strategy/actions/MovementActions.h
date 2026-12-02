@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Action.h"
+#include "PathGatePolicy.h"
 #include "PlayerbotAIConfig.h"
 #include <cmath>
 #include <ctime>
@@ -93,10 +94,17 @@ protected:
 
     // BT-840: why the last MoveTo returned false (the reach action logs it); empty after a move that was launched.
     bool Refuse(char const* why) { moveRefusal = why; return false; }
+    // BT-853: the same with the numbers of the gate that closed the path (the text is copied into the action).
+    bool RefuseWithDetail(char const* why, char const* detail);
     char const* MoveRefusal() const { return moveRefusal; }
 
 private:
     char const* moveRefusal = "";
+    char moveRefusalDetail[192] = "";
+    // BT-853: what the first candidate of the last SearchForBestPath met (see PathGatePolicy.h).
+    PathGatePolicy::Gate searchGate = PathGatePolicy::Gate::OPEN;
+    bool searchGroundFound = false;
+    uint32 searchPathType = 0;
     char const* reachFailure = "";
     uint32 reachFailurePathType = 0;
     // BT-182: when this action last told the leader "All paths not in LOS".
@@ -104,6 +112,8 @@ private:
 
     const Movement::PointsArray SearchForBestPath(float x, float y, float z, float& modified_z, int maxSearchCount = 5, bool normal_only = false, float step = 8.0f);
     static bool PathTypeIsWalkable(PathGenerator const& gen, Unit const* unit);
+    // BT-853: PathTypeIsWalkable, naming the gate that said no (OPEN when it said yes).
+    static PathGatePolicy::Gate PathGateOf(PathGenerator const& gen, Unit const* unit);
     // #747 (map 726): lift path points that run along a river bed to just under the liquid surface; true if any moved.
     bool RaisePathToWaterSurface(Movement::PointsArray& path, float destZ) const;
     // #747 (map 726): the bed under a point in liquid (where the navmesh polygons are), else z; inLiquid says which.
