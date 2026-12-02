@@ -52,9 +52,11 @@ void StatsCollector::Reset()
 void StatsCollector::CollectItemStats(ItemTemplate const* proto)
 {
     // BT-851: ItemTemplate::IsRangedWeapon() is true for leather and mail armor on this core (see ItemDpsPolicy.h), and
-    // their delay of 0 made the damage per second NaN, so no leather or mail piece could be scored.
+    // their delay of 0 made the damage per second NaN, so no leather or mail piece could be scored; it also sent every melee
+    // weapon to the ranged bucket (BT-852), so the subclass decides here.
     ItemDpsPolicy::Bucket const dpsBucket =
-        ItemDpsPolicy::Classify(proto->Class == ITEM_CLASS_WEAPON, proto->IsRangedWeapon(), proto->Delay);
+        ItemDpsPolicy::Classify(proto->Class == ITEM_CLASS_WEAPON, ItemDpsPolicy::IsRangedWeaponSubclass(proto->SubClass),
+                                proto->Delay);
     if (dpsBucket == ItemDpsPolicy::Bucket::Ranged)
     {
         stats[STATS_TYPE_RANGED_DPS] += ItemDpsPolicy::DamagePerSecond(proto->DamageMin, proto->DamageMax, proto->Delay);

@@ -15,6 +15,18 @@ enum class Bucket
     Ranged,
 };
 
+// BT-852: the same core test put every melee weapon in the ranged bucket, so the melee classes weighed weapon damage at the
+// ranged weight. The module decides by subclass itself (bow 2, gun 3, crossbow 18), so it is right on a core with or
+// without the bracket fix.
+constexpr unsigned SUBCLASS_BOW = 2;
+constexpr unsigned SUBCLASS_GUN = 3;
+constexpr unsigned SUBCLASS_CROSSBOW = 18;
+
+inline bool IsRangedWeaponSubclass(unsigned subClass)
+{
+    return subClass == SUBCLASS_BOW || subClass == SUBCLASS_GUN || subClass == SUBCLASS_CROSSBOW;
+}
+
 inline Bucket Classify(bool isWeapon, bool coreSaysRanged, unsigned delayMs)
 {
     if (!isWeapon || delayMs == 0)

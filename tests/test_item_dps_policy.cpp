@@ -30,3 +30,14 @@ TEST(item_dps_value_is_finite)
     CHECK(ItemDpsPolicy::DamagePerSecond(100.0f, 300.0f, 2000) == 100.0f);
     CHECK(ItemDpsPolicy::DamagePerSecond(10.0f, 20.0f, 0) == 0.0f);
 }
+
+// BT-852: a sword or a staff is melee, a bow, gun or crossbow is ranged, whatever the core's own test says.
+TEST(item_dps_ranged_by_subclass_only)
+{
+    CHECK(ItemDpsPolicy::IsRangedWeaponSubclass(2));
+    CHECK(ItemDpsPolicy::IsRangedWeaponSubclass(3));
+    CHECK(ItemDpsPolicy::IsRangedWeaponSubclass(18));
+    CHECK(!ItemDpsPolicy::IsRangedWeaponSubclass(7));
+    CHECK(!ItemDpsPolicy::IsRangedWeaponSubclass(10));
+    CHECK(ItemDpsPolicy::Classify(true, ItemDpsPolicy::IsRangedWeaponSubclass(7), 2600) == ItemDpsPolicy::Bucket::Melee);
+}
