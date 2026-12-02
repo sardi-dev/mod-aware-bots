@@ -62,6 +62,7 @@
 #include "BotLfg.h"
 #include "PlayerbotOperation.h"
 #include "PlayerbotWorldThreadProcessor.h"
+#include "WorldThreadPolicy.h"
 #include "BotGuilds.h"
 #include "LikingStore.h"
 #include "SocialOffers.h"
@@ -1091,6 +1092,9 @@ bool RandomTeleportToLocs(Player* bot, std::vector<WorldLocation> const& locs, b
 
         bot->GetMotionMaster()->Clear();
         botAI->Reset(true);
+        // A placement now comes one tick after the revive or the decision, so the bot may be in a fight; its guardians
+        // keep the combat otherwise (see BattleGroundJoinAction.cpp, the join).
+        bot->CombatStopWithPets(true);
         bot->RemoveAurasWithInterruptFlags(
             SpellAuraInterruptFlags(AURA_INTERRUPT_FLAG_TELEPORTED | AURA_INTERRUPT_FLAG_CHANGE_MAP));
         bot->TeleportTo(loc.GetMapId(), x, y, z, 0.0f);
@@ -1207,9 +1211,15 @@ public:
             return false;
 
         // The idle bot rules of ProcessBot held when the placement was asked for; the bot kept playing for a tick. A
-        // revive placement has no such rule (a grouped dead bot is placed too) and RandomTeleportToLocs checks the rest.
-        if (m_kind != PlacementKind::Grind && (bot->GetGroup() || bot->IsInCombat() || bot->GetInstanceId()))
+        // revive placement has no such rule, and RandomTeleportToLocs refuses a group member and moves a leader.
+        if (WorldThreadPolicy::DropsIdlePlacement(m_kind == PlacementKind::Grind, bot->IsInCombat(), bot->GetInstanceId() != 0))
+        {
+            // The caller scheduled the full teleport interval (days) for a higher batch bot that was handed over as
+            // placed: ask for the regular teleport soon instead, or the bot would stay at its creation spot.
+            if (m_kind == PlacementKind::HigherBatch)
+                sRandomPlayerbotMgr->ScheduleTeleport(bot->GetGUIDLow(), 0);
             return false;
+        }
 
         switch (m_kind)
         {
@@ -1242,8 +1252,9 @@ bool DeferPlacement(Player* bot, PlacementKind kind)
     if (PlayerbotWorldThreadProcessor::OnWorldThread())
         return false;
 
-    PlayerbotWorldThreadProcessor::instance().QueueOperation(std::make_unique<PlacementOperation>(bot->GetGUID(), kind));
-    return true;
+    // A full queue (its operation is dropped) leaves the placement to the caller, as before this hand-over existed.
+    return PlayerbotWorldThreadProcessor::instance().QueueOperation(
+        std::make_unique<PlacementOperation>(bot->GetGUID(), kind));
 }
 }   // namespace
 

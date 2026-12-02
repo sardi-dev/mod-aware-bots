@@ -17,6 +17,14 @@ inline bool RunsNow(ThreadId const& worldThread, ThreadId const& current, Thread
 {
     return worldThread == none || worldThread == current;
 }
+
+// A queued placement that was due for an idle bot is dropped when the bot is in a fight or an instance by the time the
+// world thread gets to it (a group is left to the placement itself: it refuses a member and moves a leader, as before).
+// A revive placement is never dropped by this rule.
+inline bool DropsIdlePlacement(bool revivePlacement, bool inCombat, bool inInstance)
+{
+    return !revivePlacement && (inCombat || inInstance);
+}
 }  // namespace WorldThreadPolicy
 
 #endif
