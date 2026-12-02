@@ -37,6 +37,7 @@
 #include "Group.h"
 #include "GroupMgr.h"
 #include "LFGMgr.h"
+#include "BotLfg.h"
 #include "MotionMaster.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
@@ -315,7 +316,7 @@ bool BGJoinAction::isUseful()
     // BT-409: the solo queue below adds the bot to the queue directly (it mirrors the tail of
     // HandleBattlemasterJoinOpcode), so it skipped the handler's ERR_LFG_CANT_USE_BATTLEGROUND check: a bot queued for
     // the Dungeon Finder or inside a finder dungeon could queue and be ported out of its run.
-    if (bot->isUsingLfg())
+    if (BotIsUsingLfg(bot))
         return false;
 
     if (bot->InArena())
@@ -543,7 +544,7 @@ bool BGJoinAction::canLeadArenaParty(uint8 arenaType)
 
     // Group::CanJoinBattlegroundQueue refuses the whole party for the leader alone (Group.cpp:2553, 2559).
     Battleground* bgTemplate = sBattlegroundMgr->GetBattlegroundTemplate(BATTLEGROUND_AA);
-    if (!bgTemplate || !bot->CanJoinToBattleground(bgTemplate) || bot->isUsingLfg())
+    if (!bgTemplate || !bot->CanJoinToBattleground(bgTemplate) || BotIsUsingLfg(bot))
         return false;
 
     return true;
@@ -597,7 +598,7 @@ bool BGJoinAction::gatherArenaParty(uint8 arenaType)
             continue;
 
         // The core refuses the party for any of these (Group.cpp:2553-2560); do not pull such a bot in.
-        if (!member->CanJoinToBattleground(bgTemplate) || member->isUsingLfg() || !member->HasFreeBattlegroundQueueId())
+        if (!member->CanJoinToBattleground(bgTemplate) || BotIsUsingLfg(member) || !member->HasFreeBattlegroundQueueId())
             continue;
 
         // .botscenario: a bg stage limits arena parties to its roster, as it already limits who self-queues.
@@ -778,7 +779,7 @@ bool BGJoinAction::JoinQueue(uint32 type)
                 return false;
 
             // the rest of Group::CanJoinBattlegroundQueue's per-member checks (the common ones ran above)
-            if (bot->isUsingLfg())
+            if (BotIsUsingLfg(bot))
                 return false;
             for (BattlegroundQueueTypeId rated : { BATTLEGROUND_QUEUE_2v2, BATTLEGROUND_QUEUE_3v3, BATTLEGROUND_QUEUE_5v5 })
                 if (bot->InBattlegroundQueueForBattlegroundQueueType(rated))
@@ -1011,9 +1012,9 @@ bool BGStatusAction::Execute(Event /*event*/)
 
         // PORT: LoA leaves every dungeon finder queue of the bot here; SkyFire's LFG has one queue per player, left only
         // while it is still a queue (leaving in a dungeon would pull the bot out of its group).
-        lfg::LfgState const lfgState = sLFGMgr->GetState(bot->GetGUID());
+        lfg::LfgState const lfgState = BotLfg()->GetState(bot->GetGUID());
         if (lfgState == lfg::LFG_STATE_ROLECHECK || lfgState == lfg::LFG_STATE_QUEUED || lfgState == lfg::LFG_STATE_PROPOSAL)
-            sLFGMgr->LeaveLfg(bot->GetGUID());
+            BotLfg()->LeaveLfg(bot->GetGUID());
 
         // AC modules/mod-playerbots/src/Ai/Base/Actions/BattleGroundJoinAction.cpp:1037: rebuild the
         // strategies when the bot accepts, so a bot grouped with a real player GAINS the battleground

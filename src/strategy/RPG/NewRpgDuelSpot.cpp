@@ -22,6 +22,7 @@
 #include "DBCStructure.h"
 #include "Group.h"
 #include "LFGMgr.h"
+#include "BotLfg.h"
 #include "Map.h"
 #include "ObjectAccessor.h"
 #include "MapManager.h"
@@ -93,7 +94,7 @@ bool InGroupWithRealPlayer(Player* bot)
 bool InQueueOrMatch(Player* bot)
 {
     return bot->InBattleground() || bot->InArena() || bot->InBattlegroundQueue() ||
-           sLFGMgr->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE;
+           BotLfg()->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE;
 }
 
 // #201 (PM reconciliation, SPEC amendment A7): same as the AC tree - a random point minD-maxD yd around the anchor, ground

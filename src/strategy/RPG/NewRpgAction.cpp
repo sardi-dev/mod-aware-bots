@@ -7,6 +7,7 @@
  */
 
 #include "NewRpgAction.h"
+#include "BotLfg.h"
 
 #include "BotScenario.h"
 #include "BotCompat_S.h"
@@ -759,7 +760,7 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
             bool leave = info.HasStatusPersisted(statusDuelSpotDuration) ||
                          data->spotIndex >= sPlayerbotAIConfig->duelSpots.size() || !sPlayerbotAIConfig->duelSpotEnable ||
                          bot->InBattleground() || bot->InArena() || bot->InBattlegroundQueue() ||
-                         sLFGMgr->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE;
+                         BotLfg()->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE;
             if (!leave)
             {
                 if (Group* group = bot->GetGroup())
@@ -786,7 +787,7 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
                                  "[DUELSPOT] leave %s spot=%u bg=%d arena=%d bgq=%d lfg=%d disabled=%d badidx=%d",
                                  bot->GetName().c_str(), data->spotIndex, bot->InBattleground() ? 1 : 0,
                                  bot->InArena() ? 1 : 0, bot->InBattlegroundQueue() ? 1 : 0,
-                                 sLFGMgr->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE ? 1 : 0,
+                                 BotLfg()->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE ? 1 : 0,
                                  sPlayerbotAIConfig->duelSpotEnable ? 0 : 1,
                                  data->spotIndex >= sPlayerbotAIConfig->duelSpots.size() ? 1 : 0);
                 info.ChangeToIdle();

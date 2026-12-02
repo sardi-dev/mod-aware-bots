@@ -6,6 +6,7 @@
 #include "Group.h"
 #include "LikingStore.h"
 #include "LFGMgr.h"
+#include "BotLfg.h"
 #include "ObjectAccessor.h"
 #include "PlayerbotAIConfig.h"
 #include "PlayerbotTextMgr.h"
@@ -168,7 +169,7 @@ namespace
             reason = DeclineReason::COMBAT;
         else if (bot->InBattleground())
             reason = DeclineReason::BATTLEGROUND;
-        else if (sLFGMgr->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE)
+        else if (BotLfg()->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE)
             reason = DeclineReason::QUEUED;
         else if (Map* map = bot->GetMap(); map && map->IsDungeon() && bot->GetMapId() != inviter->GetMapId())
             reason = DeclineReason::DUNGEON;

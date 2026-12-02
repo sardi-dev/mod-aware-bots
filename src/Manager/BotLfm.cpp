@@ -9,6 +9,7 @@
 #include "DBCStores.h"
 #include "Group.h"
 #include "LFGMgr.h"
+#include "BotLfg.h"
 #include "LfgActions.h"
 #include "LfgFill.h"
 #include "Log.h"
@@ -217,7 +218,7 @@ namespace
         if (bot->HasAura(lfg::LFG_SPELL_DUNGEON_DESERTER) || bot->HasAura(lfg::LFG_SPELL_DUNGEON_COOLDOWN))
             return false;
 
-        return sLFGMgr->GetState(bot->GetGUID()) == lfg::LFG_STATE_NONE;
+        return BotLfg()->GetState(bot->GetGUID()) == lfg::LFG_STATE_NONE;
     }
 
     std::unordered_set<uint32> BusyBots()
@@ -397,7 +398,7 @@ namespace
     bool AnswerHuman(Party& party, Player* player, time_t now)
     {
         Player* leader = sRandomPlayerbotMgr->GetPlayerBot(party.leader);
-        lfg::LFGDungeonData const* dungeon = sLFGMgr->GetLFGDungeon(party.dungeonId);
+        lfg::LFGDungeonData const* dungeon = BotLfg()->GetLFGDungeon(party.dungeonId);
         if (!leader || !dungeon || party.phase != BotLfm::Phase::RECRUIT || !IsHuman(player))
             return false;
 
@@ -590,7 +591,7 @@ namespace
             std::vector<lfg::LFGDungeonData const*> options;
             for (uint32 const id : settings.dungeons)
             {
-                lfg::LFGDungeonData const* dungeon = sLFGMgr->GetLFGDungeon(id);
+                lfg::LFGDungeonData const* dungeon = BotLfg()->GetLFGDungeon(id);
                 if (dungeon && dungeon->type == lfg::LFG_TYPE_DUNGEON && !dungeon->seasonal && !LfgFill::DungeonCoolingDown(id) &&
                     InLevelRange(*dungeon, leader->getLevel()) && GroupTravel::HasEntrance(dungeon->map) &&
                     !(dungeon->map == STOCKADE_MAP && leader->GetTeamId() == TEAM_HORDE))
@@ -744,7 +745,7 @@ namespace BotLfm
         {
             Party& party = *itr;
             Player* leader = sRandomPlayerbotMgr->GetPlayerBot(party.leader);
-            lfg::LFGDungeonData const* dungeon = sLFGMgr->GetLFGDungeon(party.dungeonId);
+            lfg::LFGDungeonData const* dungeon = BotLfg()->GetLFGDungeon(party.dungeonId);
             bool end = !leader || !leader->IsInWorld() || !dungeon;
 
             if (!end && party.phase != Phase::INSIDE)

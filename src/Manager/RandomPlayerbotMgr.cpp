@@ -59,6 +59,7 @@
 #include "Group.h"  // #830: CheckLfgQueue reads a queued premade's members
 #include "Helper.h"
 #include "LFGMgr.h"
+#include "BotLfg.h"
 #include "BotGuilds.h"
 #include "LikingStore.h"
 #include "SocialOffers.h"
@@ -810,7 +811,7 @@ bool RandomPlayerbotMgr::ProcessBot(Player* player)
     }
     if (idleBot)
     {
-        if (player->GetInstanceId() || player->GetGroup() || player->InArena() || player->inRandomLfgDungeon() || player->IsInFlight() || player->IsInCombat() || !player->IsAlive())
+        if (player->GetInstanceId() || player->GetGroup() || player->InArena() || BotInRandomLfgDungeon(player) || player->IsInFlight() || player->IsInCombat() || !player->IsAlive())
             return false;
 
         // issue #96: a bot can arrive in an enemy capital through paths that never consult the city
@@ -2006,15 +2007,15 @@ bool IsBotSafeForLevelReset(Player* bot)
     if (bot->IsInCombat())
         return false;
 
-    if (bot->InBattleground() || bot->InArena() || bot->inRandomLfgDungeon() || bot->InBattlegroundQueue())
+    if (bot->InBattleground() || bot->InArena() || BotInRandomLfgDungeon(bot) || bot->InBattlegroundQueue())
         return false;
 
-    if (sLFGMgr->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE)
+    if (BotLfg()->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE)
         return false;
 
     if (Group* group = bot->GetGroup())
     {
-        if (sLFGMgr->GetState(group->GetGUID()) != lfg::LFG_STATE_NONE)
+        if (BotLfg()->GetState(group->GetGUID()) != lfg::LFG_STATE_NONE)
             return false;
     }
 
@@ -4007,14 +4008,14 @@ void RandomPlayerbotMgr::CheckLfgQueue()
             continue;
 
         // PORT: SkyFire exposes one LFG state and dungeon selection per player, not LoA multi-queue data.
-        lfg::LfgState const gState = sLFGMgr->GetState(player->GetGUID());
+        lfg::LfgState const gState = BotLfg()->GetState(player->GetGUID());
         if (gState == lfg::LFG_STATE_NONE || gState >= lfg::LFG_STATE_DUNGEON)
             continue;
 
         {
-            for (uint32 const dungeonId : sLFGMgr->GetSelectedDungeons(player->GetGUID()))
+            for (uint32 const dungeonId : BotLfg()->GetSelectedDungeons(player->GetGUID()))
             {
-                lfg::LFGDungeonData const* dungeon = sLFGMgr->GetLFGDungeon(dungeonId);
+                lfg::LFGDungeonData const* dungeon = BotLfg()->GetLFGDungeon(dungeonId);
                 if (!dungeon)
                     continue;
 

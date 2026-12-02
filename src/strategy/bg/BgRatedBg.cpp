@@ -4,6 +4,7 @@
  */
 
 #include "BgRatedBg.h"
+#include "BotLfg.h"
 #include "BotScenario.h"
 
 // Playerbots.h/Player.h first: Battleground.h -> BattlegroundQueue.h -> RatedPvp.h needs BotGuid and the DBC/Item types.
@@ -155,7 +156,7 @@ bool PlayerbotRatedBg::CanLead(Player* bot)
         return false;
 
     // what Group::CanJoinBattlegroundQueue refuses for the leader (Group.cpp:2553-2564)
-    if (!bot->CanJoinToBattleground(tmpl) || bot->isUsingLfg() || !bot->HasFreeBattlegroundQueueId())
+    if (!bot->CanJoinToBattleground(tmpl) || BotIsUsingLfg(bot) || !bot->HasFreeBattlegroundQueueId())
         return false;
 
     RatedBgCensus& c = Census();
@@ -214,7 +215,7 @@ bool PlayerbotRatedBg::GatherAndQueue(Player* bot)
         if (GetBattlegroundBracketByLevel(tmpl->GetMapId(), member->getLevel()) != leaderBracket)
             continue;
 
-        if (!member->CanJoinToBattleground(tmpl) || member->isUsingLfg() || !member->HasFreeBattlegroundQueueId())
+        if (!member->CanJoinToBattleground(tmpl) || BotIsUsingLfg(member) || !member->HasFreeBattlegroundQueueId())
             continue;
 
         if (BotScenario::BgJoinBlocked(member))

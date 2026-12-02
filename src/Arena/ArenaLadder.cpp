@@ -35,6 +35,7 @@
 #include "Group.h"
 #include "GroupMgr.h"
 #include "LFGMgr.h"
+#include "BotLfg.h"
 #include "Log.h"
 #include "ObjectAccessor.h"
 #include "Player.h"
@@ -143,7 +144,7 @@ bool IsFreeBot(Player* bot)
     if (!map || map->Instanceable())
         return false;
 
-    if (bot->isUsingLfg() || sLFGMgr->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE)
+    if (BotIsUsingLfg(bot) || BotLfg()->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE)
         return false;
 
     if (bot->HasAura(lfg::LFG_SPELL_DUNGEON_DESERTER) || bot->HasAura(lfg::LFG_SPELL_DUNGEON_COOLDOWN))

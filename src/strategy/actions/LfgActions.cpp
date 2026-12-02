@@ -51,6 +51,7 @@
 #include "Event.h"
 #include "Group.h"
 #include "LFGMgr.h"
+#include "BotLfg.h"
 #include "LfgAnyLevelRequests.h"  // #702: any-level LFG bot fill (off by default)
 #include "LfgFill.h"
 #include "LfgFillPolicy.h"
@@ -180,17 +181,17 @@ uint32 LfgGetBotRoles(Player* bot) { return GetLfgRoles(bot); }
 bool LfgQueueBotNow(Player* bot, uint32 roleMask, std::set<uint32> const& dungeons)
 {
     // Same guard as :265 at the moment of the real call (the op ran one world tick later).
-    if (sLFGMgr->GetState(bot->GetGUID()) != LFG_STATE_NONE)
+    if (BotLfg()->GetState(bot->GetGUID()) != LFG_STATE_NONE)
         return false;
 
     std::string const gs = std::to_string(PlayerbotAI::GetMixedGearScore(bot, false, false));
     LfgDungeonSet dungeonSet = dungeons;  // JoinLfg takes the set by non-const reference
-    sLFGMgr->JoinLfg(bot, LfgRoles(roleMask), dungeonSet, gs);
+    BotLfg()->JoinLfg(bot, LfgRoles(roleMask), dungeonSet, gs);
 
     // #142 diagnostic (not in AC): JoinLfg's own result line is SF_LOG_DEBUG("lfg") and the test
     // servers log "lfg" at root level 5 (errors only), so report the outcome here. QUEUED (solo) or
     // ROLECHECK (bot leads a group) = joined; NONE = JoinLfg rejected it (SendLfgJoinResult code).
-    LfgState const after = sLFGMgr->GetState(bot->GetGUID());
+    LfgState const after = BotLfg()->GetState(bot->GetGUID());
     SF_LOG_INFO("playerbots", "Bot %s <%s>: LFG join result: %s (state %u, %u dungeon(s), roles 0x%X)",
                 BotGuid(bot->GetGUID()).ToString().c_str(), bot->GetName().c_str(),
                 after == LFG_STATE_NONE ? "REJECTED" : "JOINED", uint32(after), uint32(dungeons.size()), roleMask);
@@ -212,7 +213,7 @@ bool LfgRoleCheckAction::Execute(Event /*event*/)
     {
         // HandleLfgSetRolesOpcode reads the group when the packet is handled.
         if (Group* g = p->GetGroup())
-            sLFGMgr->UpdateRoleCheck(g->GetGUID(), p->GetGUID(), roles);
+            BotLfg()->UpdateRoleCheck(g->GetGUID(), p->GetGUID(), roles);
     });
 
     SF_LOG_INFO("playerbots", "Bot %s %s:%u <%s>: LFG roles checked", BotGuid(bot->GetGUID()).ToString().c_str(),
@@ -283,7 +284,7 @@ bool LfgBootVoteAction::Execute(Event event)
     Player* victimPlayer = ObjectAccessor::FindPlayer(victim);
     bool const agree = victimPlayer && victimPlayer->GetSession() && victimPlayer->GetSession()->IsBot();
 
-    QueueLfgCall(bot, "LfgBootVote", [agree](Player* p2) { sLFGMgr->UpdateBoot(p2->GetGUID(), agree); });
+    QueueLfgCall(bot, "LfgBootVote", [agree](Player* p2) { BotLfg()->UpdateBoot(p2->GetGUID(), agree); });
     SF_LOG_INFO("playerbots", "Bot %s <%s>: LFG kick vote on %s: %s", BotGuid(bot->GetGUID()).ToString().c_str(),
                 bot->GetName().c_str(), victimPlayer ? victimPlayer->GetName().c_str() : "unknown", agree ? "yes" : "no");
     return true;
@@ -303,7 +304,7 @@ bool LfgAcceptAction::Execute(Event event)
             LogDeclinedProposal(bot, id);
         // #142: world thread (file header); AC queues CMSG_LFD_PROPOSAL_RESULT (:200-223).
         QueueLfgCall(bot, "LfgProposalResult",
-                     [id, accept](Player* p) { sLFGMgr->UpdateProposal(id, p->GetGUID(), accept); });
+                     [id, accept](Player* p) { BotLfg()->UpdateProposal(id, p->GetGUID(), accept); });
 
         if (accept)
         {
@@ -392,7 +393,7 @@ bool LfgAcceptAction::Execute(Event event)
         LogDeclinedProposal(bot, proposalId);
     // #142: world thread (file header); AC queues CMSG_LFD_PROPOSAL_RESULT (:226-256).
     QueueLfgCall(bot, "LfgProposalResult",
-                 [proposalId, accept](Player* p) { sLFGMgr->UpdateProposal(proposalId, p->GetGUID(), accept); });
+                 [proposalId, accept](Player* p) { BotLfg()->UpdateProposal(proposalId, p->GetGUID(), accept); });
 
     if (accept)
     {
@@ -428,7 +429,7 @@ bool LfgTeleportAction::Execute(Event event)
     // Same entry point the opcode handler calls (LFGHandler.cpp:235: sLFGMgr->TeleportPlayer(player,
     // out, true)) - see the file header for why this fork calls it (on the world thread, #142) instead
     // of queuing a fake CMSG_LFD_TELEPORT like AC does.
-    QueueLfgCall(bot, "LfgTeleport", [out](Player* p) { sLFGMgr->TeleportPlayer(p, out, true); });
+    QueueLfgCall(bot, "LfgTeleport", [out](Player* p) { BotLfg()->TeleportPlayer(p, out, true); });
 
     return true;
 }
@@ -508,7 +509,7 @@ bool LfgTeleportRetryAction::Execute(Event /*event*/)
 
     SF_LOG_INFO("playerbots", "[LFGTELE] %s is in a finder group's dungeon run but not inside; asks for the teleport again",
         bot->GetName().c_str());
-    QueueLfgCall(bot, "LfgTeleportRetry", [](Player* p) { sLFGMgr->TeleportPlayer(p, false, true); });
+    QueueLfgCall(bot, "LfgTeleportRetry", [](Player* p) { BotLfg()->TeleportPlayer(p, false, true); });
     return true;
 }
 
@@ -518,7 +519,7 @@ bool LfgJoinAction::Execute(Event /*event*/) { return JoinLFG(); }
 bool LfgJoinAction::JoinLFG()
 {
     // check if already in lfg (AC :87-90; 5.4.8 tracks one state per queue id, GetActiveState is the active one)
-    if (sLFGMgr->GetState(bot->GetGUID()) != LFG_STATE_NONE)
+    if (BotLfg()->GetState(bot->GetGUID()) != LFG_STATE_NONE)
         return false;
 
     // AC :92-102 has a commented-out random/heroic/rbotAId gear-score pick here; it stays dropped.
@@ -547,7 +548,7 @@ bool LfgJoinAction::JoinLFG()
 
     for (uint32 const dungeonId : dungeons)
     {
-        LFGDungeonData const* dungeon = sLFGMgr->GetLFGDungeon(dungeonId);
+        LFGDungeonData const* dungeon = BotLfg()->GetLFGDungeon(dungeonId);
         // AC :111-114 also lets LFG_TYPE_RAID through; 5.4.8 JoinLfg errors on it, so it is skipped.
         if (!dungeon || (dungeon->type != LFG_TYPE_RANDOM && dungeon->type != LFG_TYPE_DUNGEON))
             continue;
@@ -574,7 +575,7 @@ bool LfgJoinAction::JoinLFG()
         return false;
 
     bool const many = list.size() > 1;
-    LFGDungeonData const* first = sLFGMgr->GetLFGDungeon(*list.begin());
+    LFGDungeonData const* first = BotLfg()->GetLFGDungeon(*list.begin());
 
     // check role for console msg (AC :133-141)
     std::string _roles = "multiple roles";
@@ -640,7 +641,7 @@ bool LfgJoinAction::isUseful()
     if (map && map->Instanceable())
         return false;
 
-    LfgState state = sLFGMgr->GetState(bot->GetGUID());
+    LfgState state = BotLfg()->GetState(bot->GetGUID());
     if (state != LFG_STATE_NONE)
         return false;
 
@@ -651,7 +652,7 @@ bool LfgJoinAction::isUseful()
 bool LfgLeaveAction::Execute(Event /*event*/)
 {
     // Don't leave if already invited / in dungeon
-    if (sLFGMgr->GetState(bot->GetGUID()) > LFG_STATE_QUEUED)
+    if (BotLfg()->GetState(bot->GetGUID()) > LFG_STATE_QUEUED)
         return false;
 
     // Don't drop a queue we deliberately joined (AC :235-243): the "seldom" tick would otherwise pull
@@ -666,7 +667,7 @@ bool LfgLeaveAction::Execute(Event /*event*/)
         return false;
 
     BotGuid const gguid = group ? group->GetGUID() : bot->GetGUID();
-    if (!sLFGMgr->GetActiveQueueId(gguid))
+    if (!BotLfg()->GetActiveQueueId(gguid))
         return false;
 
     // #142: world thread (file header); the handler's group / leader / queue id are read when it runs.
@@ -677,8 +678,8 @@ bool LfgLeaveAction::Execute(Event /*event*/)
             return;
 
         BotGuid const leaveGuid = g ? g->GetGUID() : p->GetGUID();
-        if (uint32 const queueId = sLFGMgr->GetActiveQueueId(leaveGuid))
-            sLFGMgr->LeaveLfg(leaveGuid, queueId);
+        if (uint32 const queueId = BotLfg()->GetActiveQueueId(leaveGuid))
+            BotLfg()->LeaveLfg(leaveGuid, queueId);
     });
     return true;
 }

@@ -14,6 +14,7 @@
 #include "GridNotifiers.h"
 #include "GridNotifiersImpl.h"
 #include "LFGMgr.h"
+#include "BotLfg.h"
 #include "Log.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
@@ -182,7 +183,7 @@ namespace
         if (itr != cooldowns.end() && itr->second > now)
             return false;
 
-        return sLFGMgr->GetState(bot->GetGUID()) == lfg::LFG_STATE_NONE;
+        return BotLfg()->GetState(bot->GetGUID()) == lfg::LFG_STATE_NONE;
     }
 
     void StartLine(PlayerbotAI* botAI, Break const& entry, uint32 minutes)
@@ -299,7 +300,7 @@ namespace BotBreak
         float const leaderDistance = sameMap ? bot->GetDistance(master) : 0.0f;
         bool const groupBreakInvalid = BreakFollowPolicy::EndGroupBreak(group != nullptr, leaderAvailable, sameMap, leaderDistance);
         bool const soloBreakInvalid = BreakFollowPolicy::EndSoloBreak(
-            group != nullptr, sLFGMgr->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE);
+            group != nullptr, BotLfg()->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE);
 
         if (entry.state == State::OFFERED)
         {

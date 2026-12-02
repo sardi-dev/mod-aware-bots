@@ -90,6 +90,7 @@
 #include "InstanceSaveMgr.h"
 #include "InstanceScript.h"
 #include "LFGMgr.h"
+#include "BotLfg.h"
 #include "ObjectAccessor.h"
 #include "ObjectMgr.h"
 #include "Item.h"
@@ -287,13 +288,13 @@ namespace
             return false;
         }
 
-        uint32 const playerState = uint32(sLFGMgr->GetState(target->GetGUID()));
+        uint32 const playerState = uint32(BotLfg()->GetState(target->GetGUID()));
         uint32 const inQueue = uint32(target->InBattlegroundQueue());
         std::string const queues = QueuedBgTypes(target);
 
         if (Group* group = target->GetGroup())
         {
-            uint32 const groupState = uint32(sLFGMgr->GetState(group->GetGUID()));
+            uint32 const groupState = uint32(BotLfg()->GetState(group->GetGUID()));
             handler->PSendSysMessage("botscenario: %s lfgstate player=%u group=%u bgqueue=%u queues=%s",
                                       name.c_str(), playerState, groupState, inQueue, queues.c_str());
         }
@@ -320,14 +321,14 @@ namespace
         // PORT: SkyFire's LFG keeps one active queue per player (no PlayerQueueDataMap), so there is at most one queue to
         // leave, and LeaveLfg takes the player alone.
         std::vector<uint32> queueIds;
-        uint32 const before = uint32(sLFGMgr->GetState(target->GetGUID()));
+        uint32 const before = uint32(BotLfg()->GetState(target->GetGUID()));
         if (before != uint32(lfg::LFG_STATE_NONE))
-            queueIds.push_back(sLFGMgr->GetQueueId(target->GetGUID()));
+            queueIds.push_back(BotLfg()->GetQueueId(target->GetGUID()));
         if (!queueIds.empty())
-            sLFGMgr->LeaveLfg(target->GetGUID());
+            BotLfg()->LeaveLfg(target->GetGUID());
 
         handler->PSendSysMessage("botscenario: %s lfgleave queues=%u state %u -> %u", name.c_str(), uint32(queueIds.size()), before,
-                                 uint32(sLFGMgr->GetState(target->GetGUID())));
+                                 uint32(BotLfg()->GetState(target->GetGUID())));
         return true;
     }
 
@@ -1417,9 +1418,9 @@ namespace
             ReplyLine(handler, head + "failed: player is grouped");
             return false;
         }
-        if (sLFGMgr->GetState(target->GetGUID()) != lfg::LFG_STATE_NONE)
+        if (BotLfg()->GetState(target->GetGUID()) != lfg::LFG_STATE_NONE)
         {
-            ReplyLine(handler, head + "failed: already in LFG state " + std::to_string(uint32(sLFGMgr->GetState(target->GetGUID()))));
+            ReplyLine(handler, head + "failed: already in LFG state " + std::to_string(uint32(BotLfg()->GetState(target->GetGUID()))));
             return false;
         }
         if (target->InBattlegroundQueue() || target->InBattleground())
@@ -1430,9 +1431,9 @@ namespace
 
         lfg::LfgDungeonSet dungeons;
         dungeons.insert(dungeonId);
-        sLFGMgr->JoinLfg(target, lfg::LfgRoles(roles), dungeons, "");
+        BotLfg()->JoinLfg(target, lfg::LfgRoles(roles), dungeons, "");
 
-        lfg::LfgState const after = sLFGMgr->GetState(target->GetGUID());
+        lfg::LfgState const after = BotLfg()->GetState(target->GetGUID());
         if (after == lfg::LFG_STATE_NONE)
         {
             ReplyLine(handler, head + "failed: JoinLfg rejected it (state NONE: dungeon id invalid, level/lock, deserter or role rule)");
@@ -1936,7 +1937,7 @@ namespace
 
         std::string const head = "botscenario: lfgreward " + name + " dungeon=" + std::to_string(dungeonId) +
             " level=" + std::to_string(uint32(target->getLevel()));
-        lfg::LfgReward const* reward = sLFGMgr->GetRandomDungeonReward(dungeonId, uint8(target->getLevel()));
+        lfg::LfgReward const* reward = BotLfg()->GetRandomDungeonReward(dungeonId, uint8(target->getLevel()));
         if (!reward)
         {
             ReplyLine(handler, head + " none");

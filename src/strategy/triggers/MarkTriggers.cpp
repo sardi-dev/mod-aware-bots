@@ -18,6 +18,7 @@
 #include "Config.h"
 #include "Group.h"
 #include "LFGMgr.h"
+#include "BotLfg.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
@@ -60,7 +61,7 @@ namespace
         bool const lfgGroup = group->isLFGGroup();
         auto const queuedAsHealer = [lfgGroup](Player* healer)
         {
-            return lfgGroup && (sLFGMgr->GetRoles(healer->GetGUID()) & lfg::PLAYER_ROLE_HEALER);
+            return lfgGroup && (BotLfg()->GetRoles(healer->GetGUID()) & lfg::PLAYER_ROLE_HEALER);
         };
         bool const memberQueued = queuedAsHealer(member);
         for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())

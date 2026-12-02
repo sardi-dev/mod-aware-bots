@@ -16,6 +16,7 @@
 
 #include "Group.h"
 #include "LFGMgr.h"
+#include "BotLfg.h"
 #include "LfgCrawlAction.h"
 #include "LfgMannersAction.h"
 #include "Map.h"
@@ -40,7 +41,7 @@ bool LfgCrawlTrigger::IsActive() { return LfgCrawl::Wants(botAI, bot); }
 bool LfgTeleportDueTrigger::IsActive()
 {
     Group* group = bot->GetGroup();
-    if (!group || !group->isLFGGroup() || sLFGMgr->GetState(group->GetGUID()) != lfg::LFG_STATE_DUNGEON)
+    if (!group || !group->isLFGGroup() || BotLfg()->GetState(group->GetGUID()) != lfg::LFG_STATE_DUNGEON)
         return false;
 
     if (!bot->IsInWorld() || !bot->IsAlive() || bot->IsInCombat() || bot->IsBeingTeleported() || bot->InBattleground())
@@ -51,6 +52,6 @@ bool LfgTeleportDueTrigger::IsActive()
     if (!map || map->IsDungeon())
         return false;
 
-    lfg::LFGDungeonData const* dungeon = sLFGMgr->GetLFGDungeon(sLFGMgr->GetDungeon(group->GetGUID()));
+    lfg::LFGDungeonData const* dungeon = BotLfg()->GetLFGDungeon(BotLfg()->GetDungeon(group->GetGUID()));
     return dungeon && bot->GetMapId() != uint32(dungeon->map);
 }

@@ -15,6 +15,7 @@
 #include "Transport.h"
 #include "InstanceScript.h"
 #include "LFGMgr.h"
+#include "BotLfg.h"
 #include "LfgFill.h"
 #include "LfgStallPolicy.h"
 #include "Log.h"
@@ -569,7 +570,7 @@ namespace
             return RunKind::NONE;
 
         if (group->isLFGGroup())
-            return LfgFill::IsBotRun(bot->GetGUIDLow()) && sLFGMgr->GetState(group->GetGUID()) == lfg::LFG_STATE_DUNGEON ?
+            return LfgFill::IsBotRun(bot->GetGUIDLow()) && BotLfg()->GetState(group->GetGUID()) == lfg::LFG_STATE_DUNGEON ?
                 RunKind::FINDER : RunKind::NONE;
 
         return BotLfm::InsideParty(bot) ? RunKind::PARTY : RunKind::NONE;
@@ -1096,7 +1097,7 @@ bool LfgCrawlAction::Execute(Event /*event*/)
     // The finder dungeon of the run: the group's own for a finder run, the party's for a party BotLfm formed.
     uint32 dungeonId = 0;
     if (kind == RunKind::FINDER)
-        dungeonId = sLFGMgr->GetDungeon(group->GetGUID());
+        dungeonId = BotLfg()->GetDungeon(group->GetGUID());
     else
     {
         BotLfm::PartyInfo info;

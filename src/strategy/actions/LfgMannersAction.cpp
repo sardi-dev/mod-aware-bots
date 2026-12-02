@@ -13,6 +13,7 @@
 #include "Event.h"
 #include "Group.h"
 #include "LFGMgr.h"
+#include "BotLfg.h"
 #include "LfgCrawlAction.h"
 #include "LfgFill.h"
 #include "LfgLeavePolicy.h"
@@ -207,7 +208,7 @@ namespace
         bool const wrapUp = LfgFill::WrapUpRequested(low);
         bool const botRun = partyRun || LfgFill::IsBotRun(low);
         bool const finishedRun = partyRun ? LfgCrawl::PartyFinished(group->GetGUID()) :
-            sLFGMgr->GetState(group->GetGUID()) == lfg::LFG_STATE_FINISHED_DUNGEON;
+            BotLfg()->GetState(group->GetGUID()) == lfg::LFG_STATE_FINISHED_DUNGEON;
         Map* map = bot->GetMap();
         bool const inDungeon = map && map->IsDungeon();
         // BT-184: an open loot roll of the group holds the goodbye (LfgLeavePolicy.h).

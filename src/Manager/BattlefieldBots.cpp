@@ -2,6 +2,7 @@
  * #900 random bots in outdoor battlefields. See BattlefieldBots.h.
  */
 #include "BattlefieldBots.h"
+#include "BotLfg.h"
 
 #include "Battlefield.h"
 #include "BattlefieldMgr.h"
@@ -58,7 +59,7 @@ namespace
     {
         if (!bot->IsInWorld() || bot->IsBeingTeleported() || bot->IsInFlight())
             return false;
-        if (bot->InBattleground() || bot->InArena() || bot->InBattlegroundQueue() || bot->inRandomLfgDungeon() || bot->GetInstanceId())
+        if (bot->InBattleground() || bot->InArena() || bot->InBattlegroundQueue() || BotInRandomLfgDungeon(bot) || bot->GetInstanceId())
             return false;
         if (Group* group = bot->GetGroup())
             if (!group->isBFGroup())

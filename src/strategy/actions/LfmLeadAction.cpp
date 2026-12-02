@@ -9,6 +9,7 @@
 #include "Event.h"
 #include "Group.h"
 #include "LFGMgr.h"
+#include "BotLfg.h"
 #include "Playerbots.h"
 #include "Timer.h"
 #include "TravelToGroupAction.h"
@@ -49,7 +50,7 @@ bool LfmLeadAction::Execute(Event /*event*/)
     bool const there = bot->GetMapId() == entrance.pos.GetMapId() &&
         bot->GetExactDist(entrance.pos.GetPositionX(), entrance.pos.GetPositionY(), entrance.pos.GetPositionZ()) <=
             GroupTravel::EnterDistance(entrance.radius);
-    lfg::LFGDungeonData const* dungeon = sLFGMgr->GetLFGDungeon(info.dungeonId);
+    lfg::LFGDungeonData const* dungeon = BotLfg()->GetLFGDungeon(info.dungeonId);
     std::string const dungeonName = dungeon ? dungeon->name : std::string("the dungeon");
 
     if (!there)

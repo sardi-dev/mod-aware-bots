@@ -16,6 +16,7 @@
 #include "Config.h"
 #include "Group.h"
 #include "LFGMgr.h"
+#include "BotLfg.h"
 #include "LfgActions.h"
 #include "LfgAnyLevelRequests.h"
 #include "Log.h"
@@ -369,7 +370,7 @@ namespace
         if (bot->HasAura(lfg::LFG_SPELL_DUNGEON_DESERTER) || bot->HasAura(lfg::LFG_SPELL_DUNGEON_COOLDOWN))
             return LfgFillPolicy::Hold::Blocked;
 
-        if (sLFGMgr->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE)
+        if (BotLfg()->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE)
             return LfgFillPolicy::Hold::Queued;
 
         auto const refused = refusedUntil.find(bot->GetGUIDLow());
@@ -457,7 +458,7 @@ namespace
 
         for (uint32 const dungeonId : request.dungeons)
         {
-            lfg::LFGDungeonData const* dungeon = sLFGMgr->GetLFGDungeon(dungeonId);
+            lfg::LFGDungeonData const* dungeon = BotLfg()->GetLFGDungeon(dungeonId);
             if (!dungeon || (dungeon->type != lfg::LFG_TYPE_RANDOM && dungeon->type != lfg::LFG_TYPE_DUNGEON))
                 continue;
 
@@ -496,7 +497,7 @@ namespace
         std::string names;
         for (uint32 const id : dungeons)
         {
-            lfg::LFGDungeonData const* dungeon = sLFGMgr->GetLFGDungeon(id);
+            lfg::LFGDungeonData const* dungeon = BotLfg()->GetLFGDungeon(id);
             if (!names.empty())
                 names += ", ";
             names += dungeon ? dungeon->name : std::to_string(id);
@@ -507,7 +508,7 @@ namespace
     // Whoever queued (alone, or as a real group's members) and has a role the group would use.
     int RoleOfQueued(uint64 guid)
     {
-        int const role = RoleIndexOf(sLFGMgr->GetRoles(guid));
+        int const role = RoleIndexOf(BotLfg()->GetRoles(guid));
         return role < 0 ? int(ROLE_DAMAGE) : role;
     }
 
@@ -519,10 +520,10 @@ namespace
             if (!player || !player->IsInWorld() || !IsHuman(player))
                 continue;
 
-            if (sLFGMgr->GetState(player->GetGUID()) != lfg::LFG_STATE_QUEUED)
+            if (BotLfg()->GetState(player->GetGUID()) != lfg::LFG_STATE_QUEUED)
                 continue;
 
-            lfg::LfgDungeonSet const& selected = sLFGMgr->GetSelectedDungeons(player->GetGUID());
+            lfg::LfgDungeonSet const& selected = BotLfg()->GetSelectedDungeons(player->GetGUID());
             if (selected.empty())
                 continue;
 
@@ -644,7 +645,7 @@ namespace
                     break;
 
                 Player* bot = entry.second;
-                if (!bot || sLFGMgr->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE)
+                if (!bot || BotLfg()->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE)
                     continue;
 
                 uint32 const roleMask = LfgGetBotRoles(bot);
@@ -678,7 +679,7 @@ namespace
                         break;
 
                     Player* bot = entry.second;
-                    if (!bot || sLFGMgr->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE ||
+                    if (!bot || BotLfg()->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE ||
                         HealingSpecOf(bot->getClass()) == SPEC_NONE || bot->getLevel() < MIN_SWITCH_LEVEL)
                         continue;
 
@@ -718,7 +719,7 @@ namespace
                     break;
 
                 Player* bot = entry.second;
-                if (!bot || sLFGMgr->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE ||
+                if (!bot || BotLfg()->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE ||
                     TankSpecOf(bot->getClass()) == SPEC_NONE || bot->getLevel() < MIN_SWITCH_LEVEL ||
                     RoleIndexOf(LfgGetBotRoles(bot)) != ROLE_DAMAGE)
                     continue;
@@ -743,7 +744,7 @@ namespace
         {
             uint32 freeInBand = 0;
             for (Player* bot : freeBots)
-                if (bot && bot->GetTeamId() == request.team && sLFGMgr->GetState(bot->GetGUID()) == lfg::LFG_STATE_NONE &&
+                if (bot && bot->GetTeamId() == request.team && BotLfg()->GetState(bot->GetGUID()) == lfg::LFG_STATE_NONE &&
                     LfgFillPolicy::InReach(bot->getLevel(), request.level, settings.levelWindow, MIN_FINDER_LEVEL) &&
                     RoleIndexOf(LfgGetBotRoles(bot)) == role)
                     ++freeInBand;
@@ -828,7 +829,7 @@ namespace
         {
             bool freeDamageBot = false;
             for (auto const& entry : order)
-                if (entry.second && sLFGMgr->GetState(entry.second->GetGUID()) == lfg::LFG_STATE_NONE &&
+                if (entry.second && BotLfg()->GetState(entry.second->GetGUID()) == lfg::LFG_STATE_NONE &&
                     RoleIndexOf(LfgGetBotRoles(entry.second)) == ROLE_DAMAGE &&
                     !DungeonsFor(entry.second, request, settings, anyLevel, anyLevelRequests).empty())
                     freeDamageBot = true;
@@ -845,7 +846,7 @@ namespace
 
                 Player* bot = sRandomPlayerbotMgr->GetPlayerBot(low);
                 if (!bot || bot->GetTeamId() != request.team || bot->GetGroup() || HealingSpecOf(bot->getClass()) == SPEC_NONE ||
-                    bot->getLevel() < MIN_SWITCH_LEVEL || sLFGMgr->GetState(bot->GetGUID()) != lfg::LFG_STATE_QUEUED ||
+                    bot->getLevel() < MIN_SWITCH_LEVEL || BotLfg()->GetState(bot->GetGUID()) != lfg::LFG_STATE_QUEUED ||
                     RoleOfQueued(bot->GetGUID()) != ROLE_DAMAGE)
                     continue;
 
@@ -860,7 +861,7 @@ namespace
                 if (dungeons.empty())
                     continue;
 
-                sLFGMgr->LeaveLfg(bot->GetGUID());
+                BotLfg()->LeaveLfg(bot->GetGUID());
                 uint32 const roleMask = SwitchToHealing(bot, request);
                 if (!roleMask || !LfgQueueBotNow(bot, roleMask, dungeons))
                 {
@@ -923,7 +924,7 @@ namespace
         {
             Player* bot = sRandomPlayerbotMgr->GetPlayerBot(itr->first);
             LfgFillPolicy::Track const track = bot ?
-                LfgFillPolicy::TrackQueuedBot(LfgFillPolicy::QueueState(uint8(sLFGMgr->GetState(bot->GetGUID())))) :
+                LfgFillPolicy::TrackQueuedBot(LfgFillPolicy::QueueState(uint8(BotLfg()->GetState(bot->GetGUID())))) :
                 LfgFillPolicy::Track::Forget;
             if (track == LfgFillPolicy::Track::Forget)
             {
@@ -963,7 +964,7 @@ namespace
             {
                 SF_LOG_INFO("playerbots", "[LFGFILL] %s leaves the finder queue (%s)", bot->GetName().c_str(),
                             wanted ? "waited too long" : "nobody is waiting for its dungeons");
-                sLFGMgr->LeaveLfg(bot->GetGUID());
+                BotLfg()->LeaveLfg(bot->GetGUID());
                 itr = filledAt.erase(itr);
                 continue;
             }
@@ -980,7 +981,7 @@ namespace
             if (!bot)
                 continue;
 
-            if (sLFGMgr->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE)
+            if (BotLfg()->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE)
                 return true;
 
             Group* group = bot->GetGroup();
@@ -993,7 +994,7 @@ namespace
     // The time limit of a party's dungeon (its map may be one of the long ones).
     uint32 RunSecondsOf(Settings const& settings, uint32 dungeonId)
     {
-        lfg::LFGDungeonData const* dungeon = sLFGMgr->GetLFGDungeon(dungeonId);
+        lfg::LFGDungeonData const* dungeon = BotLfg()->GetLFGDungeon(dungeonId);
         return dungeon && LongRunMaps().count(dungeon->map) ? std::max(settings.maxRunSeconds, LongRunSeconds()) : settings.maxRunSeconds;
     }
 
@@ -1103,7 +1104,7 @@ namespace
         std::vector<uint32> dungeonIds;
         for (uint32 const id : settings.botRunDungeons)
         {
-            lfg::LFGDungeonData const* dungeon = sLFGMgr->GetLFGDungeon(id);
+            lfg::LFGDungeonData const* dungeon = BotLfg()->GetLFGDungeon(id);
             if (dungeon && dungeon->type == lfg::LFG_TYPE_DUNGEON && !dungeon->seasonal && !LfgFill::DungeonCoolingDown(id))
                 dungeonIds.push_back(id);
         }
@@ -1115,7 +1116,7 @@ namespace
         uint32 tries = 0;
         for (uint32 const id : dungeonIds)
         {
-            lfg::LFGDungeonData const* dungeon = sLFGMgr->GetLFGDungeon(id);
+            lfg::LFGDungeonData const* dungeon = BotLfg()->GetLFGDungeon(id);
             for (int side = 0; side < 2 && tries < BOT_RUN_TRIES; ++side, ++tries)
             {
                 TeamId const team = side == 0 ? firstTeam : (firstTeam == TEAM_ALLIANCE ? TEAM_HORDE : TEAM_ALLIANCE);
@@ -1145,7 +1146,7 @@ namespace
                     for (uint32 const low : party.members)
                     {
                         if (Player* bot = sRandomPlayerbotMgr->GetPlayerBot(low))
-                            sLFGMgr->LeaveLfg(bot->GetGUID());
+                            BotLfg()->LeaveLfg(bot->GetGUID());
                         filledAt.erase(low);
                     }
                     continue;
@@ -1310,10 +1311,10 @@ void LfgFill::Update()
         if (!bot || !bot->IsInWorld() || bot->GetGroup() || !sRandomPlayerbotMgr->IsRandomBot(bot))
             continue;
 
-        if (sLFGMgr->GetState(bot->GetGUID()) != lfg::LFG_STATE_QUEUED)
+        if (BotLfg()->GetState(bot->GetGUID()) != lfg::LFG_STATE_QUEUED)
             continue;
 
-        lfg::LfgDungeonSet const& selected = sLFGMgr->GetSelectedDungeons(bot->GetGUID());
+        lfg::LfgDungeonSet const& selected = BotLfg()->GetSelectedDungeons(bot->GetGUID());
         if (!selected.empty())
             pool.push_back({ bot->GetGUID(), bot->GetTeamId(), RoleOfQueued(bot->GetGUID()), selected, true });
     }
@@ -1335,7 +1336,7 @@ void LfgFill::Update()
         {
             for (Request const& request : requests)
                 for (uint32 const dungeonId : request.dungeons)
-                    if (lfg::LFGDungeonData const* dungeon = sLFGMgr->GetLFGDungeon(dungeonId))
+                    if (lfg::LFGDungeonData const* dungeon = BotLfg()->GetLFGDungeon(dungeonId))
                         anyLevelRequests.push_back({ request.team, dungeon->id, uint8(request.level),
                                                      !InLevelRange(*dungeon, request.level), request.itemLevel });
         }

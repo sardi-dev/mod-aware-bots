@@ -57,6 +57,7 @@
 #include "BotBreak.h"
 #include "BotLfm.h"
 #include "LFGMgr.h"
+#include "BotLfg.h"
 #include "LootObjectStack.h"
 #include "DungeonRegroupPolicy.h"
 #include "MapManager.h"
@@ -2057,10 +2058,10 @@ bool PlayerbotAI::AllowActive(ActivityType activityType)
     bool isLFG = false;
     if (group)
     {
-        if (sLFGMgr->GetState(group->GetGUID()) != lfg::LFG_STATE_NONE)
+        if (BotLfg()->GetState(group->GetGUID()) != lfg::LFG_STATE_NONE)
             isLFG = true;
     }
-    if (sLFGMgr->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE)
+    if (BotLfg()->GetState(bot->GetGUID()) != lfg::LFG_STATE_NONE)
         isLFG = true;
 
     if (isLFG)
