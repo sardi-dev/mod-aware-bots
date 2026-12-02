@@ -5,6 +5,8 @@
 
 #include "PassiveMultiplier.h"
 
+#include <mutex>
+
 #include "Action.h"
 #include "AiObjectContext.h"
 
@@ -13,22 +15,21 @@ std::vector<std::string> PassiveMultiplier::allowedParts;
 
 PassiveMultiplier::PassiveMultiplier(PlayerbotAI* botAI) : Multiplier(botAI, "passive")
 {
-    if (allowedActions.empty())
+    // Built by the first bot that gets here; bots on different map threads can create a multiplier together.
+    static std::once_flag once;
+    std::call_once(once, []()
     {
         allowedActions.push_back("co");
         allowedActions.push_back("nc");
         allowedActions.push_back("reset botAI");
         allowedActions.push_back("check mount state");
         allowedActions.push_back("lfg");  // #843: AC Bot/Engine/PassiveMultiplier.cpp:21
-    }
 
-    if (allowedParts.empty())
-    {
         allowedParts.push_back("follow");
         allowedParts.push_back("move from group");
         allowedParts.push_back("stay");
         allowedParts.push_back("chat shortcut");
-    }
+    });
 }
 
 float PassiveMultiplier::GetValue(Action* action)

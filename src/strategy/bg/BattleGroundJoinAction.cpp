@@ -93,6 +93,8 @@ PvPDifficultyEntry const* GetAssignedBgBracket(Player* player, BattlegroundQueue
         return GetBattlegroundBracketById(mapId, player->GetBattleground()->GetBracketId());
 
     BattlegroundQueue& queue = sBattlegroundMgr->GetBattlegroundQueue(queueTypeId);
+    // Other bots join and leave this queue from other map update threads.
+    std::lock_guard<std::recursive_mutex> queueGuard(queue.GetLock());
     auto const itr = queue.m_QueuedPlayers.find(player->GetGUID());
     if (itr == queue.m_QueuedPlayers.end() || !itr->second.GroupInfo)
         return nullptr;

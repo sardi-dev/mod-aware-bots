@@ -15,6 +15,7 @@
 
 #include "Stances.h"
 
+#include <mutex>
 #include <unordered_map>
 
 #include "Event.h"
@@ -78,6 +79,23 @@ namespace
     // instead of a NamedObjectContext<Value> "stance" entry (ValueContext.h is locked for this batch
     // and nothing else reads that value on either fork).
     std::unordered_map<BotGuid, std::string> StanceChoiceByGuid;
+    // Bots on different maps run on different map threads; the table is shared between them.
+    std::mutex StanceChoiceLock;
+
+    std::string StanceOf(BotGuid guid)
+    {
+        std::lock_guard<std::mutex> guard(StanceChoiceLock);
+        std::string& current = StanceChoiceByGuid[guid];
+        if (current.empty())
+            current = "near";
+        return current;
+    }
+
+    void SetStanceOf(BotGuid guid, std::string const& stance)
+    {
+        std::lock_guard<std::mutex> guard(StanceChoiceLock);
+        StanceChoiceByGuid[guid] = stance;
+    }
 
     class NearStance : public MoveStance
     {
@@ -220,9 +238,7 @@ namespace
 bool SetStanceAction::Execute(Event event)
 {
     std::string const stance = event.getParam();
-    std::string& current = StanceChoiceByGuid[bot->GetGUID()];
-    if (current.empty())
-        current = "near";
+    std::string const current = StanceOf(bot->GetGUID());
 
     if (stance == "?" || stance.empty())
     {
@@ -255,7 +271,7 @@ bool SetStanceAction::Execute(Event event)
         return false;
     }
 
-    current = stance;
+    SetStanceOf(bot->GetGUID(), stance);
 
     std::ostringstream str;
     str << "Stance set to: " << stance;

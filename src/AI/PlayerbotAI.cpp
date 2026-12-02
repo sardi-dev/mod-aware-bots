@@ -470,18 +470,13 @@ void PlayerbotAI::HandleCommand(uint32 type, std::string const text, Player* fro
         filtered = filtered.substr(sPlayerbotAIConfig->commandPrefix.size());
     }
 
-    static std::map<std::string, uint32> chatMap;
-    if (chatMap.empty())
-    {
-        chatMap["#w "] = CHAT_MSG_WHISPER;
-        chatMap["#p "] = CHAT_MSG_PARTY;
-        chatMap["#r "] = CHAT_MSG_RAID;
-        chatMap["#a "] = CHAT_MSG_ADDON;
-        chatMap["#g "] = CHAT_MSG_GUILD;
-    }
+    // Built by the static's own initialisation: bots on different map threads can handle a command together.
+    static std::map<std::string, uint32> const chatMap = {
+        {"#w ", CHAT_MSG_WHISPER}, {"#p ", CHAT_MSG_PARTY}, {"#r ", CHAT_MSG_RAID},
+        {"#a ", CHAT_MSG_ADDON}, {"#g ", CHAT_MSG_GUILD}};
 
     currentChat = std::pair<uint32, time_t>(CHAT_MSG_WHISPER, 0);
-    for (std::map<std::string, uint32>::iterator i = chatMap.begin(); i != chatMap.end(); ++i)
+    for (auto i = chatMap.begin(); i != chatMap.end(); ++i)
     {
         if (filtered.find(i->first) == 0)
         {

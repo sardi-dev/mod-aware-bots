@@ -42,6 +42,7 @@
 #include "CharacterHandler.h"
 
 #include <filesystem>
+#include <mutex>
 #include <vector>
 #include <future>
 #include <unordered_set>
@@ -317,6 +318,13 @@ void WakeDuelant(Player* player)
 }
 }  // namespace
 
+// See PlayerbotsPlayerScript::OnUpdate.
+static std::mutex& RaidAiLock()
+{
+    static std::mutex lock;
+    return lock;
+}
+
 class PlayerbotsPlayerScript : public PlayerScript
 {
 public:
@@ -514,6 +522,13 @@ public:
     {
         if (PlayerbotAI* botAI = GET_PLAYERBOT_AI(player))
         {
+            // The raid strategies keep their encounter state in process-wide tables (strategy/raids/*/ *Helpers.cpp) that
+            // nothing locks. Each raid is its own map on its own update thread, so bots of two raids at once would write
+            // them together; one raid at a time runs bot AI instead. The raids' creatures and spells are not held up.
+            std::unique_lock<std::mutex> raidGuard;
+            if (Map* map = player->FindMap(); map && map->IsRaid())
+                raidGuard = std::unique_lock<std::mutex>(RaidAiLock());
+
             botAI->UpdateAI(diff);
         }
 
