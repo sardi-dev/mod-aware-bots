@@ -19,10 +19,12 @@
 
 namespace
 {
+// Never destroyed: the world thread processor is a function-local singleton created earlier and destroyed later than this
+// set would be, and its destructor clears the queue, which destroys operations that release their reservation here.
 GroupCallPolicy::PendingSet& Pending()
 {
-    static GroupCallPolicy::PendingSet pending;
-    return pending;
+    static GroupCallPolicy::PendingSet* const pending = new GroupCallPolicy::PendingSet;
+    return *pending;
 }
 
 GroupCallPolicy::Facts ReadFacts(Player* bot)
@@ -41,16 +43,21 @@ GroupCallPolicy::Facts ReadFacts(Player* bot)
     facts.hasInvite = bot->GetGroupInvite() != nullptr;
     facts.inCombat = bot->IsInCombat();
     facts.inBattleground = bot->InBattleground();
-    Map* map = bot->FindMap();
-    facts.inInstance = map && (map->IsDungeon() || map->IsRaid()) && !bot->InBattleground();
+    if (facts.inWorld)
+    {
+        Map* map = bot->FindMap();
+        facts.inInstance = map && (map->IsDungeon() || map->IsRaid()) && !bot->InBattleground();
+    }
     return facts;
 }
 
 class GroupCallOperation : public PlayerbotOperation
 {
 public:
-    GroupCallOperation(BotGuid botGuid, GroupCallPolicy::Kind kind, std::string name, uint64 expectedGroup, GroupCalls::Work work)
-        : m_botGuid(botGuid), m_kind(kind), m_name(std::move(name)), m_expectedGroup(expectedGroup), m_work(std::move(work))
+    GroupCallOperation(BotGuid botGuid, GroupCallPolicy::Kind kind, std::string name, uint64 expectedGroup,
+        GroupCalls::Work work, uint32 otherLow, uint32 retries, bool reserved)
+        : m_botGuid(botGuid), m_kind(kind), m_name(std::move(name)), m_expectedGroup(expectedGroup), m_work(std::move(work)),
+          m_otherLow(otherLow), m_retries(retries), m_reserved(reserved)
     {
     }
 
@@ -59,17 +66,29 @@ public:
 
     bool Execute() override
     {
-        Player* bot = ObjectAccessor::FindPlayer(m_botGuid);
+        // The bot may be between maps: a far teleport takes it out of the world at once, and the plain lookup skips such a
+        // player until it has arrived.
+        Player* bot = ObjectAccessor::FindPlayerInOrOutOfWorld(m_botGuid);
         GroupCallPolicy::Drop const drop =
             GroupCallPolicy::Decide(GroupCallPolicy::RulesFor(m_kind), m_expectedGroup, ReadFacts(bot));
+
+        if (GroupCallPolicy::ShouldRetry(drop, m_kind, m_retries))
+        {
+            // Back in the queue for the next run; the reservation goes with the new operation.
+            m_reserved = false;
+            PlayerbotWorldThreadProcessor::instance().QueueOperation(std::make_unique<GroupCallOperation>(
+                m_botGuid, m_kind, m_name, m_expectedGroup, std::move(m_work), m_otherLow, m_retries + 1, true));
+            return true;
+        }
 
         // Released first: the work may ask for the same call again (a leave that fails and is retried).
         ReleaseReservation();
 
         if (drop != GroupCallPolicy::Drop::None)
         {
-            SF_LOG_INFO("playerbots", "[GROUPQ] %s of %s dropped: %s", m_name.c_str(),
-                bot ? bot->GetName().c_str() : std::to_string(m_botGuid.GetCounter()).c_str(), GroupCallPolicy::Describe(drop));
+            SF_LOG_INFO("playerbots", "[GROUPQ] %s of %s dropped: %s%s", m_name.c_str(),
+                bot ? bot->GetName().c_str() : std::to_string(m_botGuid.GetCounter()).c_str(), GroupCallPolicy::Describe(drop),
+                m_retries ? " (after waiting for it to arrive)" : "");
             return false;
         }
 
@@ -84,19 +103,21 @@ public:
 private:
     void ReleaseReservation()
     {
-        if (m_released || !GroupCallPolicy::HeldBackWhilePending(m_kind))
+        if (!m_reserved)
             return;
 
-        m_released = true;
-        Pending().Release(m_botGuid.GetCounter(), m_kind);
+        m_reserved = false;
+        Pending().Release(m_botGuid.GetCounter(), m_kind, m_otherLow);
     }
 
-    bool m_released = false;
     BotGuid m_botGuid;
     GroupCallPolicy::Kind m_kind;
     std::string m_name;
     uint64 m_expectedGroup;
     GroupCalls::Work m_work;
+    uint32 m_otherLow;
+    uint32 m_retries;
+    bool m_reserved;
 };
 }  // namespace
 
@@ -106,12 +127,13 @@ bool GroupCalls::MustQueue()
         sWorld->getIntConfig(CONFIG_NUMTHREADS));
 }
 
-bool GroupCalls::IsPending(Player* bot, GroupCallPolicy::Kind kind)
+bool GroupCalls::IsPending(Player* bot, GroupCallPolicy::Kind kind, uint32 otherLow)
 {
-    return bot && Pending().Has(bot->GetGUIDLow(), kind);
+    return bot && Pending().Has(bot->GetGUIDLow(), kind, otherLow);
 }
 
-GroupCalls::Outcome GroupCalls::Submit(Player* bot, GroupCallPolicy::Kind kind, char const* name, uint64 expectedGroup, Work work)
+GroupCalls::Outcome GroupCalls::Submit(
+    Player* bot, GroupCallPolicy::Kind kind, char const* name, uint64 expectedGroup, Work work, uint32 otherLow)
 {
     if (!MustQueue())
     {
@@ -119,13 +141,12 @@ GroupCalls::Outcome GroupCalls::Submit(Player* bot, GroupCallPolicy::Kind kind, 
         return Outcome::RanNow;
     }
 
-    bool const heldBack = GroupCallPolicy::HeldBackWhilePending(kind);
-    if (heldBack && !Pending().Reserve(bot->GetGUIDLow(), kind))
+    if (!Pending().Reserve(bot->GetGUIDLow(), kind, otherLow))
         return Outcome::Pending;
 
     // A full queue returns false and destroys the operation, which releases the reservation.
-    if (!PlayerbotWorldThreadProcessor::instance().QueueOperation(
-            std::make_unique<GroupCallOperation>(bot->GetGUID(), kind, name, expectedGroup, std::move(work))))
+    if (!PlayerbotWorldThreadProcessor::instance().QueueOperation(std::make_unique<GroupCallOperation>(
+            bot->GetGUID(), kind, name, expectedGroup, std::move(work), otherLow, 0, true)))
     {
         SF_LOG_ERROR("playerbots", "[GROUPQ] %s of %s lost: the world thread queue is full", name, bot->GetName().c_str());
         return Outcome::Lost;

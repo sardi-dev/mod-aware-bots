@@ -1034,13 +1034,20 @@ bool BGStatusAction::Execute(Event /*event*/)
         // PORT: LoA leaves every dungeon finder queue of the bot here; SkyFire's LFG has one queue per player, left only
         // while it is still a queue (leaving in a dungeon would pull the bot out of its group).
         // BT-871: leaving a finder queue changes the role check, the group's queue state or the proposal, other players'
-        // state, so it is made on the world thread and the state is read again there (GroupCalls.h).
-        GroupCalls::Submit(bot, GroupCallPolicy::Kind::Finder, "battleground accept leaves the finder", 0, [](Player* leaver)
-            {
-                lfg::LfgState const state = BotLfg()->GetState(leaver->GetGUID());
-                if (state == lfg::LFG_STATE_ROLECHECK || state == lfg::LFG_STATE_QUEUED || state == lfg::LFG_STATE_PROPOSAL)
-                    BotLfg()->LeaveLfg(leaver->GetGUID());
-            });
+        // state, so it is made on the world thread. The state is read here, because the battleground teleport that follows
+        // takes the bot out of the world at once and the call goes by guid; it is read again there.
+        lfg::LfgState const lfgState = BotLfg()->GetState(bot->GetGUID());
+        if (lfgState == lfg::LFG_STATE_ROLECHECK || lfgState == lfg::LFG_STATE_QUEUED || lfgState == lfg::LFG_STATE_PROPOSAL)
+        {
+            BotGuid const botGuid = bot->GetGUID();
+            GroupCalls::Submit(bot, GroupCallPolicy::Kind::Finder, "battleground accept leaves the finder", 0,
+                [botGuid](Player* /*leaver*/)
+                {
+                    lfg::LfgState const state = BotLfg()->GetState(botGuid);
+                    if (state == lfg::LFG_STATE_ROLECHECK || state == lfg::LFG_STATE_QUEUED || state == lfg::LFG_STATE_PROPOSAL)
+                        BotLfg()->LeaveLfg(botGuid);
+                });
+        }
 
         // AC modules/mod-playerbots/src/Ai/Base/Actions/BattleGroundJoinAction.cpp:1037: rebuild the
         // strategies when the bot accepts, so a bot grouped with a real player GAINS the battleground

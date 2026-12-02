@@ -26,19 +26,21 @@ enum class Outcome
 {
     RanNow,   // the work ran in this call
     Queued,   // the work waits for the world thread
-    Pending,  // the same call of this bot already waits (a leave or a party); nothing was added
+    Pending,  // the same call of this bot already waits; nothing was added
     Lost      // the world thread queue is full; nothing will run
 };
 
 /// True when a call from here must wait for the world thread.
 bool MustQueue();
 
-/// Whether a held-back call (GroupCallPolicy::HeldBackWhilePending) of this bot already waits in the queue.
-bool IsPending(Player* bot, GroupCallPolicy::Kind kind);
+/// Whether the same call of this bot already waits in the queue (for an invite: to the player with this low guid).
+bool IsPending(Player* bot, GroupCallPolicy::Kind kind, uint32 otherLow = 0);
 
 /// Runs `work(bot)` now, or queues it. `expectedGroup` is the guid of the group the bot was in when the call was asked for
-/// (Group::GetGUID, 0 for none); `name` is for the log. The closure must not hold a Player, Group or PlayerbotAI pointer.
-Outcome Submit(Player* bot, GroupCallPolicy::Kind kind, char const* name, uint64 expectedGroup, Work work);
+/// (Group::GetGUID, 0 for none); `name` is for the log; `otherLow` tells two calls of the same kind apart (the invited
+/// player). The closure must not hold a Player, Group or PlayerbotAI pointer.
+Outcome Submit(Player* bot, GroupCallPolicy::Kind kind, char const* name, uint64 expectedGroup, Work work,
+    uint32 otherLow = 0);
 }  // namespace GroupCalls
 
 #endif

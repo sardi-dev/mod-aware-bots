@@ -493,21 +493,26 @@ bool LfgTeleportRetryAction::Execute(Event /*event*/)
         // BT-869: the leave is made on the world thread (GroupCalls.h).
         SF_LOG_INFO("playerbots", "[LFGTELE] %s could not get into its finder group's dungeon after %u asks, leaves the group",
             bot->GetName().c_str(), LfgTeleportPolicy::MAX_ASKS);
-        bool humanInGroup = false;
-        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-            if (Player* member = ref->GetSource())
-                if (member->GetSession() && !member->GetSession()->IsBot())
-                    humanInGroup = true;
-
-        if (humanInGroup)
-            botAI->SayToParty("I can't get in, sorry, I have to leave the group");
-
+        // The apology and the leave go together, so a leave that is dropped does not leave an apology behind and one that
+        // runs says it once.
         GroupCalls::Submit(bot, GroupCallPolicy::Kind::Leave, "finder leave", group->GetGUID(), [](Player* leaver)
             {
-                if (leaver->GetGroup())
-                    leaver->RemoveFromGroup();
+                PlayerbotAI* leaverAI = GET_PLAYERBOT_AI(leaver);
+                if (Group* leaverGroup = leaver->GetGroup())
+                {
+                    bool humanInGroup = false;
+                    for (GroupReference* ref = leaverGroup->GetFirstMember(); ref; ref = ref->next())
+                        if (Player* member = ref->GetSource())
+                            if (member->GetSession() && !member->GetSession()->IsBot())
+                                humanInGroup = true;
 
-                if (PlayerbotAI* leaverAI = GET_PLAYERBOT_AI(leaver))
+                    if (humanInGroup && leaverAI)
+                        leaverAI->SayToParty("I can't get in, sorry, I have to leave the group");
+
+                    leaver->RemoveFromGroup();
+                }
+
+                if (leaverAI)
                 {
                     leaverAI->SetMaster(nullptr);
                     leaverAI->ResetStrategies();

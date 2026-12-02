@@ -57,8 +57,12 @@ bool InviteToGroupAction::Invite(Player* inviter, Player* player)
         {
             if (Player* target = ObjectAccessor::FindPlayer(playerGuid))
                 *sent = InviteNow(from, target);
-        });
-    return outcome == GroupCalls::Outcome::RanNow ? *sent : outcome == GroupCalls::Outcome::Queued;
+        }, player->GetGUIDLow());
+    if (outcome == GroupCalls::Outcome::RanNow)
+        return *sent;
+
+    // The same invite already waits for the world thread: it is on its way.
+    return outcome == GroupCalls::Outcome::Queued || outcome == GroupCalls::Outcome::Pending;
 }
 
 bool InviteToGroupAction::InviteNow(Player* inviter, Player* player)
@@ -227,6 +231,10 @@ bool InviteGuildToGroupAction::Execute(Event /*event*/)
 
         if (bot->GetMapId() != player->GetMapId() && bot->GetDistance2d(player) > sPlayerbotAIConfig->sightDistance)
             continue;
+
+        // The invite waits for the world thread: no second invite line before it ran.
+        if (GroupCalls::IsPending(bot, GroupCallPolicy::Kind::Invite, player->GetGUIDLow()))
+            return true;
 
         // #322: AC InviteToGroupAction.cpp:242-246 (guild invite chat). AC IsRealPlayer(p) = p && !GET_PLAYERBOT_AI(p).
         if (sPlayerbotAIConfig->inviteChat)

@@ -7,7 +7,8 @@
 
 #include <cstdint>
 #include <mutex>
-#include <unordered_set>
+#include <set>
+#include <tuple>
 
 // The core's Group has no lock: a join, a leave, a disband, a new party or an answer to an invite changes the group's
 // member list, the members' group pointers and the group's sent packets, and the other members (a human on the world
@@ -32,6 +33,7 @@ struct Rules
     bool dropInCombat = false;
     bool dropInBattleground = false;
     bool dropInInstance = false;   // a dungeon or raid map (a battleground is its own rule)
+    bool allowOutOfWorld = false;  // the work goes by guid and does not need the bot on a map
 };
 
 // What the world thread reads about the principal bot of a queued call.
@@ -64,7 +66,7 @@ inline Drop Decide(Rules const& rules, uint64_t expectedGroup, Facts const& fact
 {
     if (!facts.found)
         return Drop::Gone;
-    if (!facts.inWorld)
+    if (!facts.inWorld && !rules.allowOutOfWorld)
         return Drop::NotInWorld;
     if (rules.needsInvite && !facts.hasInvite)
         return Drop::NoInvite;
@@ -102,9 +104,9 @@ inline char const* Describe(Drop drop)
     }
 }
 
-// The calls whose repeat is held back while the first waits in the queue: a bot that asks to leave in two map ticks (the
-// queue runs once per world tick, at most every 50 ms) must not say goodbye twice or build two parties. An invite or an
-// answer to one re-reads the group state itself and is never held back.
+// The kinds of call. A call asked again by the same bot (for an invite: to the same player) while the first waits in the
+// queue adds nothing: the queue runs once per world tick, at most every 50 ms, and a repeat would say a goodbye or an invite
+// line twice, build a second party or answer the same invite twice.
 enum class Kind : uint8_t
 {
     Leave,
@@ -115,39 +117,51 @@ enum class Kind : uint8_t
     Finder  // a change of the dungeon finder's state (a queue left); it re-reads the state itself
 };
 
-inline bool HeldBackWhilePending(Kind kind)
+// A bot that left the world for a far teleport earlier in the same tick is not found by the world thread's lookup until it
+// arrives. These calls wait for it (the queue is run again 50 ms later) instead of dropping: an unanswered invite stays
+// pending for good, and a leave that was dropped keeps the bot in a group it was asked to leave. The wait is bounded.
+constexpr uint32_t MAX_OUT_OF_WORLD_RETRIES = 100;
+
+inline bool WaitsForWorld(Kind kind)
 {
-    return kind == Kind::Leave || kind == Kind::Party || kind == Kind::LeaveAfterMatch;
+    return kind == Kind::Accept || kind == Kind::Leave || kind == Kind::LeaveAfterMatch;
 }
 
-// Which bot has which held-back call in the queue. Map threads reserve, the world thread releases.
+inline bool ShouldRetry(Drop drop, Kind kind, uint32_t retriesSoFar)
+{
+    return drop == Drop::NotInWorld && WaitsForWorld(kind) && retriesSoFar < MAX_OUT_OF_WORLD_RETRIES;
+}
+
+// Which bot has which call in the queue (and, for an invite, to which player). Map threads reserve, the world thread
+// releases.
 class PendingSet
 {
 public:
-    // False when the same call of the same bot is already waiting.
-    bool Reserve(uint32_t botLow, Kind kind)
+    // False when the same call is already waiting.
+    bool Reserve(uint32_t botLow, Kind kind, uint32_t other = 0)
     {
         std::lock_guard<std::mutex> guard(m_lock);
-        return m_keys.insert(Key(botLow, kind)).second;
+        return m_keys.insert(MakeKey(botLow, kind, other)).second;
     }
 
-    void Release(uint32_t botLow, Kind kind)
+    void Release(uint32_t botLow, Kind kind, uint32_t other = 0)
     {
         std::lock_guard<std::mutex> guard(m_lock);
-        m_keys.erase(Key(botLow, kind));
+        m_keys.erase(MakeKey(botLow, kind, other));
     }
 
-    bool Has(uint32_t botLow, Kind kind) const
+    bool Has(uint32_t botLow, Kind kind, uint32_t other = 0) const
     {
         std::lock_guard<std::mutex> guard(m_lock);
-        return m_keys.count(Key(botLow, kind)) != 0;
+        return m_keys.count(MakeKey(botLow, kind, other)) != 0;
     }
 
 private:
-    static uint64_t Key(uint32_t botLow, Kind kind) { return (uint64_t(botLow) << 8) | uint64_t(kind); }
+    using Key = std::tuple<uint32_t, uint32_t, uint8_t>;
+    static Key MakeKey(uint32_t botLow, Kind kind, uint32_t other) { return Key(botLow, other, uint8_t(kind)); }
 
     mutable std::mutex m_lock;
-    std::unordered_set<uint64_t> m_keys;
+    std::set<Key> m_keys;
 };
 
 // Per kind rules. A leave tolerates a bot that has no group any more (its own state is still reset, as before) but not one
@@ -170,8 +184,10 @@ inline Rules RulesFor(Kind kind)
             rules.dropInBattleground = true;
             rules.dropInInstance = true;
             break;
-        case Kind::Invite:
         case Kind::Finder:
+            rules.allowOutOfWorld = true;
+            break;
+        case Kind::Invite:
             break;
     }
     return rules;

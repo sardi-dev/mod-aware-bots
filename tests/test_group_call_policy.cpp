@@ -120,7 +120,6 @@ TEST(group_call_finder_leave_only_needs_an_online_bot)
     facts.inCombat = true;
     CHECK(Decide(RulesFor(Kind::Finder), 0, facts) == Drop::None);
     CHECK(Decide(RulesFor(Kind::Finder), 0, Facts()) == Drop::Gone);
-    CHECK(!HeldBackWhilePending(Kind::Finder));
 }
 
 TEST(group_call_party_needs_a_free_leader)
@@ -150,7 +149,7 @@ TEST(group_call_every_drop_has_its_own_reason)
     CHECK(std::string(Describe(Drop::None)) == "none");
 }
 
-TEST(group_call_a_pending_leave_is_not_asked_twice)
+TEST(group_call_a_pending_call_is_not_asked_twice)
 {
     PendingSet pending;
     CHECK(pending.Reserve(42, Kind::Leave));
@@ -160,17 +159,56 @@ TEST(group_call_a_pending_leave_is_not_asked_twice)
     // another bot, and another call of the same bot, are separate
     CHECK(pending.Reserve(43, Kind::Leave));
     CHECK(pending.Reserve(42, Kind::Party));
+    CHECK(pending.Reserve(42, Kind::Accept));
+    CHECK(pending.Reserve(42, Kind::Finder));
 
     pending.Release(42, Kind::Leave);
     CHECK(!pending.Has(42, Kind::Leave));
     CHECK(pending.Reserve(42, Kind::Leave));
 }
 
-TEST(group_call_only_leaves_and_parties_are_held_back)
+TEST(group_call_an_invite_is_held_back_per_invited_player)
 {
-    CHECK(HeldBackWhilePending(Kind::Leave));
-    CHECK(HeldBackWhilePending(Kind::Party));
-    CHECK(HeldBackWhilePending(Kind::LeaveAfterMatch));
-    CHECK(!HeldBackWhilePending(Kind::Invite));
-    CHECK(!HeldBackWhilePending(Kind::Accept));
+    PendingSet pending;
+    CHECK(pending.Reserve(42, Kind::Invite, 7));
+    CHECK(!pending.Reserve(42, Kind::Invite, 7));
+    CHECK(pending.Has(42, Kind::Invite, 7));
+    CHECK(!pending.Has(42, Kind::Invite, 8));
+    CHECK(pending.Reserve(42, Kind::Invite, 8));
+    CHECK(pending.Reserve(43, Kind::Invite, 7));
+
+    pending.Release(42, Kind::Invite, 7);
+    CHECK(pending.Reserve(42, Kind::Invite, 7));
+}
+
+TEST(group_call_not_in_world_is_reachable_and_waits_for_the_bot)
+{
+    // found by the in-or-out-of-world lookup, but between maps
+    Facts facts;
+    facts.found = true;
+    facts.inWorld = false;
+    facts.hasInvite = true;
+    CHECK(Decide(RulesFor(Kind::Accept), 0, facts) == Drop::NotInWorld);
+    CHECK(Decide(RulesFor(Kind::Leave), 0, facts) == Drop::NotInWorld);
+    CHECK(Decide(RulesFor(Kind::Party), 0, facts) == Drop::NotInWorld);
+    CHECK(Decide(RulesFor(Kind::Invite), 0, facts) == Drop::NotInWorld);
+
+    // an invite answer and a leave wait for it, a bounded number of runs; a party and an invite are asked again later
+    CHECK(ShouldRetry(Drop::NotInWorld, Kind::Accept, 0));
+    CHECK(ShouldRetry(Drop::NotInWorld, Kind::Leave, MAX_OUT_OF_WORLD_RETRIES - 1));
+    CHECK(ShouldRetry(Drop::NotInWorld, Kind::LeaveAfterMatch, 5));
+    CHECK(!ShouldRetry(Drop::NotInWorld, Kind::Accept, MAX_OUT_OF_WORLD_RETRIES));
+    CHECK(!ShouldRetry(Drop::NotInWorld, Kind::Party, 0));
+    CHECK(!ShouldRetry(Drop::NotInWorld, Kind::Invite, 0));
+    CHECK(!ShouldRetry(Drop::Gone, Kind::Accept, 0));
+    CHECK(!ShouldRetry(Drop::NoInvite, Kind::Accept, 0));
+}
+
+TEST(group_call_finder_leave_goes_by_guid_and_needs_no_map)
+{
+    // the battleground accept far-teleports the bot in the same tick
+    Facts facts;
+    facts.found = true;
+    facts.inWorld = false;
+    CHECK(Decide(RulesFor(Kind::Finder), 0, facts) == Drop::None);
 }

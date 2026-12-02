@@ -181,6 +181,10 @@ bool LeaveFarAwayAction::isUseful()
     if (bot->InBattlegroundQueue())
         return false;
 
+    // A leave already waits for the world thread (GroupCalls.h).
+    if (GroupCalls::IsPending(bot, GroupCallPolicy::Kind::Leave))
+        return false;
+
     Group* group = bot->GetGroup();
     if (!group)
         return false;

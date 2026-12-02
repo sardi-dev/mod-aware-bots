@@ -314,7 +314,7 @@ bool AcceptInvitationAction::Execute(Event /*event*/)
                 *joined = action.AnswerInvite();
             }
         });
-    return outcome == GroupCalls::Outcome::RanNow ? *joined : outcome == GroupCalls::Outcome::Queued;
+    return outcome == GroupCalls::Outcome::RanNow ? *joined : outcome != GroupCalls::Outcome::Lost;
 }
 
 bool AcceptInvitationAction::AnswerInvite()
