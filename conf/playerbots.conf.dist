@@ -2420,6 +2420,23 @@ AiPlayerbot.MemoryTrim.FirstMinutes = 10
 # Default: 30
 AiPlayerbot.MemoryTrim.IntervalMinutes = 30
 
+# A random placement (RandomTeleportToLocs) is a draw among destinations that all suit the bot, and every grid a bot stands in
+# keeps its creatures, navmesh and vmap tiles in memory (about 10 MiB a grid). With this on, the draw leans mildly toward a
+# destination in a grid that other bots already use: a grid with three bots or more weighs 1 + OccupiedBonusPercent / 100
+# against 1 for an empty one, so an empty grid keeps a real chance. City draws and bots of the owner's level band are drawn
+# as before.
+# Default: 1
+AiPlayerbot.SpreadWeighting.Enable = 1
+
+# Extra weight of a grid with three bots or more, in percent (0 switches the lean off).
+# Default: 100
+AiPlayerbot.SpreadWeighting.OccupiedBonusPercent = 100
+
+# Bots of these levels are drawn uniformly, so the zones of the owner's level band stay as populated as now.
+# Default: 55 and 65
+AiPlayerbot.SpreadWeighting.ProtectMinLevel = 55
+AiPlayerbot.SpreadWeighting.ProtectMaxLevel = 65
+
 # Random bots learn their professions like a player (BT-197): the factory only picks the pair; when a trainer of one of
 # those professions (or of a secondary skill) is within AltBotTrainerRange yards, they walk to it and pay for each rank
 # they can afford. Their skill rises only by gathering and crafting. With 0 random bots never learn a profession.

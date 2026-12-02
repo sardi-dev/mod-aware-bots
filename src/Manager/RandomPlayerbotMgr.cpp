@@ -19,6 +19,7 @@
 #include "TradeChatter.h"
 #include "CheckMountStateAction.h"
 #include "ReputationMgr.h"
+#include "SpreadWeightPolicy.h"
 #include "StartAreaPolicy.h"
 
 #include "Chat.h"  // #808: ChatHandler for the rndbot console command
@@ -31,6 +32,7 @@
 #include <chrono>
 #include <iomanip>
 #include <random>
+#include <unordered_map>
 
 // DatabaseEnv.h must precede BattlegroundQueue.h: the latter pulls in RatedPvp.h, which uses
 // CharacterDatabaseTransaction without declaring it.
@@ -951,6 +953,59 @@ std::vector<StartAreaPolicy::StartPoint> const& RaceStartPoints()
     return starts;
 }
 
+// Leaning mildly toward grids other bots already use (Utils/SpreadWeightPolicy.h). The settings are read once; AiPlayerbot.SpreadWeighting.*.
+SpreadWeight::Settings const& SpreadSettings()
+{
+    static SpreadWeight::Settings const settings = []
+    {
+        SpreadWeight::Settings value;
+        value.enabled = sConfigMgr->GetBoolDefault("AiPlayerbot.SpreadWeighting.Enable", true);
+        value.occupiedBonus = double(sConfigMgr->GetIntDefault("AiPlayerbot.SpreadWeighting.OccupiedBonusPercent", 100)) / 100.0;
+        value.protectMinLevel = uint32(sConfigMgr->GetIntDefault("AiPlayerbot.SpreadWeighting.ProtectMinLevel", 55));
+        value.protectMaxLevel = uint32(sConfigMgr->GetIntDefault("AiPlayerbot.SpreadWeighting.ProtectMaxLevel", 65));
+        return value;
+    }();
+    return settings;
+}
+
+uint64 SpreadGridKey(uint32 mapId, float x, float y)
+{
+    GridCoord const grid = Skyfire::ComputeGridCoord(x, y);
+    return (uint64(mapId) << 32) | (uint64(grid.x_coord) << 16) | uint64(grid.y_coord);
+}
+
+// Puts the destinations in the order to try them: a weighted draw in which a destination in a grid that holds bots weighs more.
+void OrderBySpread(Player* bot, std::vector<WorldLocation>& tlocs, SpreadWeight::Settings const& settings, std::mt19937& rnd)
+{
+    std::unordered_map<uint64, uint32> occupants;
+    {
+        SF_SHARED_GUARD readGuard(*HashMapHolder<Player>::GetLock());
+        for (auto const& entry : ObjectAccessor::GetPlayers())
+        {
+            Player* other = entry.second;
+            if (other && other != bot && other->IsInWorld())
+                ++occupants[SpreadGridKey(other->GetMapId(), other->GetPositionX(), other->GetPositionY())];
+        }
+    }
+
+    std::uniform_real_distribution<double> unit(1e-9, 1.0);
+    std::vector<double> weights(tlocs.size());
+    std::vector<double> draws(tlocs.size());
+    for (std::size_t i = 0; i < tlocs.size(); ++i)
+    {
+        auto const found = occupants.find(SpreadGridKey(tlocs[i].GetMapId(), tlocs[i].GetPositionX(), tlocs[i].GetPositionY()));
+        weights[i] = SpreadWeight::Weight(settings, found != occupants.end() ? found->second : 0);
+        draws[i] = unit(rnd);
+    }
+
+    std::vector<WorldLocation> ordered;
+    ordered.reserve(tlocs.size());
+    for (std::size_t index : SpreadWeight::Order(weights, draws))
+        ordered.push_back(tlocs[index]);
+
+    tlocs.swap(ordered);
+}
+
 // AC RandomPlayerbotMgr::RandomTeleport(Player*, std::vector<WorldLocation>&, bool) (Bot/RandomPlayerbotMgr.cpp:1596-1738),
 // file-static so RandomPlayerbotMgr.h does not change. Filters to randomBotMaps (drops battleground/arena maps -
 // Player::TeleportTo silently refuses those outside an active BG, see death-parity-followup.md Gap 2), drops
@@ -990,7 +1045,10 @@ bool RandomTeleportToLocs(Player* bot, std::vector<WorldLocation> const& locs, b
     }
 
     std::mt19937 rnd(urand(0, 0x7FFFFFFF));
-    std::shuffle(tlocs.begin(), tlocs.end(), rnd);
+    if (tlocs.size() > 1 && SpreadWeight::Applies(SpreadSettings(), bot->getLevel(), hearth))
+        OrderBySpread(bot, tlocs, SpreadSettings(), rnd);
+    else
+        std::shuffle(tlocs.begin(), tlocs.end(), rnd);
     for (uint32 i = 0; i < tlocs.size(); ++i)
     {
         WorldLocation const& loc = tlocs[i];
