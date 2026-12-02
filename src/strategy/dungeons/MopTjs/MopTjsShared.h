@@ -306,7 +306,7 @@ void CollectExclusions(Player* bot, bool tankType, GuidSet& out);
 Unit* FindLivingWater(Player* bot);
 // BT-874: the walk to this add was refused; FindLivingWater takes it after the others for a while.
 void NoteAddUnreachable(Player* bot, Unit* add);
-// BT-887: true for a second after such a refusal; the action then starts no new path search.
+// BT-890: true for a second after such a refusal; the action then starts no new path search.
 bool LivingWaterWalkBackedOff(Player* bot);
 // BT-874: one [TJS] line per bot and 10 seconds that lists what the first phase has in range and why none was taken.
 void NoteLivingWaterState(Player* bot, char const* what);

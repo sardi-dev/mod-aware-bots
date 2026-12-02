@@ -7,7 +7,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
-- **The Jade Serpent strategy keeps its holds per bot, and a refused walk to an add backs off (BT-887, BT-888)** (2026-12-02)
+- **The Jade Serpent strategy keeps its holds per bot, and a refused walk to an add backs off (BT-889, BT-890)** (2026-12-02)
   - Summary: The 20 second hold on an add whose walk was refused, the 10 second gap between the `[TJS] living water` lines and the 3 second lift of the avoid silence now live in `PlayerbotAI::tjs` (`src/Utils/MopTjsState.h`: eight slots, plain clock readings, no allocation) instead of thread_local maps. After a refused walk to an add the action starts no new path search for one second.
   - Why: A bot's tick runs on either map worker, so the old maps held a mark only on the thread that wrote it and were never pruned; and when the only add was refused, a path search ran on every AI tick.
 - **The healer's step into sight: guid lookups, hazard-safe fallbacks, tank by group, spot heights, no search out of a fight (BT-883)** (2026-12-02)
