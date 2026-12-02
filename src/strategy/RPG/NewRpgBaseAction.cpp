@@ -2606,7 +2606,7 @@ bool NewRpgBaseAction::StartQuestHandInTrip()
                                  bool crossMap)
     {
         bool const waits = FarTripFlightPolicy::WaitsForFlightPath(
-            sPlayerbotAIConfig->questFarTripsNeedFlightPath, dist, crossMap, sPlayerbotAIConfig->questFarHandInYards,
+            sPlayerbotAIConfig->questFarTripsNeedFlightPath, dist, crossMap, questsInLog, sPlayerbotAIConfig->questFarHandInYards,
             [&] { return FlightNetwork::Covers(bot, botAI, spawn, crossMap, now); });
         if (waits)
         {

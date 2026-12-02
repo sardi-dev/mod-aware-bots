@@ -124,9 +124,11 @@ inline bool SameMapCovered(std::vector<Node> const& nodes, float botX, float bot
 // True when the far hand-in waits for a flight path: the switch is on, the trip is far and no known flight path covers it.
 // covered is asked only when the other conditions hold (it walks the flight network).
 template <typename Covered>
-inline bool WaitsForFlightPath(bool enabled, float dist, bool crossMap, float farYards, Covered covered)
+// A full quest log (FarHandInPolicy::FULL_LOG_QUESTS) tries the trip anyway, as the deferral does, so a bot never keeps
+// a log of far hand-ins it cannot reach (owner, 2026-12-01).
+inline bool WaitsForFlightPath(bool enabled, float dist, bool crossMap, uint32_t questsInLog, float farYards, Covered covered)
 {
-    if (!enabled || !FarHandInPolicy::IsFar(dist, crossMap, farYards))
+    if (!enabled || !FarHandInPolicy::IsFar(dist, crossMap, farYards) || questsInLog >= FarHandInPolicy::FULL_LOG_QUESTS)
         return false;
     return !covered();
 }

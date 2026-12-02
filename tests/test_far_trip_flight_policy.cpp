@@ -101,21 +101,21 @@ TEST(far_trip_flight_waits_only_when_on_far_and_not_covered)
     bool asked = false;
     auto uncovered = [&asked] { asked = true; return false; };
     auto covered = [] { return true; };
-    CHECK(WaitsForFlightPath(true, 3100.0f, false, FarHandInPolicy::FAR_YARDS, uncovered));
+    CHECK(WaitsForFlightPath(true, 3100.0f, false, 5, FarHandInPolicy::FAR_YARDS, uncovered));
     CHECK(asked);
-    CHECK(WaitsForFlightPath(true, -1.0f, true, FarHandInPolicy::FAR_YARDS, uncovered));
-    CHECK(!WaitsForFlightPath(true, 3100.0f, false, FarHandInPolicy::FAR_YARDS, covered));
-    CHECK(!WaitsForFlightPath(true, -1.0f, true, FarHandInPolicy::FAR_YARDS, covered));
+    CHECK(WaitsForFlightPath(true, -1.0f, true, 5, FarHandInPolicy::FAR_YARDS, uncovered));
+    CHECK(!WaitsForFlightPath(true, 3100.0f, false, 5, FarHandInPolicy::FAR_YARDS, covered));
+    CHECK(!WaitsForFlightPath(true, -1.0f, true, 5, FarHandInPolicy::FAR_YARDS, covered));
 }
 
 TEST(far_trip_flight_off_switch_and_near_trips_keep_todays_behaviour)
 {
     bool asked = false;
     auto uncovered = [&asked] { asked = true; return false; };
-    CHECK(!WaitsForFlightPath(false, 9000.0f, false, FarHandInPolicy::FAR_YARDS, uncovered));
-    CHECK(!WaitsForFlightPath(false, -1.0f, true, FarHandInPolicy::FAR_YARDS, uncovered));
-    CHECK(!WaitsForFlightPath(true, 1999.0f, false, FarHandInPolicy::FAR_YARDS, uncovered));
-    CHECK(!WaitsForFlightPath(true, 400.0f, false, FarHandInPolicy::FAR_YARDS, uncovered));
+    CHECK(!WaitsForFlightPath(false, 9000.0f, false, 5, FarHandInPolicy::FAR_YARDS, uncovered));
+    CHECK(!WaitsForFlightPath(false, -1.0f, true, 5, FarHandInPolicy::FAR_YARDS, uncovered));
+    CHECK(!WaitsForFlightPath(true, 1999.0f, false, 5, FarHandInPolicy::FAR_YARDS, uncovered));
+    CHECK(!WaitsForFlightPath(true, 400.0f, false, 5, FarHandInPolicy::FAR_YARDS, uncovered));
     // The flight network is not walked for a trip that does not wait anyway.
     CHECK(!asked);
 }
@@ -166,4 +166,14 @@ TEST(far_trip_flight_the_log_gap_is_the_far_hand_in_one)
     CHECK(FarHandInPolicy::DeferLogDue(0, 5000));
     CHECK(!FarHandInPolicy::DeferLogDue(1000, 1000 + FarHandInPolicy::DEFER_LOG_GAP_MS - 1));
     CHECK(FarHandInPolicy::DeferLogDue(1000, 1000 + FarHandInPolicy::DEFER_LOG_GAP_MS));
+}
+
+TEST(far_trip_flight_policy_full_log_tries_the_trip)
+{
+    bool asked = false;
+    auto uncovered = [&] { asked = true; return false; };
+    CHECK(WaitsForFlightPath(true, 3100.0f, false, FarHandInPolicy::FULL_LOG_QUESTS - 1, FarHandInPolicy::FAR_YARDS, uncovered));
+    asked = false;
+    CHECK(!WaitsForFlightPath(true, 3100.0f, false, FarHandInPolicy::FULL_LOG_QUESTS, FarHandInPolicy::FAR_YARDS, uncovered));
+    CHECK(!asked);
 }
