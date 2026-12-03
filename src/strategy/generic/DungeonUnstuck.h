@@ -7,6 +7,7 @@
 
 #include "LedgeWalkOffPolicy.h"
 #include "MovementActions.h"
+#include "StepOutPolicy.h"
 #include "Trigger.h"
 
 #include <ctime>
@@ -49,6 +50,9 @@ private:
     // BT-388 (LedgeWalkOffPolicy.h): a jump to the nearest landing with a whole path to the player; false when none
     // qualifies (the caller keeps trying to walk).
     bool TryWalkOff(Player* master, time_t now);
+    // BT-910 (StepOutPolicy.h): a hop onto the point of the leader's mesh nearest the bot, for a bot on a piece of
+    // navmesh the leader's does not join; false when there is no such hop (the caller goes on with the other stages).
+    bool TryStepOut(Player* master, time_t now);
 
     // Progress is measured as getting closer to the player (a side step does not count). The state is dropped when
     // the action has not run for a while, so an old timer never jumps straight to a later step.
@@ -58,8 +62,11 @@ private:
     uint64 masterGuid = 0;
     time_t lastAnnounce = 0;
     time_t lastLogged = 0;
+    time_t lastStepOutLog = 0;
     // BT-388: what this stuck episode has said and tried; dropped with the rest of the state when the action goes stale.
     LedgeWalkOffPolicy::Episode episode;
+    // BT-910: the step out tries of this episode, dropped with the episode.
+    StepOutPolicy::State stepOut;
 };
 
 #endif

@@ -17,6 +17,7 @@
 #include "PlayerbotAI.h"
 #include "PlayerbotSpec.h"
 #include "MarkTriggers.h"
+#include "PathGenerator.h"
 #include "Playerbots.h"
 #include "RtiTargetValue.h"
 #include "Timer.h"
@@ -129,7 +130,30 @@ Unit* HealerTankToReachValue::Calculate()
         if (distance <= sPlayerbotAIConfig->sightDistance &&
             (distance > HealerReachPolicy::Reach(bot->IsInCombat(), sPlayerbotAIConfig->healDistance) ||
              !bot->IsWithinLOSInMap(tank)))
-            return tank;
+        {
+            // BT-909: between pulls, only a tank the healer can walk to. The path search runs here, at most once per
+            // check (2 s), and only while the tank is out of her reach or sight.
+            bool const inCombat = bot->IsInCombat() || tank->IsInCombat();
+            bool whole = true;
+            if (!inCombat)
+            {
+                PathGenerator path(bot);
+                path.CalculatePath(tank->GetPositionX(), tank->GetPositionY(), tank->GetPositionZ(), false);
+                uint32 const type = uint32(path.GetPathType());
+                whole = (type & PATHFIND_NORMAL) && !(type & (PATHFIND_NOPATH | PATHFIND_INCOMPLETE | PATHFIND_SHORT));
+            }
+            if (HealerReachPolicy::WalksToTank(inCombat, whole))
+                return tank;
+
+            time_t const now = time(nullptr);
+            if (!lastUnreachableLog || now - lastUnreachableLog >= time_t(HealerReachPolicy::UNREACHABLE_LOG_GAP_SECONDS))
+            {
+                lastUnreachableLog = now;
+                SF_LOG_INFO("playerbots", "[HEAL] %s leaves %s to the follow: no whole path to him between pulls (%.1f yd, "
+                            "sight=%u)", bot->GetName().c_str(), tank->GetName().c_str(), distance,
+                            uint32(bot->IsWithinLOSInMap(tank)));
+            }
+        }
     }
 
     // BT-175: a hurt member the healer cannot heal. The group is five players, so this reads every member once per

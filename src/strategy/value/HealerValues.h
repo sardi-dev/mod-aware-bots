@@ -65,6 +65,8 @@ private:
     // BT-175: since when each member of the group is under UNHEALED_HEALTH_PCT, and the last [HEAL] line.
     std::unordered_map<uint64, time_t> hurtSince;
     time_t lastHealLog = 0;
+    // BT-909: the last line saying that a tank with no whole path to him is left to the follow code.
+    time_t lastUnreachableLog = 0;
 };
 
 // BT-883 "healer sight member": the member the healer steps into sight of - a hurt member (the tank first, then the one with

@@ -8,6 +8,7 @@
 #include "BotVoice.h"
 #include "FoodRecovery.h"
 #include "Group.h"
+#include "IVMapManager.h"
 #include <vector>
 #include "Map.h"
 #include "Player.h"
@@ -44,6 +45,8 @@ constexpr time_t ANNOUNCE_COOLDOWN = 300;
 constexpr time_t UNSTUCK_LOG_GAP = 30;
 // A standing player's eye height, for the sight test from the bot to a landing.
 constexpr float LANDING_EYE_HEIGHT = 1.5f;
+// One "[UNSTUCK] ... no step out" line at most this often per bot (each try costs two path searches, see TryStepOut).
+constexpr time_t STEP_OUT_LOG_GAP = 30;
 // The "I'm stuck" lines (BotVoice key voice_stuck; the bot text table may carry variants). Rule-based: a bot always
 // says the same one, picked by its guid, so it never reads like a roll. No dashes.
 constexpr char const* STUCK_LINES[] = {
@@ -234,6 +237,69 @@ bool DungeonUnstuckAction::TryWalkOff(Player* master, time_t now)
     return false;
 }
 
+bool DungeonUnstuckAction::TryStepOut(Player* master, time_t now)
+{
+    // Found or not, the next try waits (each try is two path searches).
+    StepOutPolicy::NoteTry(stepOut, now);
+    Map* const map = bot->GetMap();
+    if (!map || !LedgeWalkOffPolicy::HealthOk(bot->GetHealthPct()))
+        return false;
+
+    float const botX = bot->GetPositionX();
+    float const botY = bot->GetPositionY();
+    float const botZ = bot->GetPositionZ();
+    bool const logDue = !lastStepOutLog || now - lastStepOutLog >= STEP_OUT_LOG_GAP;
+    auto noStepOut = [&](char const* why, uint32 type)
+    {
+        if (!logDue)
+            return false;
+        lastStepOutLog = now;
+        SF_LOG_INFO("playerbots", "[UNSTUCK] %s finds no step out toward %s: %s (path type %u), at (%.1f, %.1f, %.1f), try %u",
+                    bot->GetName().c_str(), master->GetName().c_str(), why, type, botX, botY, botZ, stepOut.tries);
+        return false;
+    };
+
+    // The leader's side, read from the leader: a path from him to the bot ends at the point of his mesh nearest the bot.
+    PathGenerator back(master);
+    back.CalculatePath(botX, botY, botZ, false);
+    uint32 const backType = uint32(back.GetPathType());
+    // A whole path: the bot stands on the leader's mesh, the walk is the way (BT-378 and the other stages).
+    if ((backType & PATHFIND_NORMAL) && !(backType & (PATHFIND_NOPATH | PATHFIND_INCOMPLETE | PATHFIND_SHORT)))
+        return false;
+    if (!(backType & PATHFIND_INCOMPLETE) || (backType & (PATHFIND_NOPATH | PATHFIND_SHORT)) || back.GetPath().size() < 2)
+        return noStepOut("no partial path from the leader toward the bot", backType);
+
+    G3D::Vector3 const& landing = back.GetActualEndPosition();
+    float const flat = std::hypot(landing.x - botX, landing.y - botY);
+    float const rise = landing.z - botZ;
+    bool const sight = bot->IsWithinLOS(landing.x, landing.y, landing.z + LANDING_EYE_HEIGHT) ||
+        map->isInLineOfSight(botX, botY, botZ + StepOutPolicy::JUMP_SIGHT_HEIGHT, landing.x, landing.y,
+                             landing.z + StepOutPolicy::JUMP_SIGHT_HEIGHT, bot->GetPhaseMask(),
+                             VMAP::ModelIgnoreFlags::Nothing);
+    StepOutPolicy::Verdict const verdict = StepOutPolicy::Judge(flat, rise, sight);
+    if (verdict != StepOutPolicy::Verdict::HOP)
+        return noStepOut(StepOutPolicy::VerdictText(verdict), backType);
+
+    // The landing must lead to the leader for the bot too (the same check as the walk-off's landings).
+    PathGenerator fromLanding(bot);
+    fromLanding.CalculatePath(landing.x, landing.y, landing.z, master->GetPositionX(), master->GetPositionY(),
+                              master->GetPositionZ(), false);
+    uint32 const type = uint32(fromLanding.GetPathType());
+    if (!(type & PATHFIND_NORMAL) || (type & (PATHFIND_NOPATH | PATHFIND_INCOMPLETE | PATHFIND_SHORT)))
+        return noStepOut("no whole path from the nearest point of the leader's mesh to him", type);
+
+    if (bot->IsSitState())
+        bot->SetStandState(UNIT_STAND_STATE_STAND);
+    bool const jumped = JumpTo(bot->GetMapId(), landing.x, landing.y, landing.z, MovementPriority::MOVEMENT_COMBAT);
+    if (jumped)
+        LedgeWalkOffPolicy::NoteJump(episode, landing.x, landing.y, now);
+    SF_LOG_INFO("playerbots", "[UNSTUCK] %s %s out of a pocket the leader's mesh does not join: %.1f yd, %.1f yd up, to "
+                "(%.1f, %.1f, %.1f) from (%.1f, %.1f, %.1f), sight=%u, whole path to %s, try %u", bot->GetName().c_str(),
+                jumped ? "hops" : "cannot hop", flat, rise, landing.x, landing.y, landing.z, botX, botY, botZ,
+                uint32(sight), master->GetName().c_str(), stepOut.tries);
+    return jumped;
+}
+
 bool DungeonUnstuckAction::Execute(Event /*event*/)
 {
     Player* master = InstanceMaster(botAI, bot);
@@ -250,7 +316,10 @@ bool DungeonUnstuckAction::Execute(Event /*event*/)
     masterGuid = master->GetGUID();
 
     if (stale)
+    {
         episode = LedgeWalkOffPolicy::Episode();
+        stepOut = StepOutPolicy::State();
+    }
 
     // BT-388: a jump is in flight: let it land, then start the clock afresh from the new spot.
     bool landed = false;
@@ -301,6 +370,11 @@ bool DungeonUnstuckAction::Execute(Event /*event*/)
 
     if (stuckFor < SIDE_STEP_AFTER)
         return MoveTo(master, ARRIVAL_DISTANCE);
+
+    // BT-910: a bot on a piece of navmesh the leader's does not join hops onto the leader's mesh when it lies a hop away,
+    // seen or not (a hop is no vanishing; the side step and the walk only lead back to the edge of the pocket).
+    if (StepOutPolicy::Due(stepOut, stuckFor, now) && TryStepOut(master, now))
+        return true;
 
     if (stuckFor < TELEPORT_AFTER)
     {
