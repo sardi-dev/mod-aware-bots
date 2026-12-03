@@ -32,6 +32,12 @@ class MopTjsAttackLivingWaterAction : public AttackAction
 public:
     MopTjsAttackLivingWaterAction(PlayerbotAI* botAI) : AttackAction(botAI, "mop tjs attack living water") {}
     bool Execute(Event event) override;
+
+private:
+    // BT-899: the walk by path got nowhere; one straight hop towards the add, validated against hazards.
+    bool StraightApproach(Unit* add, bool ranged);
+    // BT-899: the tank is in melee range of the add (or none is known), so the others may open on an idle add.
+    bool OpenerMayAttack(Unit* add);
 };
 
 // #651: attack the Lorewalker Stonestep enemy MopTjs::FindLorewalkerTarget() names (same shape as the living water action).

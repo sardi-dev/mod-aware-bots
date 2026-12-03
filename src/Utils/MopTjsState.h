@@ -14,6 +14,20 @@ constexpr uint32_t WALK_BACKOFF_MS = 1000;    // no new path search this soon af
 constexpr uint32_t NOTE_GAP_MS = 10000;       // between two living water state lines of one bot
 constexpr size_t ADD_SLOTS = 8;
 
+// BT-899: how far the bot's walk to the add it is after has come. The walk by path can end on a partial path next to the
+// add (the fountains are platforms the navmesh does not join to the walkway), and the bot then hops half way again and again.
+constexpr uint32_t APPROACH_STALL_MS = 3000;  // no progress for this long: the walk is stuck
+constexpr float APPROACH_PROGRESS_YARDS = 1.5f;  // nearer than the best distance so far by this much counts as progress
+
+struct Approach
+{
+    uint64_t guid = 0;
+    uint32_t sinceMs = 0;     // when the bot began to go for this add
+    uint32_t bestAtMs = 0;    // when the best distance was reached (or the last straight hop was launched)
+    float bestDistance = 0.0f;
+    uint8_t hops = 0;         // straight hops launched for this add
+};
+
 struct State
 {
     uint64_t addGuid[ADD_SLOTS] = {};
@@ -21,6 +35,7 @@ struct State
     uint32_t noteAtMs = 0;
     uint32_t avoidFailedAtMs = 0;
     uint32_t walkRefusedAtMs = 0;
+    Approach approach;
 };
 
 constexpr bool WithinHold(uint32_t now, uint32_t atMs, uint32_t holdMs)
@@ -77,6 +92,49 @@ inline void WalkRefused(State& state, uint32_t now) { state.walkRefusedAtMs = no
 inline bool WalkBackedOff(State const& state, uint32_t now)
 {
     return WithinHold(now, state.walkRefusedAtMs, WALK_BACKOFF_MS);
+}
+
+// The bot is going for the add `guid` and stands `distance` yards from it. True when the walk made no progress for
+// APPROACH_STALL_MS. A different add starts a new record.
+inline bool ApproachStalled(State& state, uint64_t guid, float distance, uint32_t now)
+{
+    uint32_t const stamp = now ? now : 1;
+    Approach& approach = state.approach;
+    if (approach.guid != guid)
+    {
+        approach = Approach{};
+        approach.guid = guid;
+        approach.sinceMs = stamp;
+        approach.bestAtMs = stamp;
+        approach.bestDistance = distance;
+        return false;
+    }
+    if (distance < approach.bestDistance - APPROACH_PROGRESS_YARDS)
+    {
+        approach.bestDistance = distance;
+        approach.bestAtMs = stamp;
+        return false;
+    }
+    return static_cast<int32_t>(stamp - approach.bestAtMs) >= static_cast<int32_t>(APPROACH_STALL_MS);
+}
+
+// A straight hop of stage `stage` was launched from `distance` (stages before it were skipped as too short): the next
+// stall check waits a full window.
+inline void ApproachHopped(State& state, int stage, float distance, uint32_t now)
+{
+    Approach& approach = state.approach;
+    approach.hops = static_cast<uint8_t>(stage < 0 ? 1 : (stage > 254 ? 255 : stage + 1));
+    approach.bestDistance = distance;
+    approach.bestAtMs = now ? now : 1;
+}
+
+// The bot reached its add (in range): the record ends.
+inline void ApproachEnded(State& state) { state.approach = Approach{}; }
+
+// How long the bot has been going for this add, 0 when it is a different one.
+inline uint32_t ApproachAgeMs(State const& state, uint64_t guid, uint32_t now)
+{
+    return state.approach.guid == guid && state.approach.sinceMs ? now - state.approach.sinceMs : 0;
 }
 }  // namespace MopTjsState
 

@@ -67,3 +67,57 @@ TEST(mop_tjs_state_each_bot_has_its_own_state)
     CHECK(AddMarked(a, 9, 1500));
     CHECK(!AddMarked(b, 9, 1500));
 }
+
+TEST(mop_tjs_state_a_walk_that_brings_no_progress_for_three_seconds_is_stalled)
+{
+    State state;
+    CHECK(!ApproachStalled(state, 9, 21.0f, 10000));                           // the record starts
+    CHECK(!ApproachStalled(state, 9, 21.0f, 10000 + APPROACH_STALL_MS - 1));
+    CHECK(ApproachStalled(state, 9, 20.5f, 10000 + APPROACH_STALL_MS));       // 0.5 yd is not progress
+    CHECK(ApproachStalled(state, 9, 21.4f, 10000 + 2 * APPROACH_STALL_MS));
+}
+TEST(mop_tjs_state_progress_restarts_the_stall_window)
+{
+    State state;
+    ApproachStalled(state, 9, 21.0f, 10000);
+    CHECK(!ApproachStalled(state, 9, 21.0f - APPROACH_PROGRESS_YARDS - 0.1f, 12000));
+    CHECK(!ApproachStalled(state, 9, 19.0f, 12000 + APPROACH_STALL_MS - 1));
+    CHECK(ApproachStalled(state, 9, 19.0f, 12000 + APPROACH_STALL_MS));
+}
+TEST(mop_tjs_state_a_different_add_starts_a_new_record)
+{
+    State state;
+    ApproachStalled(state, 9, 21.0f, 10000);
+    CHECK(!ApproachStalled(state, 10, 21.0f, 10000 + 2 * APPROACH_STALL_MS));
+    CHECK(state.approach.guid == 10);
+    CHECK(state.approach.hops == 0);
+}
+TEST(mop_tjs_state_a_hop_counts_and_waits_a_full_window)
+{
+    State state;
+    ApproachStalled(state, 9, 21.0f, 10000);
+    CHECK(ApproachStalled(state, 9, 21.0f, 10000 + APPROACH_STALL_MS));
+    ApproachHopped(state, 0, 21.0f, 14000);
+    CHECK(state.approach.hops == 1);
+    ApproachHopped(state, 2, 21.0f, 14000);   // two stages skipped as too short
+    CHECK(state.approach.hops == 3);
+    ApproachHopped(state, 0, 21.0f, 14000);
+    CHECK(!ApproachStalled(state, 9, 21.0f, 14000 + APPROACH_STALL_MS - 1));
+    CHECK(ApproachStalled(state, 9, 21.0f, 14000 + APPROACH_STALL_MS));
+}
+TEST(mop_tjs_state_an_ended_record_starts_over_and_counts_the_wait)
+{
+    State state;
+    ApproachStalled(state, 9, 21.0f, 10000);
+    CHECK(ApproachAgeMs(state, 9, 16000) == 6000);
+    CHECK(ApproachAgeMs(state, 10, 16000) == 0);
+    ApproachEnded(state);
+    CHECK(ApproachAgeMs(state, 9, 16000) == 0);
+    CHECK(state.approach.hops == 0);
+}
+TEST(mop_tjs_state_the_clock_wrap_does_not_hide_a_stall)
+{
+    State state;
+    ApproachStalled(state, 9, 21.0f, 0xFFFFFF00u);
+    CHECK(ApproachStalled(state, 9, 21.0f, 0xFFFFFF00u + APPROACH_STALL_MS));
+}

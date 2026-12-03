@@ -182,3 +182,84 @@ TEST(mop_tjs_the_unreachable_mark_ends_after_twenty_seconds)
     CHECK(!StillUnreachable(5000, 0));
     CHECK(StillUnreachable(100u, 0xFFFFFF00u));
 }
+
+TEST(mop_tjs_a_melee_bot_fights_in_melee_range_a_ranged_bot_in_sight_within_casting_range)
+{
+    using namespace MopTjsPolicy;
+    CHECK(InAttackRange(false, true, false, 3.0f));
+    CHECK(!InAttackRange(false, false, true, 21.0f));    // build 79: the tank 20 yd away with no sight
+    CHECK(InAttackRange(true, false, true, RANGED_FIRING_YARDS));
+    CHECK(!InAttackRange(true, false, false, 20.0f));    // the casters failed every cast with "line of sight"
+    CHECK(!InAttackRange(true, false, true, RANGED_FIRING_YARDS + 0.1f));
+}
+
+TEST(mop_tjs_the_hops_close_in_step_by_step_for_a_ranged_bot_and_go_to_contact_for_a_melee_bot)
+{
+    using namespace MopTjsPolicy;
+    CHECK_NEAR(HopStopYards(true, 0), 20.0f, 0.001f);
+    CHECK_NEAR(HopStopYards(true, 1), 10.0f, 0.001f);
+    CHECK_NEAR(HopStopYards(true, 2), 4.0f, 0.001f);
+    CHECK_NEAR(HopStopYards(true, 3), MELEE_STOP_YARDS, 0.001f);
+    CHECK_NEAR(HopStopYards(true, 40), MELEE_STOP_YARDS, 0.001f);
+    CHECK_NEAR(HopStopYards(true, -1), 20.0f, 0.001f);
+    for (int hops = 0; hops < 6; ++hops)
+        CHECK_NEAR(HopStopYards(false, hops), MELEE_STOP_YARDS, 0.001f);
+}
+
+TEST(mop_tjs_the_hop_ends_on_the_line_to_the_add_at_the_stop_distance)
+{
+    using namespace MopTjsPolicy;
+    float x = 0.0f, y = 0.0f;
+    // Build 79: the tank on the south platform (1062.1, -2578.7), the water on the east fountain (1075.2, -2561.3).
+    CHECK(HopPoint(1062.1f, -2578.7f, 1075.2f, -2561.3f, MELEE_STOP_YARDS, x, y));
+    float const dx = x - 1075.2f, dy = y + 2561.3f;
+    CHECK_NEAR(std::sqrt(dx * dx + dy * dy), MELEE_STOP_YARDS, 0.01f);
+    // The point lies between the bot and the add.
+    CHECK(x < 1075.2f && x > 1062.1f);
+    CHECK(y > -2578.7f && y < -2561.3f);
+}
+
+TEST(mop_tjs_no_hop_when_the_bot_is_already_that_close)
+{
+    using namespace MopTjsPolicy;
+    float x = 1.0f, y = 2.0f;
+    CHECK(!HopPoint(0.0f, 0.0f, 3.0f, 0.0f, MELEE_STOP_YARDS, x, y));
+    CHECK_NEAR(x, 1.0f, 0.0f);   // untouched
+    CHECK(!HopPoint(0.0f, 0.0f, 3.4f, 0.0f, MELEE_STOP_YARDS, x, y));   // within the stop plus the slack
+    CHECK(HopPoint(0.0f, 0.0f, 3.6f, 0.0f, MELEE_STOP_YARDS, x, y));
+}
+
+TEST(mop_tjs_the_tank_opens_on_an_idle_add_the_others_wait_for_him_for_twelve_seconds)
+{
+    using namespace MopTjsPolicy;
+    CHECK(OpenerMayAttack(true, false, true, false, 0));         // the tank
+    CHECK(OpenerMayAttack(false, true, true, false, 0));         // the add already fights somebody
+    CHECK(OpenerMayAttack(false, false, false, false, 0));       // no tank to wait for
+    CHECK(OpenerMayAttack(false, false, true, true, 0));         // the tank is in melee range of it
+    CHECK(!OpenerMayAttack(false, false, true, false, 0));
+    CHECK(!OpenerMayAttack(false, false, true, false, OPENER_WAIT_MS - 1));
+    CHECK(OpenerMayAttack(false, false, true, false, OPENER_WAIT_MS));
+}
+
+TEST(mop_tjs_a_ranged_bot_skips_the_stages_that_bring_it_too_little_nearer)
+{
+    using namespace MopTjsPolicy;
+    // Build 79: the hunter 22 yd from the water. The 20 yd stage gains 2 yd, so it goes for the 10 yd stage.
+    CHECK(HopStage(true, 0, 22.0f) == 1);
+    CHECK(HopStage(true, 0, 45.0f) == 0);
+    CHECK(HopStage(true, 1, 45.0f) == 1);            // stage 0 is used up
+    CHECK(HopStage(true, 0, 12.0f) == 2);            // 10 yd gains 2: the 4 yd stage
+    CHECK(HopStage(true, 0, 6.0f) == 3);             // only the last stage, which goes on any gain past the slack
+    CHECK(HopStage(true, 0, 3.4f) == -1);            // inside the last stop plus the slack
+    CHECK(HopStage(true, APPROACH_MAX_HOPS, 45.0f) == -1);
+}
+
+TEST(mop_tjs_a_melee_bot_has_one_kind_of_hop_to_contact)
+{
+    using namespace MopTjsPolicy;
+    CHECK(HopStage(false, 0, 21.0f) == 0);
+    CHECK(HopStage(false, 2, 21.0f) == 2);
+    CHECK(HopStage(false, 0, 3.4f) == -1);
+    CHECK(HopStage(false, APPROACH_MAX_HOPS, 21.0f) == -1);
+    CHECK(HopStage(false, -3, 21.0f) == 0);
+}

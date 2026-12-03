@@ -114,6 +114,11 @@ constexpr float WAVE_BACK = 1.5f;
 constexpr float TOUCH_RADIUS = 6.0f;                // 106228
 constexpr uint32 INTENSITY_SWITCH_STACKS = 6;       // Wowpedia (tactics): switch when the stacks get above ~6
 
+// BT-899: where a straight hop to an add lands: the ground search starts this far above the add, and a ground more than
+// this far from the add's own level (the pool floor under a platform) is not taken.
+constexpr float HOP_GROUND_SEARCH_UP = 3.0f;
+constexpr float HOP_GROUND_MAX_DZ = 4.0f;
+
 constexpr float SCAN_RANGE = 150.0f;
 constexpr float DYNOBJ_SCAN_RANGE = 40.0f;
 constexpr float WAVE_SCAN_RANGE = 80.0f;
@@ -304,6 +309,8 @@ void CollectExclusions(Player* bot, bool tankType, GuidSet& out);
 // #815: the Corrupt Living Water (else a Corrupt Droplet) this non-healer bot (tank included) should kill while Wise
 // Mari is bubbled, or nullptr. Line of sight is NOT required: the bot walks to an add it cannot see.
 Unit* FindLivingWater(Player* bot);
+// BT-899: the bot can fight the add from where it stands (melee range, or in sight within casting range).
+bool InAttackRangeOf(Player* bot, Unit* add);
 // BT-874: the walk to this add was refused; FindLivingWater takes it after the others for a while.
 void NoteAddUnreachable(Player* bot, Unit* add);
 // BT-890: true for a second after such a refusal; the action then starts no new path search.

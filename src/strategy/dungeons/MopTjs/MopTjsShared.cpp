@@ -350,6 +350,17 @@ Unit* FindLivingWater(Player* bot)
     return units[pick];
 }
 
+bool InAttackRangeOf(Player* bot, Unit* add)
+{
+    if (!bot || !add)
+        return false;
+    bool const ranged = PlayerBotSpec::IsRanged(bot);
+    // The sight test is the dear part: a melee bot needs only the range.
+    bool const inMelee = !ranged && bot->IsWithinMeleeRange(add);
+    bool const inSight = ranged && bot->GetExactDist2d(add) <= MopTjsPolicy::RANGED_FIRING_YARDS && bot->IsWithinLOSInMap(add);
+    return MopTjsPolicy::InAttackRange(ranged, inMelee, inSight, bot->GetExactDist2d(add));
+}
+
 Unit* FindFigment(Player* bot, Unit* current)
 {
     if (!bot || !bot->IsAlive() || bot->GetMapId() != MAP_TJS || bot->GetVehicle() ||

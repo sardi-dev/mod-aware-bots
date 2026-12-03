@@ -198,6 +198,76 @@ inline bool StillUnreachable(uint32_t now, uint32_t markedAtMs)
     return markedAtMs != 0 && static_cast<int32_t>(now - markedAtMs) < static_cast<int32_t>(UNREACHABLE_HOLD_MS);
 }
 
+// BT-899: reaching the add of the first phase. Build 79, proof runs of 2026-12-03 (11:06 and the debug run 12:05): the
+// fourth Corrupt Living Water spawns on the east fountain (1075.2, -2561.3), a platform the navmesh does not join to the
+// walkway, and chases the healer. A creature that cannot path to its victim evades after five seconds (the fork's
+// CREATURE_NOPATH_EVADE_TIME), so it stood at its spawn at full health while the tank, 20 yd away on the south platform,
+// had it as target with no sight and the casters failed every cast with "line of sight". The walk by path ended on a partial
+// path and hopped half way again and again; nobody damaged it for 190 seconds and the fight ended at the script timeout.
+// The bot that cannot get closer by path walks straight at the add instead, in stages, until it can fight.
+constexpr float RANGED_FIRING_YARDS = 35.0f;  // a caster that sees the add within this casts from where it stands
+constexpr float MELEE_STOP_YARDS = 2.5f;      // centre to centre, inside any melee range
+constexpr int APPROACH_MAX_HOPS = 4;          // straight hops per add; then the add counts as unreachable for a while
+constexpr float RANGED_HOP_STOP_YARDS[APPROACH_MAX_HOPS] = {20.0f, 10.0f, 4.0f, MELEE_STOP_YARDS};
+// The straight hop ends this far short of the add, so a platform edge between them is not walked over for nothing.
+constexpr float HOP_ARRIVED_SLACK_YARDS = 1.0f;
+
+// True when the bot can fight the add from where it stands: a melee bot in melee range, a ranged bot in sight within
+// RANGED_FIRING_YARDS.
+constexpr bool InAttackRange(bool ranged, bool inMeleeRange, bool inSight, float distance)
+{
+    return ranged ? (inSight && distance <= RANGED_FIRING_YARDS) : inMeleeRange;
+}
+
+// Where the next straight hop ends, as yards from the add (a melee bot always goes to contact).
+constexpr float HopStopYards(bool ranged, int hops)
+{
+    if (!ranged)
+        return MELEE_STOP_YARDS;
+    return RANGED_HOP_STOP_YARDS[hops < 0 ? 0 : (hops >= APPROACH_MAX_HOPS ? APPROACH_MAX_HOPS - 1 : hops)];
+}
+
+// The hop to take next, as a stage number (0 .. APPROACH_MAX_HOPS - 1), or -1 when there is none. `hops` is how many stages
+// are used up. A ranged bot skips the stages that would bring it less than MIN_HOP_GAIN_YARDS nearer (a hop of two yards
+// only costs a stall window); the last stage, and the single stage of a melee bot, goes on any gain past the slack.
+constexpr float MIN_HOP_GAIN_YARDS = 4.0f;
+
+constexpr int HopStage(bool ranged, int hops, float distance)
+{
+    for (int stage = hops < 0 ? 0 : hops; stage < APPROACH_MAX_HOPS; ++stage)
+    {
+        float const stop = HopStopYards(ranged, stage);
+        bool const last = !ranged || stage == APPROACH_MAX_HOPS - 1;
+        float const needed = last ? HOP_ARRIVED_SLACK_YARDS : MIN_HOP_GAIN_YARDS;
+        if (distance - stop > needed)
+            return stage;
+    }
+    return -1;
+}
+
+// The point `stopYards` from the add on the line to the bot. False when the bot is already that close (plus the slack).
+inline bool HopPoint(float botX, float botY, float addX, float addY, float stopYards, float& outX, float& outY)
+{
+    float const dx = botX - addX;
+    float const dy = botY - addY;
+    float const distance = std::sqrt(dx * dx + dy * dy);
+    if (distance <= stopYards + HOP_ARRIVED_SLACK_YARDS)
+        return false;
+    outX = addX + dx / distance * stopYards;
+    outY = addY + dy / distance * stopYards;
+    return true;
+}
+
+// A Corrupt Living Water that stands idle (it evaded, nobody is its victim) chases whoever hits it first. Out of its
+// reach that is an evade and a full health bar five seconds later, so the tank opens: in melee range of it. The others wait
+// for him while one stands there, for at most OPENER_WAIT_MS (a dead or lost tank must not freeze the fight).
+constexpr uint32_t OPENER_WAIT_MS = 12000;
+
+constexpr bool OpenerMayAttack(bool botIsTank, bool addHasVictim, bool tankKnown, bool tankInMeleeRange, uint32_t waitedMs)
+{
+    return botIsTank || addHasVictim || !tankKnown || tankInMeleeRange || waitedMs >= OPENER_WAIT_MS;
+}
+
 // Jade Fire (107110): a stalker pool of 3.5 yd that ticks once a second for five seconds (Yu'lon's breath and the
 // trail of the Jade Serpent waves).
 constexpr float JADE_FIRE_RADIUS = 3.5f;

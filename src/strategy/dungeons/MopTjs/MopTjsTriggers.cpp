@@ -21,7 +21,9 @@ bool MopTjsLivingWaterTrigger::IsActive()
     if (!water)
         return false;
 
-    return AI_VALUE(Unit*, "current target") != water || !bot->IsWithinLOSInMap(water);
+    // BT-899: also while the bot cannot fight it from where it stands, with or without sight (a caster that sees the add
+    // from beyond casting range, or a melee bot on a platform 20 yd from it, stood still until the script timeout).
+    return AI_VALUE(Unit*, "current target") != water || !MopTjs::InAttackRangeOf(bot, water);
 }
 
 bool MopTjsLorewalkerTrigger::IsActive()
