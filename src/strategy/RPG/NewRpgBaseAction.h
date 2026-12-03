@@ -92,6 +92,8 @@ protected:
     bool LoopGuardNote(LoopGuardPolicy::Kind kind, WorldPosition const& goal, uint32 costMs, char const* task);
     // True while a walk from here to `goal` would go at a goal the guard holds.
     bool LoopGuardHeld(WorldPosition const& goal);
+    // True when the guard is on and `goal` is one it books (a real goal on the bot's map).
+    bool LoopGuardWatches(WorldPosition const& goal);
     // BT-830: ends a far hand-in trip whose ender's spawn the shared book closed while the bot was on the road.
     bool EndHandInTripIfRoadClosed();
     // BT-831: where the bot stood when a hand-in trip began.

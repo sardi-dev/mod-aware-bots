@@ -465,7 +465,10 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
     if (RoamTransport::Enabled() && disToDest + 5.0f >= info.nearestMoveFarDis && info.stuckAttempts >= 1 &&
         activeNow - info.stuckTs >= 30 * IN_MILLISECONDS)
     {
+        uint32 const serialBefore = info.serial;
         int32 const trip = RoamTransportMove(dest, true, true);
+        if (info.serial != serialBefore && info.GetStatus() == RPG_REST)
+            return true;
         if (trip >= 0)
         {
             info.stuckTs = activeNow;
@@ -2547,7 +2550,7 @@ bool NoGoal(WorldPosition const& goal)
 
 bool NewRpgBaseAction::LoopGuardNote(LoopGuardPolicy::Kind kind, WorldPosition const& goal, uint32 costMs, char const* task)
 {
-    if (!sPlayerbotAIConfig->walkLoopGuardEnable || NoGoal(goal) || goal.GetMapId() != bot->GetMapId())
+    if (!LoopGuardWatches(goal))
         return false;
     uint32 const now = getMSTime();
     LoopGuardPolicy::Verdict const verdict =
@@ -2564,10 +2567,14 @@ bool NewRpgBaseAction::LoopGuardNote(LoopGuardPolicy::Kind kind, WorldPosition c
                 task ? task : "none", verdict.fails, (verdict.loopMs + costMs) / IN_MILLISECONDS,
                 verdict.holdMs / MINUTE / IN_MILLISECONDS, verdict.alreadyHeld ? 1u : 0u, idleMs / IN_MILLISECONDS,
                 sits ? "sits" : "stands");
-    // The task is over: a hand-in trip counts as stuck on the way (its retry book keeps the quest off), an auction trip
-    // ends; the bot pauses where it is and the next status draw picks other work.
+    // The task is over: a hand-in, item, interaction or exploration trip counts as stuck on the way (the retry book
+    // keeps the quest off; each call does nothing when its trip is not running), an auction trip ends; the bot pauses
+    // where it is and the next status draw picks other work.
     if (botAI->GetHandInTrip().active)
         FailHandInTrip(QuestRetryPolicy::STUCK_ON_THE_WAY);
+    FailItemFetch(QuestRetryPolicy::STUCK_ON_THE_WAY);
+    FailInteractTrip(QuestRetryPolicy::STUCK_ON_THE_WAY);
+    FailExploreTrip(QuestRetryPolicy::STUCK_ON_THE_WAY);
     if (botAI->GetRpgInfo().auctionTripActive)
         EndAuctionTrip("abandoned: loop guard");
     bot->StopMoving();
@@ -2579,9 +2586,14 @@ bool NewRpgBaseAction::LoopGuardNote(LoopGuardPolicy::Kind kind, WorldPosition c
     return true;
 }
 
+bool NewRpgBaseAction::LoopGuardWatches(WorldPosition const& goal)
+{
+    return sPlayerbotAIConfig->walkLoopGuardEnable && !NoGoal(goal) && goal.GetMapId() == bot->GetMapId();
+}
+
 bool NewRpgBaseAction::LoopGuardHeld(WorldPosition const& goal)
 {
-    return sPlayerbotAIConfig->walkLoopGuardEnable && !NoGoal(goal) && goal.GetMapId() == bot->GetMapId() &&
+    return LoopGuardWatches(goal) &&
            LoopGuardPolicy::GoalHeld(botAI->GetTripSpots(), bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(),
                                      goal.GetPositionX(), goal.GetPositionY(), goal.GetPositionZ(), getMSTime());
 }

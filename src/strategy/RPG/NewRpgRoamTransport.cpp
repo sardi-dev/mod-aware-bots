@@ -2309,6 +2309,8 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
                     // BT-891: below (or above) a boat dock or zeppelin platform, the walk goes up the dock's own walk
                     // path (the tower ramp) point by point, not straight at the platform overhead, and a stall ends
                     // the trip after APPROACH_STALL_MS (wall clock) instead of the 120 s walk stall of active time.
+                    // With no ramp point on the bot's level (in the water under a pier, off the ramp) the walk below
+                    // runs as before: the land point first, then the dock, with its own stall timer.
                     GameObjectTemplate const* dockGo = sObjectMgr->GetGameObjectTemplate(from.entry);
                     float const dockDz = bot->GetPositionZ() - from.point.GetPositionZ();
                     if (sPlayerbotAIConfig->dockApproachEnable && dockGo && dockGo->type == GAMEOBJECT_TYPE_MO_TRANSPORT &&
@@ -2321,39 +2323,39 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
                             trip.approachBest = -1;
                             trip.approachMs = now;
                         }
-                        else if (getMSTimeDiff(trip.approachSeenMs, now) > kApproachGapMs)
-                        {
-                            // Back below the dock after a while elsewhere: a new approach, not the old one's clock.
-                            trip.approachBest = -1;
-                            trip.approachMs = now;
-                        }
-                        trip.approachSeenMs = now;
                         int const next = TransportWalkPolicy::NextApproachPoint(
                             trip.approach, {bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ()});
-                        if (next > trip.approachBest)
+                        if (next >= 0)
                         {
-                            trip.approachBest = next;
-                            trip.approachMs = now;
+                            if (getMSTimeDiff(trip.approachSeenMs, now) > kApproachGapMs)
+                            {
+                                // Back on the ramp after a while elsewhere: a new approach, not the old one's clock.
+                                trip.approachBest = -1;
+                                trip.approachMs = now;
+                            }
+                            trip.approachSeenMs = now;
+                            if (next > trip.approachBest)
+                            {
+                                trip.approachBest = next;
+                                trip.approachMs = now;
+                            }
+                            TransportWalkPolicy::Point const& step = trip.approach[size_t(next)];
+                            WorldPosition const target(from.point.GetMapId(), step.x, step.y, step.z);
+                            if (TransportWalkPolicy::ApproachStalled(trip.approachMs, now))
+                            {
+                                SF_LOG_INFO("playerbots", "[ROAMTRIP] %s walk-target dock-walk-stall entry=%u map=%u bot=(%.1f,%.1f,%.1f) target=(%.1f,%.1f,%.1f) point=%u/%u approach=%d/%u",
+                                            bot->GetName().c_str(), from.entry, bot->GetMapId(), bot->GetPositionX(),
+                                            bot->GetPositionY(), bot->GetPositionZ(), target.GetPositionX(),
+                                            target.GetPositionY(), target.GetPositionZ(), uint32(trip.idx),
+                                            uint32(trip.pts.size()), next, uint32(trip.approach.size()));
+                                // The ramp step that stalled is booked (not the dock node): routes up this ramp wait for its hold.
+                                return abandonStalled("dock-walk-stall", target);
+                            }
+                            if (IsWaitingForLastMove(MovementPriority::MOVEMENT_NORMAL))
+                                return 0;
+                            return MoveTo(target.GetMapId(), target.GetPositionX(), target.GetPositionY(),
+                                          target.GetPositionZ(), false, false, false, true) ? 1 : 0;
                         }
-                        WorldPosition const target = next >= 0
-                            ? WorldPosition(from.point.GetMapId(), trip.approach[size_t(next)].x, trip.approach[size_t(next)].y,
-                                            trip.approach[size_t(next)].z)
-                            : from.point;
-                        // No ramp point on the bot's level (in the water under a pier, off the ramp): the old straight
-                        // walk gets the same short clock, measured from when the bot came under the dock.
-                        if (TransportWalkPolicy::ApproachStalled(trip.approachMs, now))
-                        {
-                            SF_LOG_INFO("playerbots", "[ROAMTRIP] %s walk-target dock-walk-stall entry=%u map=%u bot=(%.1f,%.1f,%.1f) target=(%.1f,%.1f,%.1f) point=%u/%u approach=%d/%u",
-                                        bot->GetName().c_str(), from.entry, bot->GetMapId(), bot->GetPositionX(),
-                                        bot->GetPositionY(), bot->GetPositionZ(), target.GetPositionX(),
-                                        target.GetPositionY(), target.GetPositionZ(), uint32(trip.idx),
-                                        uint32(trip.pts.size()), next, uint32(trip.approach.size()));
-                            return abandonStalled("dock-walk-stall", from.point);
-                        }
-                        if (IsWaitingForLastMove(MovementPriority::MOVEMENT_NORMAL))
-                            return 0;
-                        return MoveTo(target.GetMapId(), target.GetPositionX(), target.GetPositionY(), target.GetPositionZ(),
-                                      false, false, false, true) ? 1 : 0;
                     }
                     WorldPosition target = from.point;
                     bool const hasLand = trip.idx > 0 && IsWalkPoint(trip.pts[trip.idx - 1]) &&

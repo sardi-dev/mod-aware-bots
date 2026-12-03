@@ -523,6 +523,16 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
                                        fetch.active ? WorldPosition(fetch.spot.map, fetch.spot.x, fetch.spot.y, fetch.spot.z) :
                                        interact.active ? WorldPosition(interact.spot.map, interact.spot.x, interact.spot.y, interact.spot.z) :
                                        questWork && !questWork->exploreTrigger ? questWork->pos : info.moveFarPos;
+            // BT-892: the goal the loop guard books for this stand-still: the destination of the running work, never
+            // a wait the work itself asked for (at the ender, between two interactions), and none for the statuses
+            // without a destination of their own (wander, gather: moveFarPos is left over from an older status).
+            auto const* camp = std::get_if<NewRpgInfo::GoCamp>(&info.data);
+            auto const* grind = std::get_if<NewRpgInfo::GoGrind>(&info.data);
+            WorldPosition const guardGoal = handInWait || interactionWait ? WorldPosition() :
+                                            handIn.active || fetch.active || interact.active ? dest :
+                                            questWork && !questWork->exploreTrigger ? questWork->pos :
+                                            camp ? camp->pos : grind ? grind->pos : WorldPosition();
+            bool const guarded = LoopGuardWatches(guardGoal);
             std::string const diagnostics = QuestTripDiagnostics(dest);
             bool const dead = !bot->IsAlive(), combat = bot->IsInCombat(), standing = bot->IsStandState();
             bool const flight = bot->IsInFlight(), transport = bot->GetTransport(), vehicle = bot->GetVehicle();
@@ -531,11 +541,12 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
             bool const grouped = bot->GetGroup();
             uint32 const questId = status == RPG_DO_QUEST ? FailQuestWorkStoodStill() : 0;
             std::string const questNote = questId ? " quest " + std::to_string(questId) : std::string();
-            SF_LOG_INFO("playerbots", "[STUCK] %s stood still %u s on %s%s at (%.1f,%.1f,%.1f) map %u, steps aside and picks a new task%s wants_move=%u dead=%u combat=%u standing=%u flight=%u transport=%u vehicle=%u break=%u held_transport=%u casting=%u work=%s phase=%s group=%u interaction_wait=%u handin_wait=%u",
+            SF_LOG_INFO("playerbots", "[STUCK] %s stood still %u s on %s%s at (%.1f,%.1f,%.1f) map %u, %s%s wants_move=%u dead=%u combat=%u standing=%u flight=%u transport=%u vehicle=%u break=%u held_transport=%u casting=%u work=%s phase=%s group=%u interaction_wait=%u handin_wait=%u",
                         bot->GetName().c_str(), RoamPolicy::STILL_MS / IN_MILLISECONDS, statusName.c_str(),
                         questNote.c_str(),
-                        bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), bot->GetMapId(), diagnostics.c_str(),
-                        unsigned(wantsToMove), unsigned(dead), unsigned(combat), unsigned(standing), unsigned(flight),
+                        bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), bot->GetMapId(),
+                        guarded ? "pauses here (loop guard) and picks a new task" : "steps aside and picks a new task",
+                        diagnostics.c_str(), unsigned(wantsToMove), unsigned(dead), unsigned(combat), unsigned(standing), unsigned(flight),
                         unsigned(transport), unsigned(vehicle), unsigned(onBreak), unsigned(held), unsigned(casting),
                         kind, phase, unsigned(grouped),
                         unsigned(interactionWait), unsigned(handInWait));
@@ -545,7 +556,7 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
             AI_VALUE(LastMovement&, "last movement").clear();
             // BT-892: standing still toward a destination is a failed walk. The loop guard holds that destination near
             // this spot and the bot pauses here (30 s to 2 min) instead of patrolling, then picks other work.
-            if (LoopGuardNote(LoopGuardPolicy::Kind::StoodStill, dest, RoamPolicy::STILL_MS, kind))
+            if (guarded && LoopGuardNote(LoopGuardPolicy::Kind::StoodStill, guardGoal, RoamPolicy::STILL_MS, kind))
                 return true;
             WorldPosition const here(bot);
             info.ChangeToIdle();

@@ -111,6 +111,28 @@ TEST(loop_guard_hold_doubles_on_a_repeat_soon_after_and_is_capped)
           LoopGuardPolicy::HOLD_MS);
 }
 
+TEST(loop_guard_route_point_stalled_again_from_another_spot_doubles_its_hold)
+{
+    // The dock is held from anywhere; after the hold a stall from 25 yd away is the same loop.
+    TripSpotBook::Book book;
+    LoopGuardPolicy::NoteFailure(book, Kind::DockStall, 1, 1833.3f, -4391.6f, 1833.5f, -4391.5f, 135.3f, T0);
+    uint32_t const t = T0 + LoopGuardPolicy::HOLD_MS + MIN;
+    LoopGuardPolicy::Verdict const again =
+        LoopGuardPolicy::NoteFailure(book, Kind::DockStall, 1, 1858.0f, -4391.6f, 1833.5f, -4391.5f, 135.3f, t);
+    CHECK(again.tripped);
+    CHECK(again.holdMs == 2 * LoopGuardPolicy::HOLD_MS);
+}
+
+TEST(loop_guard_stood_still_from_another_spot_counts_apart)
+{
+    // A spot-bound goal (stood still) from 100 yd away is a new loop with the base hold.
+    TripSpotBook::Book book;
+    LoopGuardPolicy::NoteFailure(book, Kind::StoodStill, 1, 0.0f, 0.0f, 900.0f, 0.0f, 0.0f, T0);
+    uint32_t const t = T0 + LoopGuardPolicy::HOLD_MS + MIN;
+    CHECK(LoopGuardPolicy::NoteFailure(book, Kind::StoodStill, 1, 100.0f, 0.0f, 900.0f, 0.0f, 0.0f, t).holdMs ==
+          LoopGuardPolicy::HOLD_MS);
+}
+
 TEST(loop_guard_full_book_keeps_the_held_goals)
 {
     TripSpotBook::Book book;

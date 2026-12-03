@@ -154,7 +154,8 @@ inline Verdict NoteFailure(TripSpotBook::Book& book, Kind kind, uint32_t map, fl
             verdict.fails = 1;
             return verdict;
         }
-        if (NearSpot(goal, spotX, spotY, SPOT_YARDS))
+        // A goal that was held from anywhere is the same loop from any spot: it keeps its slot, so a repeat doubles.
+        if (goal.global || NearSpot(goal, spotX, spotY, SPOT_YARDS))
         {
             entry = &goal;
             break;

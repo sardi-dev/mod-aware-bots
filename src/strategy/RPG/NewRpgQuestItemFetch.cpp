@@ -454,8 +454,13 @@ bool NewRpgBaseAction::MoveFarOnQuestTrip(WorldPosition const& dest)
     if (bot->GetExactDist2d(dest.GetPositionX(), dest.GetPositionY()) >= QuestHandInPolicy::ROUTE_DIST)
     {
         bool const auctionTrip = AuctionTripOwns(dest);
+        NewRpgInfo const& info = botAI->GetRpgInfo();
+        uint32 const serialBefore = info.serial;
         int32 const routed = RoamTransportMove(dest, true, true);
         if (auctionTrip && !AuctionTripOwns(dest))
+            return true;
+        // BT-892: the loop guard ended the task inside the trip (the bot pauses): no fallback walk this tick.
+        if (info.serial != serialBefore && info.GetStatus() == RPG_REST)
             return true;
         if (routed >= 0)
             return routed != 0;
