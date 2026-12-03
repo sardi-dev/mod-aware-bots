@@ -79,7 +79,7 @@ TEST(loop_guard_stood_still_holds_the_destination_only_near_the_spot)
     CHECK(!LoopGuardPolicy::GoalHeld(book, 1, 572.8f, 276.5f, 2109.8f, 1571.8f, 343.9f, T0 + MIN));
 }
 
-TEST(loop_guard_failure_at_a_held_goal_ends_the_task_without_a_new_hold)
+TEST(loop_guard_failure_at_a_held_goal_ends_the_task_and_doubles_the_hold)
 {
     TripSpotBook::Book book;
     LoopGuardPolicy::NoteFailure(book, Kind::DockStall, 1, 1833.3f, -4391.6f, 1833.5f, -4391.5f, 135.3f, T0);
@@ -87,7 +87,72 @@ TEST(loop_guard_failure_at_a_held_goal_ends_the_task_without_a_new_hold)
         LoopGuardPolicy::NoteFailure(book, Kind::DockStall, 1, 1830.0f, -4390.0f, 1833.5f, -4391.5f, 135.3f, T0 + MIN);
     CHECK(again.tripped);
     CHECK(again.alreadyHeld);
-    CHECK(again.holdMs == 0);
+    CHECK(again.holdMs == 2 * LoopGuardPolicy::HOLD_MS);
+    CHECK(LoopGuardPolicy::GoalHeld(book, 1, 0.0f, 0.0f, 1833.5f, -4391.5f, 135.3f, T0 + MIN + LoopGuardPolicy::HOLD_MS + MIN));
+}
+
+TEST(loop_guard_iwald_build_79_held_goals_double_instead_of_hold_0m)
+{
+    // Iwald, Dustwallow Marsh (-4517.0,-3488.8,35.1), build 79 (times as seconds after 11:00:00):
+    // 11:04:11 camp A hold=30m; 11:23:50 camp B hold=30m; 11:44:23 camp B again, logged "hold=0m held_before=1";
+    // 12:24:33 camp A again hold=60m (after its hold, a repeat); 12:50:50 camp A again, logged "hold=0m held_before=1".
+    auto at = [](uint32_t secondsAfter11) { return T0 + secondsAfter11 * 1000; };
+    float const x = -4517.0f, y = -3488.8f;
+    TripSpotBook::Book book;
+    CHECK(LoopGuardPolicy::NoteFailure(book, Kind::StoodStill, 1, x, y, -3620.8f, -4457.4f, 14.2f, at(251)).holdMs ==
+          LoopGuardPolicy::HOLD_MS);
+    CHECK(LoopGuardPolicy::NoteFailure(book, Kind::StoodStill, 1, x, y, -4624.9f, -3176.2f, 41.7f, at(1430)).holdMs ==
+          LoopGuardPolicy::HOLD_MS);
+    LoopGuardPolicy::Verdict const b2 =
+        LoopGuardPolicy::NoteFailure(book, Kind::StoodStill, 1, x, y, -4624.9f, -3176.2f, 41.7f, at(2663));
+    CHECK(b2.alreadyHeld);
+    CHECK(b2.holdMs == 60u * MIN);
+    LoopGuardPolicy::Verdict const a2 =
+        LoopGuardPolicy::NoteFailure(book, Kind::StoodStill, 1, x, y, -3620.8f, -4457.4f, 14.2f, at(5073));
+    CHECK(!a2.alreadyHeld);
+    CHECK(a2.holdMs == 60u * MIN);
+    LoopGuardPolicy::Verdict const a3 =
+        LoopGuardPolicy::NoteFailure(book, Kind::StoodStill, 1, x, y, -3620.8f, -4457.4f, 14.2f, at(6650));
+    CHECK(a3.alreadyHeld);
+    CHECK(a3.holdMs == LoopGuardPolicy::MAX_HOLD_MS);
+}
+
+TEST(loop_guard_second_trip_from_one_spot_within_an_hour_means_stuck_there)
+{
+    // Iwald: trips at 11:04:11 and 11:23:50 from exactly the same spot, each for another camp.
+    TripSpotBook::Book book;
+    CHECK(!LoopGuardPolicy::NoteTripSpot(book, 1, -4517.0f, -3488.8f, T0));
+    CHECK(LoopGuardPolicy::NoteTripSpot(book, 1, -4517.0f, -3488.8f, T0 + 19 * MIN + 39 * 1000));
+    // 8 yd off is still the spot; 15 yd off or another map is not.
+    CHECK(LoopGuardPolicy::NoteTripSpot(book, 1, -4511.0f, -3483.5f, T0 + 25 * MIN));
+    CHECK(!LoopGuardPolicy::NoteTripSpot(book, 1, -4502.0f, -3488.8f, T0 + 26 * MIN));
+    CHECK(!LoopGuardPolicy::NoteTripSpot(book, 0, -4517.0f, -3488.8f, T0 + 27 * MIN));
+}
+
+TEST(loop_guard_trips_from_one_spot_more_than_an_hour_apart_are_not_stuck)
+{
+    TripSpotBook::Book book;
+    CHECK(!LoopGuardPolicy::NoteTripSpot(book, 1, 100.0f, 100.0f, T0));
+    CHECK(!LoopGuardPolicy::NoteTripSpot(book, 1, 100.0f, 100.0f, T0 + LoopGuardPolicy::STUCK_SPOT_MS));
+    // The slots keep the newest spots: four other spots push the oldest out.
+    for (uint32_t i = 0; i < TripSpotBook::GUARD_SPOT_SLOTS; ++i)
+        LoopGuardPolicy::NoteTripSpot(book, 1, 500.0f + 100.0f * float(i), 0.0f, T0 + LoopGuardPolicy::STUCK_SPOT_MS + i + 1);
+    CHECK(!LoopGuardPolicy::NoteTripSpot(book, 1, 100.0f, 100.0f, T0 + LoopGuardPolicy::STUCK_SPOT_MS + 10));
+}
+
+TEST(loop_guard_recovery_choice)
+{
+    using LoopGuardPolicy::Recovery;
+    CHECK(LoopGuardPolicy::ChooseRecovery(false, false, true) == Recovery::Pause);
+    CHECK(LoopGuardPolicy::ChooseRecovery(false, true, true) == Recovery::Pause);
+    CHECK(LoopGuardPolicy::ChooseRecovery(true, false, true) == Recovery::UnseenTeleport);
+    CHECK(LoopGuardPolicy::ChooseRecovery(true, true, true) == Recovery::StepAside);
+    // A quest trip never teleports (BT-210).
+    CHECK(LoopGuardPolicy::ChooseRecovery(true, false, false) == Recovery::StepAside);
+    CHECK(!LoopGuardPolicy::CountsForSpot(Kind::WalkRefused));
+    CHECK(LoopGuardPolicy::CountsForSpot(Kind::StoodStill));
+    CHECK(LoopGuardPolicy::CountsForSpot(Kind::DockStall));
+    CHECK(std::string(LoopGuardPolicy::RecoveryName(Recovery::UnseenTeleport)) == "unstuck-teleport");
 }
 
 TEST(loop_guard_hold_doubles_on_a_repeat_soon_after_and_is_capped)

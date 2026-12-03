@@ -149,9 +149,16 @@ inline Verdict NoteFailure(TripSpotBook::Book& book, Kind kind, uint32_t map, fl
             continue;
         if (Held(goal, now) && (goal.global || NearSpot(goal, spotX, spotY, HOLD_FROM_YARDS)))
         {
+            // BT-892 follow-up (build 79, Iwald 11:44:23 and 12:50:50 "hold=0m held_before=1"): a walk that began
+            // before the hold (or went at the goal by another road) failed again while it was held: the hold doubles
+            // from now.
+            goal.holdMs = std::min<uint32_t>(goal.holdMs * 2, MAX_HOLD_MS);
+            goal.heldMs = now;
+            goal.lastMs = now;
             verdict.tripped = true;
             verdict.alreadyHeld = true;
             verdict.fails = 1;
+            verdict.holdMs = goal.holdMs;
             return verdict;
         }
         // A goal that was held from anywhere is the same loop from any spot: it keeps its slot, so a repeat doubles.
@@ -193,6 +200,68 @@ inline Verdict NoteFailure(TripSpotBook::Book& book, Kind kind, uint32_t map, fl
     verdict.tripped = true;
     verdict.holdMs = entry->holdMs;
     return verdict;
+}
+
+// BT-897 (build 79: Iwald stood at one spot in Dustwallow Marsh for over two hours; every trip booked a new camp,
+// paused in place and stood still again 20 minutes later). A bot that trips the guard twice within STUCK_SPOT_MS from
+// about the same spot, whatever the goals, cannot get away from that spot: the pause in place only keeps it there. It
+// then gets the old recoveries instead: the stuck teleport when no real player can see it and its task may teleport
+// (ADR 0017, BT-019; never on a quest trip, BT-210), else the old step aside to a reachable point 10 to 20 yd away.
+// Refused walks do not count: the bot was moving.
+constexpr uint32_t STUCK_SPOT_MS = 60 * 60 * 1000;
+constexpr float STUCK_SPOT_YARDS = 10.0f;
+
+enum class Recovery : uint8_t
+{
+    Pause,
+    StepAside,
+    UnseenTeleport
+};
+
+inline char const* RecoveryName(Recovery recovery)
+{
+    switch (recovery)
+    {
+        case Recovery::Pause: return "pause";
+        case Recovery::StepAside: return "step-aside";
+        case Recovery::UnseenTeleport: return "unstuck-teleport";
+    }
+    return "pause";
+}
+
+inline bool CountsForSpot(Kind kind)
+{
+    return kind != Kind::WalkRefused;
+}
+
+// A guard trip at (x, y) on `map`. True when the bot already tripped it within STUCK_SPOT_MS from within
+// STUCK_SPOT_YARDS of here (the caller then recovers instead of pausing).
+inline bool NoteTripSpot(TripSpotBook::Book& book, uint32_t map, float x, float y, uint32_t nowMs)
+{
+    uint32_t const now = nowMs ? nowMs : 1;
+    TripSpotBook::GuardSpot* oldest = nullptr;
+    for (TripSpotBook::GuardSpot& spot : book.guardSpots)
+    {
+        float const dx = spot.x - x;
+        float const dy = spot.y - y;
+        if (spot.lastMs && spot.map == map && dx * dx + dy * dy <= STUCK_SPOT_YARDS * STUCK_SPOT_YARDS)
+        {
+            bool const again = uint32_t(now - spot.lastMs) < STUCK_SPOT_MS;
+            spot.lastMs = now;
+            return again;
+        }
+        if (!oldest || !spot.lastMs || (oldest->lastMs && uint32_t(now - spot.lastMs) > uint32_t(now - oldest->lastMs)))
+            oldest = &spot;
+    }
+    *oldest = TripSpotBook::GuardSpot{map, x, y, now};
+    return false;
+}
+
+inline Recovery ChooseRecovery(bool stuckHere, bool seen, bool teleportAllowed)
+{
+    if (!stuckHere)
+        return Recovery::Pause;
+    return seen || !teleportAllowed ? Recovery::StepAside : Recovery::UnseenTeleport;
 }
 
 // True while a walk from (botX, botY) to (x, y, z) on `map` would go at a booked goal.

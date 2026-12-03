@@ -343,8 +343,8 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
         int32 const trip = RoamTransportMove(dest, crossMap, false);
         if (auctionTrip && !AuctionTripOwns(dest))
             return true;
-        // BT-892: the loop guard ended the task inside the trip (the bot pauses): no fallback walk this tick.
-        if (info.serial != serialBefore && info.GetStatus() == RPG_REST)
+        // BT-892: the task ended inside the trip (a loop guard pause or recovery, a failed hand-in): no fallback walk.
+        if (info.serial != serialBefore && (info.GetStatus() == RPG_REST || info.GetStatus() == RPG_IDLE))
             return true;
         if (trip >= 0)
         {
@@ -371,7 +371,7 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
         int32 const trip = RoamTransportMove(dest, true, true);
         if (auctionTrip && !AuctionTripOwns(dest))
             return true;
-        if (info.serial != serialBefore && info.GetStatus() == RPG_REST)
+        if (info.serial != serialBefore && (info.GetStatus() == RPG_REST || info.GetStatus() == RPG_IDLE))
             return true;
         if (trip >= 0)
         {
@@ -467,7 +467,7 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
     {
         uint32 const serialBefore = info.serial;
         int32 const trip = RoamTransportMove(dest, true, true);
-        if (info.serial != serialBefore && info.GetStatus() == RPG_REST)
+        if (info.serial != serialBefore && (info.GetStatus() == RPG_REST || info.GetStatus() == RPG_IDLE))
             return true;
         if (trip >= 0)
         {
@@ -2561,28 +2561,74 @@ bool NewRpgBaseAction::LoopGuardNote(LoopGuardPolicy::Kind kind, WorldPosition c
     uint32 const roll = urand(0, 0x7FFFFFFF);
     uint32 const idleMs = LoopGuardPolicy::IdleMs(roll);
     bool const sits = LoopGuardPolicy::IdleSits(roll);
-    SF_LOG_INFO("playerbots", "[LOOPGUARD] bot=%s kind=%s map=%u spot=(%.1f,%.1f,%.1f) goal=(%.1f,%.1f,%.1f) task=%s fails=%u seconds=%u hold=%um held_before=%u idle=%us %s",
+    NewRpgInfo& info = botAI->GetRpgInfo();
+    // BT-897: the second trip from about the same spot within an hour means the bot cannot get away from here. The stuck
+    // teleport is only for a bot no real player can see (BT-019) on a task that may teleport: never a quest trip
+    // (BT-210: hand-in, item, interaction, exploration, quest work) or an auction trip, and only on solid ground.
+    bool const stuckHere = LoopGuardPolicy::CountsForSpot(kind) &&
+                           LoopGuardPolicy::NoteTripSpot(botAI->GetTripSpots(), bot->GetMapId(), bot->GetPositionX(),
+                                                         bot->GetPositionY(), now);
+    bool const questTask = botAI->GetHandInTrip().active || botAI->GetItemFetch().active ||
+                           botAI->GetInteractTrip().active || info.GetStatus() == RPG_DO_QUEST ||
+                           info.auctionTripActive ||
+                           (task && (!std::strcmp(task, "hand-in") || !std::strcmp(task, "item") ||
+                                     !std::strcmp(task, "item-fetch") || !std::strcmp(task, "interact") ||
+                                     !std::strcmp(task, "interaction") || !std::strcmp(task, "explore") ||
+                                     !std::strcmp(task, "objective")));
+    bool const teleportAllowed = !questTask && bot->IsAlive() && !bot->IsInCombat() && !bot->IsInFlight() &&
+                                 !bot->GetTransport() && !bot->GetVehicle() && !bot->IsBeingTeleported();
+    bool const seen = stuckHere && botAI->HasPlayerNearby(bot->GetMap()->GetVisibilityRange());
+    LoopGuardPolicy::Recovery const recovery = LoopGuardPolicy::ChooseRecovery(stuckHere, seen, teleportAllowed);
+    // The landing is read before the status changes (a grind cell's ground point lives in the GO_GRIND status).
+    WorldPosition const landing = recovery == LoopGuardPolicy::Recovery::UnseenTeleport
+                                      ? StuckTeleportTarget(bot, info, goal) : WorldPosition();
+    SF_LOG_INFO("playerbots", "[LOOPGUARD] bot=%s kind=%s map=%u spot=(%.1f,%.1f,%.1f) goal=(%.1f,%.1f,%.1f) task=%s fails=%u seconds=%u hold=%um held_before=%u action=%s idle=%us %s",
                 bot->GetName().c_str(), LoopGuardPolicy::KindName(kind), bot->GetMapId(), bot->GetPositionX(),
                 bot->GetPositionY(), bot->GetPositionZ(), goal.GetPositionX(), goal.GetPositionY(), goal.GetPositionZ(),
                 task ? task : "none", verdict.fails, (verdict.loopMs + costMs) / IN_MILLISECONDS,
-                verdict.holdMs / MINUTE / IN_MILLISECONDS, verdict.alreadyHeld ? 1u : 0u, idleMs / IN_MILLISECONDS,
-                sits ? "sits" : "stands");
+                verdict.holdMs / MINUTE / IN_MILLISECONDS, verdict.alreadyHeld ? 1u : 0u,
+                LoopGuardPolicy::RecoveryName(recovery),
+                recovery == LoopGuardPolicy::Recovery::Pause ? idleMs / IN_MILLISECONDS : 0u,
+                recovery == LoopGuardPolicy::Recovery::Pause ? (sits ? "sits" : "stands") : "moves");
     // The task is over: a hand-in, item, interaction or exploration trip counts as stuck on the way (the retry book
-    // keeps the quest off; each call does nothing when its trip is not running), an auction trip ends; the bot pauses
-    // where it is and the next status draw picks other work.
+    // keeps the quest off; each call does nothing when its trip is not running), an auction trip ends; then the bot
+    // pauses where it is (or recovers, above) and the next status draw picks other work.
     if (botAI->GetHandInTrip().active)
         FailHandInTrip(QuestRetryPolicy::STUCK_ON_THE_WAY);
     FailItemFetch(QuestRetryPolicy::STUCK_ON_THE_WAY);
     FailInteractTrip(QuestRetryPolicy::STUCK_ON_THE_WAY);
     FailExploreTrip(QuestRetryPolicy::STUCK_ON_THE_WAY);
-    if (botAI->GetRpgInfo().auctionTripActive)
+    if (info.auctionTripActive)
         EndAuctionTrip("abandoned: loop guard");
     bot->StopMoving();
     bot->GetMotionMaster()->Clear();
     AI_VALUE(LastMovement&, "last movement").clear();
-    botAI->GetRpgInfo().ChangeToRest(idleMs);
-    if (sits)
-        bot->SetStandState(UNIT_STAND_STATE_SIT);
+    switch (recovery)
+    {
+        case LoopGuardPolicy::Recovery::UnseenTeleport:
+            info.ChangeToIdle();
+            SF_LOG_DEBUG("playerbots",
+                "[New RPG] Teleport %s from (%f,%f,%f,%u) to (%f,%f,%f,%u) as it stuck when moving far - Zone: %u landz=%.1f fly=%d",
+                bot->GetName().c_str(), bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), bot->GetMapId(),
+                goal.GetPositionX(), goal.GetPositionY(), goal.GetPositionZ(), goal.GetMapId(), bot->GetZoneId(),
+                landing.GetPositionZ(), bot->IsFlying() ? 1 : 0);
+            bot->RemoveAurasWithInterruptFlags(
+                SpellAuraInterruptFlags(AURA_INTERRUPT_FLAG_TELEPORTED | AURA_INTERRUPT_FLAG_CHANGE_MAP));
+            bot->TeleportTo(landing);
+            break;
+        case LoopGuardPolicy::Recovery::StepAside:
+        {
+            WorldPosition const here(bot);
+            info.ChangeToIdle();
+            PatrolNear(here, 20.0f);
+            break;
+        }
+        case LoopGuardPolicy::Recovery::Pause:
+            info.ChangeToRest(idleMs);
+            if (sits)
+                bot->SetStandState(UNIT_STAND_STATE_SIT);
+            break;
+    }
     return true;
 }
 

@@ -1783,8 +1783,11 @@ AiPlayerbot.DockApproachEnable = 1
 # work. The goal is booked in the bot's trip spot book: a stalled route point or dock is held from anywhere for 30
 # minutes (doubled up to 2 hours when it trips again soon after), a destination the bot stood still toward only near
 # that spot. Routes through a held point are not started and walks to a held goal are refused. One [LOOPGUARD] line
-# per trip (bot, kind, spot, goal, task, seconds, hold, pause). In build 78 the same bots came back to the same spots
-# for hours: one Orgrimmar terrace seven times in four hours for one bot.
+# per trip (bot, kind, spot, goal, task, seconds, hold, action, pause). In build 78 the same bots came back to the same
+# spots for hours: one Orgrimmar terrace seven times in four hours for one bot. A bot that trips the guard a second time
+# within an hour from about the same spot (10 yd) cannot get away from there: instead of the pause it takes the stuck
+# teleport to its goal when no real player can see it and its task is no quest or auction trip (action=unstuck-teleport),
+# else it steps aside to a reachable point 10 to 20 yd away (action=step-aside).
 #    Default: 1
 AiPlayerbot.WalkLoopGuardEnable = 1
 

@@ -61,11 +61,23 @@ struct Goal
     uint32_t holdMs = 0;  // the length of the current or last hold (doubles on a repeat)
 };
 
+// BT-897: where the loop guard last tripped (LoopGuardPolicy::NoteTripSpot), wall clock.
+constexpr std::size_t GUARD_SPOT_SLOTS = 4;
+
+struct GuardSpot
+{
+    uint32_t map = 0;
+    float x = 0.0f;
+    float y = 0.0f;
+    uint32_t lastMs = 0;  // 0 = free slot
+};
+
 struct Book
 {
     std::array<Spot, SLOTS> spots{};
     std::size_t next = 0;
     std::array<Goal, GOAL_SLOTS> goals{};
+    std::array<GuardSpot, GUARD_SPOT_SLOTS> guardSpots{};
 };
 
 inline bool Near(Spot const& spot, uint32_t map, float x, float y)

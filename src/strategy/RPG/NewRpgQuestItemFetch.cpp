@@ -459,8 +459,8 @@ bool NewRpgBaseAction::MoveFarOnQuestTrip(WorldPosition const& dest)
         int32 const routed = RoamTransportMove(dest, true, true);
         if (auctionTrip && !AuctionTripOwns(dest))
             return true;
-        // BT-892: the loop guard ended the task inside the trip (the bot pauses): no fallback walk this tick.
-        if (info.serial != serialBefore && info.GetStatus() == RPG_REST)
+        // BT-892: the task ended inside the trip (a loop guard pause or recovery, a failed hand-in): no fallback walk.
+        if (info.serial != serialBefore && (info.GetStatus() == RPG_REST || info.GetStatus() == RPG_IDLE))
             return true;
         if (routed >= 0)
             return routed != 0;

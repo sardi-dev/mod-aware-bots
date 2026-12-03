@@ -545,7 +545,7 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
                         bot->GetName().c_str(), RoamPolicy::STILL_MS / IN_MILLISECONDS, statusName.c_str(),
                         questNote.c_str(),
                         bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), bot->GetMapId(),
-                        guarded ? "pauses here (loop guard) and picks a new task" : "steps aside and picks a new task",
+                        guarded ? "hands over to the loop guard and picks a new task" : "steps aside and picks a new task",
                         diagnostics.c_str(), unsigned(wantsToMove), unsigned(dead), unsigned(combat), unsigned(standing), unsigned(flight),
                         unsigned(transport), unsigned(vehicle), unsigned(onBreak), unsigned(held), unsigned(casting),
                         kind, phase, unsigned(grouped),
@@ -555,7 +555,8 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
             bot->GetMotionMaster()->Clear();
             AI_VALUE(LastMovement&, "last movement").clear();
             // BT-892: standing still toward a destination is a failed walk. The loop guard holds that destination near
-            // this spot and the bot pauses here (30 s to 2 min) instead of patrolling, then picks other work.
+            // this spot and the bot pauses here (30 s to 2 min), then picks other work; the second time from this spot
+            // within an hour it is stuck here and gets the unseen teleport or the step aside instead (BT-897).
             if (guarded && LoopGuardNote(LoopGuardPolicy::Kind::StoodStill, guardGoal, RoamPolicy::STILL_MS, kind))
                 return true;
             WorldPosition const here(bot);
