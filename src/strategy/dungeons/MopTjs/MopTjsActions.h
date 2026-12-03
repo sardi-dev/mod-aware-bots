@@ -10,6 +10,7 @@
 #define PLAYERBOTS_MOPTJSACTIONS_H
 
 #include "AttackActions.h"
+#include "MopTjsPolicy.h"
 #include "MovementActions.h"
 
 // Steps to the nearest walkable point outside every live ground hazard (see MopTjsShared.h).
@@ -35,7 +36,7 @@ public:
 
 private:
     // BT-899: the walk by path got nowhere; one straight hop towards the add, validated against hazards.
-    bool StraightApproach(Unit* add, bool ranged);
+    MopTjsPolicy::HopResult StraightApproach(Unit* add, bool ranged);
     // BT-899: the tank is in melee range of the add (or none is known), so the others may open on an idle add.
     bool OpenerMayAttack(Unit* add);
 };

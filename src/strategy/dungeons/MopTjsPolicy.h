@@ -294,6 +294,21 @@ inline bool GroundFitsHop(bool groundFound, float groundZ, float expectedZ, floa
 // Wet at the landing and dry where the add stands: the hop would walk into the pool.
 constexpr bool LandsInWater(bool landingWet, bool addWet) { return landingWet && !addWet; }
 
+// What a straight hop came to. After a stalled walk only the last two shelve the add (it goes behind the others for 20 s):
+// a droplet, or a bot that cannot move for a moment (rooted, stunned, casting), has hops left, so the walk by path goes on.
+enum class HopResult : uint8_t
+{
+    Hopped,
+    NotApplicable,  // not a water, vehicle, flying, or the bot cannot move now
+    Exhausted,      // no stage left, or the bot is already as near as the stage ends
+    Refused         // a safety check said no (ground, liquid, sight, hazard)
+};
+
+constexpr bool ShelveAfterStall(HopResult result)
+{
+    return result == HopResult::Exhausted || result == HopResult::Refused;
+}
+
 // A Corrupt Living Water that stands idle (it evaded, nobody is its victim) chases whoever hits it first. Out of its
 // reach that is an evade and a full health bar five seconds later, so the tank opens: in melee range of it. The others wait
 // for him while one stands there, for at most OPENER_WAIT_MS (a dead or lost tank must not freeze the fight).

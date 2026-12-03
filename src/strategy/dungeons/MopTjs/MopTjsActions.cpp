@@ -91,26 +91,27 @@ bool MopTjsAttackLivingWaterAction::OpenerMayAttack(Unit* add)
                                          ai ? MopTjsState::ApproachAgeMs(ai->tjs, uint64(add->GetGUID()), getMSTime()) : 0);
 }
 
-bool MopTjsAttackLivingWaterAction::StraightApproach(Unit* add, bool ranged)
+MopTjsPolicy::HopResult MopTjsAttackLivingWaterAction::StraightApproach(Unit* add, bool ranged)
 {
+    using Result = MopTjsPolicy::HopResult;
     PlayerbotAI* ai = GET_PLAYERBOT_AI(bot);
     Map* map = bot->GetMap();
     // A water stands where it spawned; a droplet runs, so a hop at it only measures a moving target. A rooted, stunned or
     // casting bot is not moved by a hop either.
     if (!ai || !map || add->GetEntry() != MopTjs::NPC_CORRUPT_LIVING_WATER || bot->GetVehicle() || bot->IsFlying() ||
         !IsMovingAllowed())
-        return false;
+        return Result::NotApplicable;
 
     float const before = bot->GetExactDist2d(add);
     int const stage = MopTjsPolicy::HopStage(ranged, ai->tjs.approach.hops, before);
     if (stage < 0)
-        return false;
+        return Result::Exhausted;
     float const stop = MopTjsPolicy::HopStopYards(ranged, stage);
 
     float x = 0.0f;
     float y = 0.0f;
     if (!MopTjsPolicy::HopPoint(bot->GetPositionX(), bot->GetPositionY(), add->GetPositionX(), add->GetPositionY(), stop, x, y))
-        return false;
+        return Result::Exhausted;
 
     // The ground at the landing must be where the line from the bot to the add puts it. There is no fall back to the add's
     // level: over the pool or a drop the bot would hover, since a spline has no gravity.
@@ -119,7 +120,7 @@ bool MopTjsAttackLivingWaterAction::StraightApproach(Unit* add, bool ranged)
     float const expectedZ = MopTjsPolicy::ExpectedHopZ(bot->GetPositionZ(), add->GetPositionZ(), before, landingToBot);
     float const ground = map->GetHeight(x, y, expectedZ + MopTjs::HOP_GROUND_SEARCH_UP);
     if (!MopTjsPolicy::GroundFitsHop(ground > INVALID_HEIGHT, ground, expectedZ, landingToAdd))
-        return false;
+        return Result::Refused;
     float const z = ground;
 
     // Not into the pool (a landing in the liquid where the add's own spot is dry).
@@ -128,27 +129,31 @@ bool MopTjsAttackLivingWaterAction::StraightApproach(Unit* add, bool ranged)
         return (map->getLiquidStatus(px, py, pz, MAP_ALL_LIQUIDS) & (LIQUID_MAP_IN_WATER | LIQUID_MAP_UNDER_WATER)) != 0;
     };
     if (MopTjsPolicy::LandsInWater(wet(x, y, z), wet(add->GetPositionX(), add->GetPositionY(), add->GetPositionZ())))
-        return false;
+        return Result::Refused;
 
     // MovePoint has no collision: the line must be in sight at chest height (no pillar or rim in the way).
     float const sight = MopTjs::HOP_SIGHT_HEIGHT;
     if (!map->isInLineOfSight(bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ() + sight, x, y, z + sight,
                               bot->GetPhaseMask(), VMAP::ModelIgnoreFlags::Nothing))
-        return false;
+        return Result::Refused;
 
-    // The end of the hop and the way there must not touch a live hazard (Sha Residue where the last water died, a
-    // Hydrolance lane).
+    // The way there: ground under each of four points (a hop must not float across the pool) and no live hazard (Sha
+    // Residue where the last water died, a Hydrolance lane) at any of them, the landing included.
     DungeonHazards const hazards(bot);
-    if (hazards.Any())
+    constexpr int SAMPLES = 4;
+    for (int i = 1; i <= SAMPLES; ++i)
     {
-        constexpr int SAMPLES = 4;
-        for (int i = 1; i <= SAMPLES; ++i)
-        {
-            float const t = float(i) / SAMPLES;
-            if (hazards.Blocks(bot->GetPositionX() + (x - bot->GetPositionX()) * t,
-                               bot->GetPositionY() + (y - bot->GetPositionY()) * t, MopTjs::SAFE_CLEARANCE))
-                return false;
-        }
+        float const t = float(i) / SAMPLES;
+        float const sx = bot->GetPositionX() + (x - bot->GetPositionX()) * t;
+        float const sy = bot->GetPositionY() + (y - bot->GetPositionY()) * t;
+        if (hazards.Any() && hazards.Blocks(sx, sy, MopTjs::SAFE_CLEARANCE))
+            return Result::Refused;
+        float const sampleZ = MopTjsPolicy::ExpectedHopZ(bot->GetPositionZ(), add->GetPositionZ(), before, landingToBot * t);
+        float const sampleGround = map->GetHeight(sx, sy, sampleZ + MopTjs::HOP_GROUND_SEARCH_UP);
+        // The loose tolerance applies on the way (the landing itself was tested above).
+        if (!MopTjsPolicy::GroundFitsHop(sampleGround > INVALID_HEIGHT, sampleGround, sampleZ,
+                                         MopTjsPolicy::HOP_NEAR_ADD_YARDS + 1.0f))
+            return Result::Refused;
     }
 
     if (bot->IsSitState())
@@ -164,7 +169,7 @@ bool MopTjsAttackLivingWaterAction::StraightApproach(Unit* add, bool ranged)
         SF_LOG_INFO("playerbots", "[TJS] %s walks straight to %s (entry %u) at %.1f yd, stage %d to %.1f %.1f %.1f, %.1f yd short of it: "
                     "the walk by path got nowhere", bot->GetName().c_str(), add->GetName().c_str(), add->GetEntry(), before,
                     stage + 1, x, y, z, landingToAdd);
-    return true;
+    return Result::Hopped;
 }
 
 bool MopTjsAttackLivingWaterAction::Execute(Event /*event*/)
@@ -204,13 +209,18 @@ bool MopTjsAttackLivingWaterAction::Execute(Event /*event*/)
     bool const stalled = ai && MopTjsState::ApproachStalled(ai->tjs, guid, bot->GetExactDist2d(water), getMSTime());
     if (stalled)
     {
-        if (StraightApproach(water, ranged))
+        MopTjsPolicy::HopResult const hop = StraightApproach(water, ranged);
+        if (hop == MopTjsPolicy::HopResult::Hopped)
             return true;
         // No hop left or none that is safe: the add goes behind the others for a while, instead of the endless walk to the
-        // end of a partial path (ReachCombatTo accepts an incomplete path).
-        MopTjs::NoteAddUnreachable(bot, water);
-        MopTjs::NoteLivingWaterState(bot, "the walk by path got nowhere and no straight hop is left or safe");
-        return false;
+        // end of a partial path (ReachCombatTo accepts an incomplete path). A droplet, or a bot that cannot move for a
+        // moment, has hops left: its walk by path goes on below.
+        if (MopTjsPolicy::ShelveAfterStall(hop))
+        {
+            MopTjs::NoteAddUnreachable(bot, water);
+            MopTjs::NoteLivingWaterState(bot, "the walk by path got nowhere and no straight hop is left or safe");
+            return false;
+        }
     }
 
     // BT-874: by path, not along the straight line to the add: the fountains stand on platforms round a pool, and the
@@ -221,7 +231,7 @@ bool MopTjsAttackLivingWaterAction::Execute(Event /*event*/)
         return true;
 
     // The path refused it at once: the hop is the only way left.
-    if (StraightApproach(water, ranged))
+    if (StraightApproach(water, ranged) == MopTjsPolicy::HopResult::Hopped)
         return true;
 
     MopTjs::NoteAddUnreachable(bot, water);

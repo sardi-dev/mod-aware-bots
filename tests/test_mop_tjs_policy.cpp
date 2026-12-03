@@ -297,3 +297,13 @@ TEST(mop_tjs_a_hop_does_not_land_in_water_unless_the_add_stands_in_it)
     CHECK(!LandsInWater(true, true));
     CHECK(!LandsInWater(false, false));
 }
+
+TEST(mop_tjs_a_stalled_walk_shelves_the_add_only_when_no_hop_is_left_or_a_check_refused)
+{
+    using namespace MopTjsPolicy;
+    CHECK(ShelveAfterStall(HopResult::Exhausted));
+    CHECK(ShelveAfterStall(HopResult::Refused));
+    // A droplet, or a bot that cannot move for a moment, keeps its walk by path and its hops.
+    CHECK(!ShelveAfterStall(HopResult::NotApplicable));
+    CHECK(!ShelveAfterStall(HopResult::Hopped));
+}
