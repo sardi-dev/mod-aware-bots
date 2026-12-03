@@ -56,6 +56,10 @@ class HealerTankToReachValue : public UnitCalculatedValue
 public:
     HealerTankToReachValue(PlayerbotAI* botAI) : UnitCalculatedValue(botAI, "healer tank to reach", TANK_REACH_CHECK_MS) {}
 
+    // BT-909 review: a "leave him to the follow" read between pulls is dropped as soon as the healer or that tank fights,
+    // so the 2 s cache never holds it into a pull.
+    Unit* Get() override;
+
 protected:
     Unit* Calculate() override;
 
@@ -67,6 +71,8 @@ private:
     time_t lastHealLog = 0;
     // BT-909: the last line saying that a tank with no whole path to him is left to the follow code.
     time_t lastUnreachableLog = 0;
+    // BT-909 review: the tank the last check left to the follow out of combat (0 when it did not).
+    uint64 leftTankGuid = 0;
 };
 
 // BT-883 "healer sight member": the member the healer steps into sight of - a hurt member (the tank first, then the one with

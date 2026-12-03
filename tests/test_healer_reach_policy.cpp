@@ -14,10 +14,13 @@ TEST(healer_walks_to_the_tank_sooner_between_pulls)
 TEST(healer_leaves_an_unreachable_tank_to_the_follow_between_pulls)
 {
     using namespace HealerReachPolicy;
-    // Shado-Pan build 79: out of combat, the tank on a piece of mesh she has no whole path to.
-    CHECK(!WalksToTank(false, false));
-    CHECK(WalksToTank(false, true));
+    // Shado-Pan build 79: out of combat, the tank on a pocket, the path ends 2.9 yd from him.
+    CHECK(!WalksToTank(false, TankPath::PARTIAL, 2.9f));
+    CHECK(!WalksToTank(false, TankPath::NONE, 0.0f));
+    CHECK(WalksToTank(false, TankPath::WHOLE, 0.0f));
+    // A partial path that ends far from him was cut by the polygon limit: still walked to.
+    CHECK(WalksToTank(false, TankPath::PARTIAL, POCKET_EDGE_YARDS + 0.1f));
     // In a fight she still walks as near as the mesh goes.
-    CHECK(WalksToTank(true, false));
-    CHECK(WalksToTank(true, true));
+    CHECK(WalksToTank(true, TankPath::PARTIAL, 2.9f));
+    CHECK(WalksToTank(true, TankPath::NONE, 0.0f));
 }

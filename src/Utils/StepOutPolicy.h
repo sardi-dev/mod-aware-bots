@@ -12,8 +12,10 @@
 // A player in that spot hops up onto the floor beside him. The bot asks the navmesh the other way round: a path from the
 // leader to the bot ends at the point of the leader's mesh nearest the bot. When that point is a short hop away (within
 // MAX_FLAT_YARDS, at most MAX_RISE_YARDS up or MAX_DROP_YARDS down) the bot jumps there; the teleport rule is untouched.
-// A hop further than BLIND_HOP_YARDS needs a clear line (at eye height, or over a low wall at the height of the jump);
-// a shorter one is a step across a seam or a curb, which the sight test can read as blocked when the bot stands below it.
+// A hop needs a clear line (at eye height, or over a low wall at the height of the jump), unless it is a step across a
+// seam or a curb: at most BLIND_HOP_YARDS flat and less than BLIND_HOP_MAX_DZ up or down, which the sight test can read
+// as blocked when the bot stands below it (the pocket was 1 yd below the floor). A landing almost straight below or above
+// the bot (another floor) always needs the clear line, so a hop never goes through a solid floor (review of fb49dc4).
 namespace StepOutPolicy
 {
 // From this long without progress (the side step stage of the unstuck clock) the step out is tried.
@@ -24,6 +26,7 @@ constexpr float MAX_FLAT_YARDS = 6.0f;
 constexpr float MAX_RISE_YARDS = 1.5f;
 constexpr float MAX_DROP_YARDS = 6.0f;
 constexpr float BLIND_HOP_YARDS = 3.0f;
+constexpr float BLIND_HOP_MAX_DZ = 1.5f;
 // The sight line of a jump over a low wall or a railing, above both ends.
 constexpr float JUMP_SIGHT_HEIGHT = 3.0f;
 
@@ -64,7 +67,7 @@ constexpr Verdict Judge(float flat, float rise, bool sight)
         return Verdict::TOO_HIGH;
     if (-rise > MAX_DROP_YARDS)
         return Verdict::TOO_LOW;
-    if (!sight && flat > BLIND_HOP_YARDS)
+    if (!sight && (flat > BLIND_HOP_YARDS || std::fabs(rise) >= BLIND_HOP_MAX_DZ))
         return Verdict::NO_SIGHT;
     return Verdict::HOP;
 }

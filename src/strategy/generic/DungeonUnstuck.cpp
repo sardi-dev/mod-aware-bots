@@ -239,7 +239,7 @@ bool DungeonUnstuckAction::TryWalkOff(Player* master, time_t now)
 
 bool DungeonUnstuckAction::TryStepOut(Player* master, time_t now)
 {
-    // Found or not, the next try waits (each try is two path searches).
+    // Found or not, the next try waits (each try is up to three path searches).
     StepOutPolicy::NoteTry(stepOut, now);
     Map* const map = bot->GetMap();
     if (!map || !LedgeWalkOffPolicy::HealthOk(bot->GetHealthPct()))
@@ -258,6 +258,15 @@ bool DungeonUnstuckAction::TryStepOut(Player* master, time_t now)
                     bot->GetName().c_str(), master->GetName().c_str(), why, type, botX, botY, botZ, stepOut.tries);
         return false;
     };
+
+    // Only a bot with no way to the leader on foot (review of fb49dc4: the stages before this one do not say so). A path
+    // too long for the point limit (SHORT) is still a way.
+    PathGenerator own(bot);
+    own.CalculatePath(master->GetPositionX(), master->GetPositionY(), master->GetPositionZ(), false);
+    uint32 const ownType = uint32(own.GetPathType());
+    if ((ownType & PATHFIND_SHORT) ||
+        ((ownType & PATHFIND_NORMAL) && !(ownType & (PATHFIND_NOPATH | PATHFIND_INCOMPLETE))))
+        return false;
 
     // The leader's side, read from the leader: a path from him to the bot ends at the point of his mesh nearest the bot.
     PathGenerator back(master);

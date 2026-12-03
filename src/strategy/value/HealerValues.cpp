@@ -17,6 +17,7 @@
 #include "PlayerbotAI.h"
 #include "PlayerbotSpec.h"
 #include "MarkTriggers.h"
+#include "ObjectAccessor.h"
 #include "PathGenerator.h"
 #include "Playerbots.h"
 #include "RtiTargetValue.h"
@@ -104,8 +105,20 @@ Unit* HealerProactiveTargetValue::Calculate()
     return BotSkill::Uses(bot, line) ? target : nullptr;
 }
 
+Unit* HealerTankToReachValue::Get()
+{
+    if (leftTankGuid)
+    {
+        Player* left = ObjectAccessor::GetPlayer(*bot, ObjectGuid(leftTankGuid));
+        if (bot->IsInCombat() || (left && left->IsInCombat()))
+            Reset();
+    }
+    return UnitCalculatedValue::Get();
+}
+
 Unit* HealerTankToReachValue::Calculate()
 {
+    leftTankGuid = 0;
     Group* group = bot->GetGroup();
     if (!group || !bot->IsAlive())
         return nullptr;
@@ -131,27 +144,39 @@ Unit* HealerTankToReachValue::Calculate()
             (distance > HealerReachPolicy::Reach(bot->IsInCombat(), sPlayerbotAIConfig->healDistance) ||
              !bot->IsWithinLOSInMap(tank)))
         {
-            // BT-909: between pulls, only a tank the healer can walk to. The path search runs here, at most once per
-            // check (2 s), and only while the tank is out of her reach or sight.
+            // BT-909: between pulls in a dungeon or raid, only a tank the healer can walk to. The path search runs here,
+            // at most once per check (2 s), and only while the tank is out of her reach or sight.
             bool const inCombat = bot->IsInCombat() || tank->IsInCombat();
-            bool whole = true;
-            if (!inCombat)
+            Map* const map = bot->GetMap();
+            bool const instance = map && map->Instanceable() && !map->IsBattlegroundOrArena();
+            HealerReachPolicy::TankPath kind = HealerReachPolicy::TankPath::WHOLE;
+            float endToTank = 0.0f;
+            if (!inCombat && instance)
             {
                 PathGenerator path(bot);
                 path.CalculatePath(tank->GetPositionX(), tank->GetPositionY(), tank->GetPositionZ(), false);
                 uint32 const type = uint32(path.GetPathType());
-                whole = (type & PATHFIND_NORMAL) && !(type & (PATHFIND_NOPATH | PATHFIND_INCOMPLETE | PATHFIND_SHORT));
+                if (type & PATHFIND_NOPATH)
+                    kind = HealerReachPolicy::TankPath::NONE;
+                else if ((type & PATHFIND_INCOMPLETE) || !(type & (PATHFIND_NORMAL | PATHFIND_SHORT)))
+                {
+                    kind = HealerReachPolicy::TankPath::PARTIAL;
+                    G3D::Vector3 const& end = path.GetActualEndPosition();
+                    endToTank = tank->GetExactDist(end.x, end.y, end.z);
+                }
             }
-            if (HealerReachPolicy::WalksToTank(inCombat, whole))
+            if (HealerReachPolicy::WalksToTank(inCombat, kind, endToTank))
                 return tank;
+            leftTankGuid = uint64(tank->GetGUID());
 
             time_t const now = time(nullptr);
             if (!lastUnreachableLog || now - lastUnreachableLog >= time_t(HealerReachPolicy::UNREACHABLE_LOG_GAP_SECONDS))
             {
                 lastUnreachableLog = now;
                 SF_LOG_INFO("playerbots", "[HEAL] %s leaves %s to the follow: no whole path to him between pulls (%.1f yd, "
-                            "sight=%u)", bot->GetName().c_str(), tank->GetName().c_str(), distance,
-                            uint32(bot->IsWithinLOSInMap(tank)));
+                            "sight=%u, path %s, end %.1f yd from him)", bot->GetName().c_str(), tank->GetName().c_str(),
+                            distance, uint32(bot->IsWithinLOSInMap(tank)),
+                            kind == HealerReachPolicy::TankPath::NONE ? "none" : "partial", endToTank);
             }
         }
     }

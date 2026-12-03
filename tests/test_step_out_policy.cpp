@@ -18,6 +18,18 @@ TEST(step_out_needs_a_clear_line_beyond_a_short_step)
     CHECK(Judge(BLIND_HOP_YARDS, 0.5f, false) == Verdict::HOP);
 }
 
+TEST(step_out_never_hops_blind_to_another_floor)
+{
+    // Review of fb49dc4: the leader's partial path can end almost straight below the bot (an upper floor); without a
+    // clear line that is a jump through the floor.
+    CHECK(Judge(1.0f, -5.0f, false) == Verdict::NO_SIGHT);
+    CHECK(Judge(1.0f, -BLIND_HOP_MAX_DZ, false) == Verdict::NO_SIGHT);
+    CHECK(Judge(1.0f, BLIND_HOP_MAX_DZ, false) == Verdict::NO_SIGHT);
+    CHECK(Judge(1.0f, -5.0f, true) == Verdict::HOP);
+    // The Shado-Pan pocket: 1 yd below the floor.
+    CHECK(Judge(1.7f, 1.0f, false) == Verdict::HOP);
+}
+
 TEST(step_out_is_a_hop_not_a_climb_or_a_long_jump)
 {
     CHECK(Judge(MAX_FLAT_YARDS + 0.1f, 0.0f, true) == Verdict::TOO_FAR);
