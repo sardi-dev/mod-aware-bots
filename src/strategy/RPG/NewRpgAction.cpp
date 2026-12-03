@@ -541,24 +541,29 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
             bool const grouped = bot->GetGroup();
             uint32 const questId = status == RPG_DO_QUEST ? FailQuestWorkStoodStill() : 0;
             std::string const questNote = questId ? " quest " + std::to_string(questId) : std::string();
+            // BT-892: standing still toward a destination is a failed walk. The loop guard holds that destination near
+            // this spot and the bot pauses here (30 s to 2 min), then picks other work; the second time from this spot
+            // within an hour it is stuck here and gets the unseen teleport or the step aside instead (BT-897). Whether an
+            // auction trip was running is read first: it never teleports (bots reach the auction house by their own
+            // flight paths). The guard ends the trips itself; its line comes before the [STUCK] line.
+            bool const auctionTrip = info.auctionTripActive;
+            bool const tripped = guarded && LoopGuardNote(LoopGuardPolicy::Kind::StoodStill, guardGoal,
+                                                          RoamPolicy::STILL_MS, kind, auctionTrip);
             SF_LOG_INFO("playerbots", "[STUCK] %s stood still %u s on %s%s at (%.1f,%.1f,%.1f) map %u, %s%s wants_move=%u dead=%u combat=%u standing=%u flight=%u transport=%u vehicle=%u break=%u held_transport=%u casting=%u work=%s phase=%s group=%u interaction_wait=%u handin_wait=%u",
                         bot->GetName().c_str(), RoamPolicy::STILL_MS / IN_MILLISECONDS, statusName.c_str(),
                         questNote.c_str(),
                         bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(), bot->GetMapId(),
-                        guarded ? "hands over to the loop guard and picks a new task" : "steps aside and picks a new task",
+                        tripped ? "hands over to the loop guard and picks a new task" : "steps aside and picks a new task",
                         diagnostics.c_str(), unsigned(wantsToMove), unsigned(dead), unsigned(combat), unsigned(standing), unsigned(flight),
                         unsigned(transport), unsigned(vehicle), unsigned(onBreak), unsigned(held), unsigned(casting),
                         kind, phase, unsigned(grouped),
                         unsigned(interactionWait), unsigned(handInWait));
+            if (tripped)
+                return true;
             if (info.auctionTripActive) EndAuctionTrip("abandoned: stood still");
             bot->StopMoving();
             bot->GetMotionMaster()->Clear();
             AI_VALUE(LastMovement&, "last movement").clear();
-            // BT-892: standing still toward a destination is a failed walk. The loop guard holds that destination near
-            // this spot and the bot pauses here (30 s to 2 min), then picks other work; the second time from this spot
-            // within an hour it is stuck here and gets the unseen teleport or the step aside instead (BT-897).
-            if (guarded && LoopGuardNote(LoopGuardPolicy::Kind::StoodStill, guardGoal, RoamPolicy::STILL_MS, kind))
-                return true;
             WorldPosition const here(bot);
             info.ChangeToIdle();
             PatrolNear(here, 20.0f);

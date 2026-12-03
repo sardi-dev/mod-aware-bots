@@ -257,6 +257,15 @@ inline bool NoteTripSpot(TripSpotBook::Book& book, uint32_t map, float x, float 
     return false;
 }
 
+// The stuck teleport may take this task: never a quest trip (BT-210) or an auction trip (bots reach the auction house by
+// their own flight paths, owner rule), and only a bot that stands steady (alive, out of combat, not flying, riding a
+// transport or a vehicle, or between maps).
+inline bool TeleportAllowed(bool questTask, bool auctionTrip, bool steady)
+{
+    return !questTask && !auctionTrip && steady;
+}
+
+// `seen`: a real player can see the bot where it stands or where the teleport would land it.
 inline Recovery ChooseRecovery(bool stuckHere, bool seen, bool teleportAllowed)
 {
     if (!stuckHere)

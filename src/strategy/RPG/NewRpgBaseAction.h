@@ -89,7 +89,9 @@ protected:
     // BT-892 (LoopGuardPolicy.h, AiPlayerbot.WalkLoopGuardEnable): the bot failed to walk to `goal`. True when the
     // failure tripped the guard: one [LOOPGUARD] line, the task is over and the bot pauses 30 s to 2 min (RPG_REST),
     // the goal is held. `costMs` is how long this failure took (the stall, the stand-still), for the log line only.
-    bool LoopGuardNote(LoopGuardPolicy::Kind kind, WorldPosition const& goal, uint32 costMs, char const* task);
+    // `auctionTrip`: an auction trip was running when the walk failed (read before anything ended it): never teleported.
+    bool LoopGuardNote(LoopGuardPolicy::Kind kind, WorldPosition const& goal, uint32 costMs, char const* task,
+                       bool auctionTrip);
     // True while a walk from here to `goal` would go at a goal the guard holds.
     bool LoopGuardHeld(WorldPosition const& goal);
     // True when the guard is on and `goal` is one it books (a real goal on the bot's map).

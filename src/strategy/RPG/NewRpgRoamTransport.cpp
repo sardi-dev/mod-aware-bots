@@ -1770,8 +1770,9 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
     {
         uint32 const stalledMs = getMSTimeDiff(trip.progressMs, now);
         char const* const purpose = trip.purpose;
+        bool const auctionTrip = AuctionTripOwns(trip.dest);  // abandon() ends it: read first (never teleported)
         int32 const result = abandon(why);
-        LoopGuardNote(LoopGuardPolicy::KindOfStall(why), target, stalledMs, purpose);
+        LoopGuardNote(LoopGuardPolicy::KindOfStall(why), target, stalledMs, purpose, auctionTrip);
         return result;
     };
 
@@ -2927,7 +2928,8 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
         // BT-892: the same point refused from about the same spot again and again (Koyith, Undercity: twelve times in
         // six hours) is a loop: the guard ends the trip and books the point.
         WorldPosition const refused = cur;
-        if (LoopGuardNote(LoopGuardPolicy::Kind::WalkRefused, refused, RouteWalkPolicy::SKIP_AFTER_MS, trip.purpose))
+        if (LoopGuardNote(LoopGuardPolicy::Kind::WalkRefused, refused, RouteWalkPolicy::SKIP_AFTER_MS, trip.purpose,
+                          AuctionTripOwns(trip.dest)))
         {
             EndTrip(trip, bot, now, "loop-guard");
             return -1;

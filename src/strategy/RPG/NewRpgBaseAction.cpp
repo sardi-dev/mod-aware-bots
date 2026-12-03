@@ -2548,7 +2548,8 @@ bool NoGoal(WorldPosition const& goal)
 }
 }  // namespace
 
-bool NewRpgBaseAction::LoopGuardNote(LoopGuardPolicy::Kind kind, WorldPosition const& goal, uint32 costMs, char const* task)
+bool NewRpgBaseAction::LoopGuardNote(LoopGuardPolicy::Kind kind, WorldPosition const& goal, uint32 costMs, char const* task,
+                                     bool auctionTrip)
 {
     if (!LoopGuardWatches(goal))
         return false;
@@ -2563,25 +2564,31 @@ bool NewRpgBaseAction::LoopGuardNote(LoopGuardPolicy::Kind kind, WorldPosition c
     bool const sits = LoopGuardPolicy::IdleSits(roll);
     NewRpgInfo& info = botAI->GetRpgInfo();
     // BT-897: the second trip from about the same spot within an hour means the bot cannot get away from here. The stuck
-    // teleport is only for a bot no real player can see (BT-019) on a task that may teleport: never a quest trip
-    // (BT-210: hand-in, item, interaction, exploration, quest work) or an auction trip, and only on solid ground.
+    // teleport is only for a bot no real player can see, here or where it would land (BT-019), on a task that may
+    // teleport: never a quest trip (BT-210: hand-in, item, interaction, exploration, quest work) or an auction trip
+    // (bots reach the auction house by their own flight paths; `auctionTrip` was read before the trip was ended), and
+    // only on solid ground.
     bool const stuckHere = LoopGuardPolicy::CountsForSpot(kind) &&
                            LoopGuardPolicy::NoteTripSpot(botAI->GetTripSpots(), bot->GetMapId(), bot->GetPositionX(),
                                                          bot->GetPositionY(), now);
     bool const questTask = botAI->GetHandInTrip().active || botAI->GetItemFetch().active ||
                            botAI->GetInteractTrip().active || info.GetStatus() == RPG_DO_QUEST ||
-                           info.auctionTripActive ||
                            (task && (!std::strcmp(task, "hand-in") || !std::strcmp(task, "item") ||
                                      !std::strcmp(task, "item-fetch") || !std::strcmp(task, "interact") ||
                                      !std::strcmp(task, "interaction") || !std::strcmp(task, "explore") ||
                                      !std::strcmp(task, "objective")));
-    bool const teleportAllowed = !questTask && bot->IsAlive() && !bot->IsInCombat() && !bot->IsInFlight() &&
-                                 !bot->GetTransport() && !bot->GetVehicle() && !bot->IsBeingTeleported();
-    bool const seen = stuckHere && botAI->HasPlayerNearby(bot->GetMap()->GetVisibilityRange());
-    LoopGuardPolicy::Recovery const recovery = LoopGuardPolicy::ChooseRecovery(stuckHere, seen, teleportAllowed);
+    bool const steady = bot->IsAlive() && !bot->IsInCombat() && !bot->IsInFlight() && !bot->GetTransport() &&
+                        !bot->GetVehicle() && !bot->IsBeingTeleported();
+    bool const teleportAllowed =
+        LoopGuardPolicy::TeleportAllowed(questTask, auctionTrip || info.auctionTripActive, steady);
+    float const sight = bot->GetMap()->GetVisibilityRange();
+    bool const seenHere = stuckHere && botAI->HasPlayerNearby(sight);
     // The landing is read before the status changes (a grind cell's ground point lives in the GO_GRIND status).
-    WorldPosition const landing = recovery == LoopGuardPolicy::Recovery::UnseenTeleport
-                                      ? StuckTeleportTarget(bot, info, goal) : WorldPosition();
+    WorldPosition landing = stuckHere && teleportAllowed && !seenHere ? StuckTeleportTarget(bot, info, goal)
+                                                                      : WorldPosition();
+    bool const seenAtLanding = landing != WorldPosition() && botAI->HasPlayerNearby(&landing, sight);
+    LoopGuardPolicy::Recovery const recovery =
+        LoopGuardPolicy::ChooseRecovery(stuckHere, seenHere || seenAtLanding, teleportAllowed);
     SF_LOG_INFO("playerbots", "[LOOPGUARD] bot=%s kind=%s map=%u spot=(%.1f,%.1f,%.1f) goal=(%.1f,%.1f,%.1f) task=%s fails=%u seconds=%u hold=%um held_before=%u action=%s idle=%us %s",
                 bot->GetName().c_str(), LoopGuardPolicy::KindName(kind), bot->GetMapId(), bot->GetPositionX(),
                 bot->GetPositionY(), bot->GetPositionZ(), goal.GetPositionX(), goal.GetPositionY(), goal.GetPositionZ(),

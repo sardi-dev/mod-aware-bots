@@ -294,3 +294,20 @@ TEST(dock_approach_picks_the_walk_path_that_starts_on_the_bots_level)
     CHECK(TransportWalkPolicy::PickApproachPath({deck}, {1833.3f, -4391.6f, 103.7f}) == -1);
     CHECK(TransportWalkPolicy::PickApproachPath({}, {1833.3f, -4391.6f, 103.7f}) == -1);
 }
+
+TEST(loop_guard_an_auction_or_quest_trip_never_teleports)
+{
+    using LoopGuardPolicy::Recovery;
+    // Stuck at one spot, nobody in sight: a camp trip teleports; an auction trip (ended before the guard ran, so the
+    // caller passes what it read first) or a quest trip steps aside.
+    CHECK(LoopGuardPolicy::TeleportAllowed(false, false, true));
+    CHECK(!LoopGuardPolicy::TeleportAllowed(false, true, true));
+    CHECK(!LoopGuardPolicy::TeleportAllowed(true, false, true));
+    CHECK(!LoopGuardPolicy::TeleportAllowed(false, false, false));
+    CHECK(LoopGuardPolicy::ChooseRecovery(true, false, LoopGuardPolicy::TeleportAllowed(false, true, true)) ==
+          Recovery::StepAside);
+    CHECK(LoopGuardPolicy::ChooseRecovery(true, false, LoopGuardPolicy::TeleportAllowed(true, false, true)) ==
+          Recovery::StepAside);
+    CHECK(LoopGuardPolicy::ChooseRecovery(true, false, LoopGuardPolicy::TeleportAllowed(false, false, true)) ==
+          Recovery::UnseenTeleport);
+}
