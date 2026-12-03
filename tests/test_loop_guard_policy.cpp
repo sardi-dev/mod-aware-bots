@@ -1,0 +1,209 @@
+#include "TestHarness.h"
+#include "LoopGuardPolicy.h"
+#include "TransportWalkPolicy.h"
+
+// BT-891 and BT-892: the loop guard and the dock approach, with the spots of the build 78 log.
+
+namespace
+{
+using LoopGuardPolicy::Kind;
+constexpr uint32_t T0 = 5000000;
+constexpr uint32_t MIN = 60 * 1000;
+}  // namespace
+
+// BT-892 -----------------------------------------------------------------------------------------------------------------
+
+TEST(loop_guard_one_stall_trips_and_holds_the_route_point_from_anywhere)
+{
+    // Vosnin, Orgrimmar terrace (1993.1,-4309.3,79.4) -> route point (1929.6,-4297.3,24.5), seven times in four hours.
+    TripSpotBook::Book book;
+    LoopGuardPolicy::Verdict const v =
+        LoopGuardPolicy::NoteFailure(book, Kind::WalkStall, 1, 1993.1f, -4309.3f, 1929.6f, -4297.3f, 24.5f, T0);
+    CHECK(v.tripped);
+    CHECK(!v.alreadyHeld);
+    CHECK(v.holdMs == LoopGuardPolicy::HOLD_MS);
+    // Held for a route that reaches it from another start, a few yards off the exact point.
+    CHECK(LoopGuardPolicy::GoalHeld(book, 1, 1500.0f, -4400.0f, 1932.0f, -4300.0f, 25.0f, T0 + 10 * MIN));
+    // Not on another map, not on another level, not after the hold.
+    CHECK(!LoopGuardPolicy::GoalHeld(book, 0, 1500.0f, -4400.0f, 1929.6f, -4297.3f, 24.5f, T0 + MIN));
+    CHECK(!LoopGuardPolicy::GoalHeld(book, 1, 1500.0f, -4400.0f, 1929.6f, -4297.3f, 79.0f, T0 + MIN));
+    CHECK(!LoopGuardPolicy::GoalHeld(book, 1, 1500.0f, -4400.0f, 1929.6f, -4297.3f, 24.5f,
+                                     T0 + LoopGuardPolicy::HOLD_MS));
+}
+
+TEST(loop_guard_refused_walks_trip_on_the_third_within_the_window)
+{
+    // Koyith, Undercity (1557.9,242.9,-49.9): the same route point refused twelve times in six hours.
+    TripSpotBook::Book book;
+    CHECK(!LoopGuardPolicy::NoteFailure(book, Kind::WalkRefused, 0, 1557.9f, 242.9f, 1563.5f, 247.5f, -42.4f, T0).tripped);
+    LoopGuardPolicy::Verdict const second =
+        LoopGuardPolicy::NoteFailure(book, Kind::WalkRefused, 0, 1558.5f, 243.0f, 1563.5f, 247.5f, -42.4f, T0 + MIN);
+    CHECK(!second.tripped);
+    CHECK(second.fails == 2);
+    CHECK(!LoopGuardPolicy::GoalHeld(book, 0, 1557.9f, 242.9f, 1563.5f, 247.5f, -42.4f, T0 + MIN));
+    LoopGuardPolicy::Verdict const third =
+        LoopGuardPolicy::NoteFailure(book, Kind::WalkRefused, 0, 1557.0f, 242.0f, 1563.5f, 247.5f, -42.4f, T0 + 3 * MIN);
+    CHECK(third.tripped);
+    CHECK(third.loopMs == 3 * MIN);
+    CHECK(LoopGuardPolicy::GoalHeld(book, 0, 1557.9f, 242.9f, 1563.5f, 247.5f, -42.4f, T0 + 4 * MIN));
+}
+
+TEST(loop_guard_refusals_outside_the_window_start_a_new_count)
+{
+    TripSpotBook::Book book;
+    LoopGuardPolicy::NoteFailure(book, Kind::WalkRefused, 0, 10.0f, 10.0f, 20.0f, 20.0f, 0.0f, T0);
+    LoopGuardPolicy::NoteFailure(book, Kind::WalkRefused, 0, 10.0f, 10.0f, 20.0f, 20.0f, 0.0f, T0 + MIN);
+    LoopGuardPolicy::Verdict const late = LoopGuardPolicy::NoteFailure(book, Kind::WalkRefused, 0, 10.0f, 10.0f, 20.0f,
+                                                                       20.0f, 0.0f, T0 + LoopGuardPolicy::WINDOW_MS + MIN);
+    CHECK(!late.tripped);
+    CHECK(late.fails == 1);
+}
+
+TEST(loop_guard_refusals_from_another_spot_count_apart)
+{
+    TripSpotBook::Book book;
+    LoopGuardPolicy::NoteFailure(book, Kind::WalkRefused, 0, 10.0f, 10.0f, 50.0f, 50.0f, 0.0f, T0);
+    LoopGuardPolicy::NoteFailure(book, Kind::WalkRefused, 0, 10.0f, 10.0f, 50.0f, 50.0f, 0.0f, T0 + 1000);
+    // 25 yd away: another spot, its own count.
+    CHECK(!LoopGuardPolicy::NoteFailure(book, Kind::WalkRefused, 0, 35.0f, 10.0f, 50.0f, 50.0f, 0.0f, T0 + 2000).tripped);
+    CHECK(LoopGuardPolicy::NoteFailure(book, Kind::WalkRefused, 0, 12.0f, 11.0f, 50.0f, 50.0f, 0.0f, T0 + 3000).tripped);
+}
+
+TEST(loop_guard_stood_still_holds_the_destination_only_near_the_spot)
+{
+    // Toravun stood still seven times at (472.8,276.5,69.0) toward one far destination.
+    TripSpotBook::Book book;
+    CHECK(LoopGuardPolicy::NoteFailure(book, Kind::StoodStill, 1, 472.8f, 276.5f, 2109.8f, 1571.8f, 343.9f, T0).tripped);
+    CHECK(LoopGuardPolicy::GoalHeld(book, 1, 480.0f, 290.0f, 2109.8f, 1571.8f, 343.9f, T0 + MIN));
+    // From 100 yd away another road may reach it.
+    CHECK(!LoopGuardPolicy::GoalHeld(book, 1, 572.8f, 276.5f, 2109.8f, 1571.8f, 343.9f, T0 + MIN));
+}
+
+TEST(loop_guard_failure_at_a_held_goal_ends_the_task_without_a_new_hold)
+{
+    TripSpotBook::Book book;
+    LoopGuardPolicy::NoteFailure(book, Kind::DockStall, 1, 1833.3f, -4391.6f, 1833.5f, -4391.5f, 135.3f, T0);
+    LoopGuardPolicy::Verdict const again =
+        LoopGuardPolicy::NoteFailure(book, Kind::DockStall, 1, 1830.0f, -4390.0f, 1833.5f, -4391.5f, 135.3f, T0 + MIN);
+    CHECK(again.tripped);
+    CHECK(again.alreadyHeld);
+    CHECK(again.holdMs == 0);
+}
+
+TEST(loop_guard_hold_doubles_on_a_repeat_soon_after_and_is_capped)
+{
+    TripSpotBook::Book book;
+    uint32_t t = T0;
+    CHECK(LoopGuardPolicy::NoteFailure(book, Kind::WalkStall, 1, 0.0f, 0.0f, 30.0f, 0.0f, 0.0f, t).holdMs ==
+          LoopGuardPolicy::HOLD_MS);
+    t += LoopGuardPolicy::HOLD_MS + MIN;
+    CHECK(LoopGuardPolicy::NoteFailure(book, Kind::WalkStall, 1, 0.0f, 0.0f, 30.0f, 0.0f, 0.0f, t).holdMs ==
+          2 * LoopGuardPolicy::HOLD_MS);
+    t += 2 * LoopGuardPolicy::HOLD_MS + MIN;
+    CHECK(LoopGuardPolicy::NoteFailure(book, Kind::WalkStall, 1, 0.0f, 0.0f, 30.0f, 0.0f, 0.0f, t).holdMs ==
+          LoopGuardPolicy::MAX_HOLD_MS);
+    t += LoopGuardPolicy::MAX_HOLD_MS + MIN;
+    CHECK(LoopGuardPolicy::NoteFailure(book, Kind::WalkStall, 1, 0.0f, 0.0f, 30.0f, 0.0f, 0.0f, t).holdMs ==
+          LoopGuardPolicy::MAX_HOLD_MS);
+    // Long after the last hold the goal starts over at the base hold.
+    t += LoopGuardPolicy::MAX_HOLD_MS + LoopGuardPolicy::REPEAT_MS + MIN;
+    CHECK(LoopGuardPolicy::NoteFailure(book, Kind::WalkStall, 1, 0.0f, 0.0f, 30.0f, 0.0f, 0.0f, t).holdMs ==
+          LoopGuardPolicy::HOLD_MS);
+}
+
+TEST(loop_guard_full_book_keeps_the_held_goals)
+{
+    TripSpotBook::Book book;
+    // One held goal, then more counting refusals than there are slots.
+    LoopGuardPolicy::NoteFailure(book, Kind::WalkStall, 1, 0.0f, 0.0f, 500.0f, 500.0f, 0.0f, T0);
+    for (uint32_t i = 0; i < TripSpotBook::GOAL_SLOTS + 4; ++i)
+        LoopGuardPolicy::NoteFailure(book, Kind::WalkRefused, 1, 0.0f, 0.0f, 100.0f * float(i + 1), 0.0f, 0.0f,
+                                     T0 + 1000 * (i + 1));
+    CHECK(LoopGuardPolicy::GoalHeld(book, 1, 0.0f, 0.0f, 500.0f, 500.0f, 0.0f, T0 + MIN));
+    CHECK(LoopGuardPolicy::AnyHeld(book, T0 + MIN));
+    CHECK(!LoopGuardPolicy::AnyHeld(book, T0 + LoopGuardPolicy::HOLD_MS + MIN));
+}
+
+TEST(loop_guard_kinds_and_idle)
+{
+    CHECK(LoopGuardPolicy::KindOfStall("dock-walk-stall") == Kind::DockStall);
+    CHECK(LoopGuardPolicy::KindOfStall("taxi-walk-stall") == Kind::TaxiStall);
+    CHECK(LoopGuardPolicy::KindOfStall("portal-walk-stall") == Kind::PortalStall);
+    CHECK(LoopGuardPolicy::KindOfStall("walk-stall") == Kind::WalkStall);
+    CHECK(LoopGuardPolicy::KindOfStall(nullptr) == Kind::WalkStall);
+    CHECK(LoopGuardPolicy::IdleMs(0) == LoopGuardPolicy::IDLE_MIN_MS);
+    CHECK(LoopGuardPolicy::IdleMs(LoopGuardPolicy::IDLE_MAX_MS - LoopGuardPolicy::IDLE_MIN_MS) ==
+          LoopGuardPolicy::IDLE_MAX_MS);
+    CHECK(LoopGuardPolicy::IdleMs(0xFFFFFFFFu) <= LoopGuardPolicy::IDLE_MAX_MS);
+    int sits = 0;
+    for (uint32_t r = 0; r < 1000; ++r)
+        sits += LoopGuardPolicy::IdleSits(r) ? 1 : 0;
+    CHECK(sits > 400 && sits < 600);
+}
+
+// BT-891 -----------------------------------------------------------------------------------------------------------------
+
+namespace
+{
+// The Orgrimmar tower ramp to the Undercity zeppelin dock (travel node 1941), from the foot to the platform: the walk
+// link path 3781 -> 1941 from point 14 on.
+std::vector<TransportWalkPolicy::Point> OrgrimmarRamp()
+{
+    return {{1829.9f, -4384.5f, 104.1f}, {1842.4f, -4392.9f, 103.9f}, {1849.5f, -4400.4f, 104.0f},
+            {1853.6f, -4412.4f, 107.5f}, {1863.5f, -4404.9f, 112.3f}, {1856.0f, -4395.9f, 117.3f},
+            {1844.0f, -4404.3f, 123.6f}, {1856.0f, -4403.1f, 134.9f}, {1840.0f, -4399.9f, 135.5f},
+            {1838.7f, -4400.5f, 135.5f}, {1833.5f, -4391.5f, 135.3f}};
+}
+}  // namespace
+
+TEST(dock_approach_engages_only_near_the_dock_on_another_level)
+{
+    // Under the platform: 0.1 yd in 2D, 31.6 yd below.
+    CHECK(TransportWalkPolicy::OnAnotherLevelBelowDock(0.1f, -31.6f));
+    // The Exodar pier: a bot in the water 16.6 yd below the dock node.
+    CHECK(TransportWalkPolicy::OnAnotherLevelBelowDock(1.7f, -16.6f));
+    CHECK(!TransportWalkPolicy::OnAnotherLevelBelowDock(0.1f, -11.0f));
+    CHECK(!TransportWalkPolicy::OnAnotherLevelBelowDock(25.0f, -31.6f));
+}
+
+TEST(dock_approach_walks_the_ramp_point_by_point_from_the_tower_foot)
+{
+    std::vector<TransportWalkPolicy::Point> const ramp = OrgrimmarRamp();
+    // Gritake / Vosnin at the foot: the nearest ramp point on his level is (1829.9,-4384.5) or (1842.4,-4392.9); the
+    // next one up the path is the target, never the platform 31 yd above.
+    int const first = TransportWalkPolicy::NextApproachPoint(ramp, {1833.3f, -4391.6f, 103.7f});
+    CHECK(first == 1 || first == 2);
+    // Half way up the ramp at z 112.
+    CHECK(TransportWalkPolicy::NextApproachPoint(ramp, {1863.0f, -4405.0f, 112.0f}) == 5);
+    // On the platform the dock node itself is next.
+    CHECK(TransportWalkPolicy::NextApproachPoint(ramp, {1839.0f, -4400.0f, 135.5f}) == 10);
+    CHECK(TransportWalkPolicy::NextApproachPoint(ramp, {1833.6f, -4391.6f, 135.3f}) == 10);
+}
+
+TEST(dock_approach_finds_nothing_off_the_ramp_level)
+{
+    std::vector<TransportWalkPolicy::Point> const ramp = OrgrimmarRamp();
+    // In the water far below, or far from the ramp: give up at once instead of pacing.
+    CHECK(TransportWalkPolicy::NextApproachPoint(ramp, {1833.3f, -4391.6f, 80.0f}) == -1);
+    CHECK(TransportWalkPolicy::NextApproachPoint(ramp, {1900.0f, -4300.0f, 104.0f}) == -1);
+    CHECK(TransportWalkPolicy::NextApproachPoint({}, {0.0f, 0.0f, 0.0f}) == -1);
+}
+
+TEST(dock_approach_stalls_after_thirty_seconds_without_a_new_point)
+{
+    CHECK(!TransportWalkPolicy::ApproachStalled(T0, T0 + TransportWalkPolicy::APPROACH_STALL_MS));
+    CHECK(TransportWalkPolicy::ApproachStalled(T0, T0 + TransportWalkPolicy::APPROACH_STALL_MS + 1));
+    // Across the clock wrap.
+    CHECK(!TransportWalkPolicy::ApproachStalled(0xFFFFF000u, 0x00001000u));
+}
+
+TEST(dock_approach_picks_the_walk_path_that_starts_on_the_bots_level)
+{
+    std::vector<TransportWalkPolicy::Point> const ramp = OrgrimmarRamp();
+    // A second path that only runs over the platform level.
+    std::vector<TransportWalkPolicy::Point> const deck = {{1880.8f, -4435.3f, 135.3f}, {1866.9f, -4418.9f, 135.6f},
+                                                          {1833.5f, -4391.5f, 135.3f}};
+    CHECK(TransportWalkPolicy::PickApproachPath({deck, ramp}, {1833.3f, -4391.6f, 103.7f}) == 1);
+    CHECK(TransportWalkPolicy::PickApproachPath({deck}, {1833.3f, -4391.6f, 103.7f}) == -1);
+    CHECK(TransportWalkPolicy::PickApproachPath({}, {1833.3f, -4391.6f, 103.7f}) == -1);
+}

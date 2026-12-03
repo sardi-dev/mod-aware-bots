@@ -1769,6 +1769,25 @@ AiPlayerbot.QuestFarHandInBookEnable = 1
 #    Default: 1
 AiPlayerbot.QuestTripSpotBookEnable = 1
 
+# BT-891 (fork only): a bot that stands near a boat dock or zeppelin tower in 2D but on another level (the tower foot,
+# the water under a pier) walks the dock's own walk path up (the tower ramp the travel graph recorded), one point at a
+# time, instead of walking straight at the platform overhead; when it gets no point further for 30 seconds (wall clock)
+# the trip ends with "dock-walk-stall". Before, the bot paced at the tower foot until the 120 s walk stall of active
+# time ran out (Orgrimmar, Grom'gol and the Exodar pier were the top dock stall spots of build 78).
+#    Default: 1
+AiPlayerbot.DockApproachEnable = 1
+
+# BT-892 (fork only): the walk loop guard. When a bot cannot reach a walk goal (a stalled route walk, a route point
+# refused 3 times within 30 minutes from about the same spot, or 3 minutes of standing still toward a destination),
+# the task ends, the bot pauses where it is for 30 seconds to 2 minutes (standing or sitting) and then picks other
+# work. The goal is booked in the bot's trip spot book: a stalled route point or dock is held from anywhere for 30
+# minutes (doubled up to 2 hours when it trips again soon after), a destination the bot stood still toward only near
+# that spot. Routes through a held point are not started and walks to a held goal are refused. One [LOOPGUARD] line
+# per trip (bot, kind, spot, goal, task, seconds, hold, pause). In build 78 the same bots came back to the same spots
+# for hours: one Orgrimmar terrace seven times in four hours for one bot.
+#    Default: 1
+AiPlayerbot.WalkLoopGuardEnable = 1
+
 # BT-791 (fork only): a far hand-in trip (AiPlayerbot.QuestFarHandInYards or more, or to another continent) starts only
 # when a flight path the bot already knows covers it: a known taxi node within 400 yd of the ender, a known node it can
 # start from (within 1,500 yd of the bot, or up to 2,000 yd away on the straight way to the ender) and known nodes joining

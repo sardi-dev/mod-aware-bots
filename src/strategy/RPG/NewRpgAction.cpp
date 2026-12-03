@@ -543,6 +543,10 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
             bot->StopMoving();
             bot->GetMotionMaster()->Clear();
             AI_VALUE(LastMovement&, "last movement").clear();
+            // BT-892: standing still toward a destination is a failed walk. The loop guard holds that destination near
+            // this spot and the bot pauses here (30 s to 2 min) instead of patrolling, then picks other work.
+            if (LoopGuardNote(LoopGuardPolicy::Kind::StoodStill, dest, RoamPolicy::STILL_MS, kind))
+                return true;
             WorldPosition const here(bot);
             info.ChangeToIdle();
             PatrolNear(here, 20.0f);
@@ -722,8 +726,10 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
         }
         case RPG_REST:
         {
-            // REST -> IDLE
-            if (info.HasStatusPersistedActive(statusRestDuration, botAI->GetQuestClockMs()))
+            // REST -> IDLE. BT-892: the loop guard's pause is wall time (30 s to 2 min), the owner watches the clock.
+            auto const* rest = std::get_if<NewRpgInfo::Rest>(&info.data);
+            if (rest && rest->durationMs ? info.HasStatusPersisted(rest->durationMs)
+                                         : info.HasStatusPersistedActive(statusRestDuration, botAI->GetQuestClockMs()))
             {
                 info.ChangeToIdle();
                 return true;

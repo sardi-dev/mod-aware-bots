@@ -85,11 +85,11 @@ void NewRpgInfo::ChangeToDuelSpot(uint32 spotIndex, bool seeded)
     data = std::move(duelSpot);
 }
 
-void NewRpgInfo::ChangeToRest()
+void NewRpgInfo::ChangeToRest(uint32 durationMs)
 {
     startT = getMSTime();
     ++serial;
-    data = Rest{};
+    data = Rest{durationMs};
 }
 
 void NewRpgInfo::ChangeToIdle()

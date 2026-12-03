@@ -55,6 +55,7 @@
 #include "FarTripFlightPolicy.h"
 #include "FarTripBook.h"
 #include "TripSpotBook.h"
+#include "LoopGuardPolicy.h"
 #include "QuestHandInPolicy.h"
 #include "RoamPolicy.h"
 #include "PlaystylePolicy.h"
@@ -304,6 +305,23 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
         return true;
 
     NewRpgInfo& info = botAI->GetRpgInfo();
+    // BT-892: a destination the loop guard holds from here is not walked at again. The task ends at once (no pause:
+    // the guard paused the bot when it tripped) and the next status draw picks other work.
+    if (LoopGuardHeld(dest))
+    {
+        SF_LOG_DEBUG("playerbots", "[LOOPGUARD] bot=%s refuses a walk to the held goal (%.1f,%.1f,%.1f) map=%u from (%.1f,%.1f,%.1f)",
+                     bot->GetName().c_str(), dest.GetPositionX(), dest.GetPositionY(), dest.GetPositionZ(),
+                     dest.GetMapId(), bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
+        if (HandInTripOwns(dest))
+            FailHandInTrip(QuestRetryPolicy::STUCK_ON_THE_WAY);
+        else
+        {
+            if (AuctionTripOwns(dest))
+                EndAuctionTrip("abandoned: loop guard");
+            info.ChangeToIdle();
+        }
+        return true;
+    }
     bool const newMove = dest != info.moveFarPos || info.moveFarSerial != info.serial ||
                          info.moveFarMap != bot->GetMapId();
     if (newMove)
@@ -321,8 +339,12 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
     {
         bool const crossMap = dest.GetMapId() != bot->GetMapId();
         bool const auctionTrip = AuctionTripOwns(dest);
+        uint32 const serialBefore = info.serial;
         int32 const trip = RoamTransportMove(dest, crossMap, false);
         if (auctionTrip && !AuctionTripOwns(dest))
+            return true;
+        // BT-892: the loop guard ended the task inside the trip (the bot pauses): no fallback walk this tick.
+        if (info.serial != serialBefore && info.GetStatus() == RPG_REST)
             return true;
         if (trip >= 0)
         {
@@ -345,8 +367,11 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
         (AuctionTripOwns(dest) || HandInTripOwns(dest) || ItemFetchOwns(dest) || InteractTripOwns(dest) || ExploreTripOwns(dest)))
     {
         bool const auctionTrip = AuctionTripOwns(dest);
+        uint32 const serialBefore = info.serial;
         int32 const trip = RoamTransportMove(dest, true, true);
         if (auctionTrip && !AuctionTripOwns(dest))
+            return true;
+        if (info.serial != serialBefore && info.GetStatus() == RPG_REST)
             return true;
         if (trip >= 0)
         {
@@ -2509,6 +2534,56 @@ void NewRpgBaseAction::FailHandInTrip(char const* why)
                     trip.ender.spawnId, FarTripBook::CLOSE_MS / 60000, FarTripBook::FAIL_LIMIT);
     trip = QuestHandInPolicy::Trip();
     botAI->GetRpgInfo().ChangeToIdle();
+}
+
+namespace
+{
+// A goal the logs print as (0,0,0) is no goal (a status without a destination).
+bool NoGoal(WorldPosition const& goal)
+{
+    return goal == WorldPosition() || (goal.GetPositionX() == 0.0f && goal.GetPositionY() == 0.0f);
+}
+}  // namespace
+
+bool NewRpgBaseAction::LoopGuardNote(LoopGuardPolicy::Kind kind, WorldPosition const& goal, uint32 costMs, char const* task)
+{
+    if (!sPlayerbotAIConfig->walkLoopGuardEnable || NoGoal(goal) || goal.GetMapId() != bot->GetMapId())
+        return false;
+    uint32 const now = getMSTime();
+    LoopGuardPolicy::Verdict const verdict =
+        LoopGuardPolicy::NoteFailure(botAI->GetTripSpots(), kind, bot->GetMapId(), bot->GetPositionX(),
+                                     bot->GetPositionY(), goal.GetPositionX(), goal.GetPositionY(), goal.GetPositionZ(), now);
+    if (!verdict.tripped)
+        return false;
+    uint32 const roll = urand(0, 0x7FFFFFFF);
+    uint32 const idleMs = LoopGuardPolicy::IdleMs(roll);
+    bool const sits = LoopGuardPolicy::IdleSits(roll);
+    SF_LOG_INFO("playerbots", "[LOOPGUARD] bot=%s kind=%s map=%u spot=(%.1f,%.1f,%.1f) goal=(%.1f,%.1f,%.1f) task=%s fails=%u seconds=%u hold=%um held_before=%u idle=%us %s",
+                bot->GetName().c_str(), LoopGuardPolicy::KindName(kind), bot->GetMapId(), bot->GetPositionX(),
+                bot->GetPositionY(), bot->GetPositionZ(), goal.GetPositionX(), goal.GetPositionY(), goal.GetPositionZ(),
+                task ? task : "none", verdict.fails, (verdict.loopMs + costMs) / IN_MILLISECONDS,
+                verdict.holdMs / MINUTE / IN_MILLISECONDS, verdict.alreadyHeld ? 1u : 0u, idleMs / IN_MILLISECONDS,
+                sits ? "sits" : "stands");
+    // The task is over: a hand-in trip counts as stuck on the way (its retry book keeps the quest off), an auction trip
+    // ends; the bot pauses where it is and the next status draw picks other work.
+    if (botAI->GetHandInTrip().active)
+        FailHandInTrip(QuestRetryPolicy::STUCK_ON_THE_WAY);
+    if (botAI->GetRpgInfo().auctionTripActive)
+        EndAuctionTrip("abandoned: loop guard");
+    bot->StopMoving();
+    bot->GetMotionMaster()->Clear();
+    AI_VALUE(LastMovement&, "last movement").clear();
+    botAI->GetRpgInfo().ChangeToRest(idleMs);
+    if (sits)
+        bot->SetStandState(UNIT_STAND_STATE_SIT);
+    return true;
+}
+
+bool NewRpgBaseAction::LoopGuardHeld(WorldPosition const& goal)
+{
+    return sPlayerbotAIConfig->walkLoopGuardEnable && !NoGoal(goal) && goal.GetMapId() == bot->GetMapId() &&
+           LoopGuardPolicy::GoalHeld(botAI->GetTripSpots(), bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(),
+                                     goal.GetPositionX(), goal.GetPositionY(), goal.GetPositionZ(), getMSTime());
 }
 
 bool NewRpgBaseAction::EndHandInTripIfRoadClosed()

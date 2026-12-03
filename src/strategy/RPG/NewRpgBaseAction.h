@@ -11,6 +11,7 @@
 #define _PLAYERBOT_NEWRPGBASEACTION_H
 
 #include "LastMovementValue.h"
+#include "LoopGuardPolicy.h"
 #include "MovementActions.h"
 #include "NewRpgInfo.h"
 #include "BotGuid.h"
@@ -85,6 +86,12 @@ protected:
     bool QuestWorkInReach();
     /// BT-210: the hand-in trip ends without a turn-in; the quest waits in the retry book and the bot goes idle.
     void FailHandInTrip(char const* why);
+    // BT-892 (LoopGuardPolicy.h, AiPlayerbot.WalkLoopGuardEnable): the bot failed to walk to `goal`. True when the
+    // failure tripped the guard: one [LOOPGUARD] line, the task is over and the bot pauses 30 s to 2 min (RPG_REST),
+    // the goal is held. `costMs` is how long this failure took (the stall, the stand-still), for the log line only.
+    bool LoopGuardNote(LoopGuardPolicy::Kind kind, WorldPosition const& goal, uint32 costMs, char const* task);
+    // True while a walk from here to `goal` would go at a goal the guard holds.
+    bool LoopGuardHeld(WorldPosition const& goal);
     // BT-830: ends a far hand-in trip whose ender's spawn the shared book closed while the bot was on the road.
     bool EndHandInTripIfRoadClosed();
     // BT-831: where the bot stood when a hand-in trip began.

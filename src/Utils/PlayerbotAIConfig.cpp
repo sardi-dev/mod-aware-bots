@@ -260,6 +260,9 @@ bool PlayerbotAIConfig::Initialize()
     questFarHandInYards = std::max(0.0f, sConfigMgr->GetFloatDefault("AiPlayerbot.QuestFarHandInYards", 2000.0f));
     questFarHandInBookEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.QuestFarHandInBookEnable", true);
     questTripSpotBookEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.QuestTripSpotBookEnable", true);
+    // BT-891, BT-892: fork-only (AC has no transport trips and no loop guard). Default on, in code and conf.dist.
+    dockApproachEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.DockApproachEnable", true);
+    walkLoopGuardEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.WalkLoopGuardEnable", true);
     // BT-791: fork-only (AC has no hand-in trips). Off until the owner decides on the build 72 numbers.
     questFarTripsNeedFlightPath = sConfigMgr->GetBoolDefault("AiPlayerbot.QuestFarTripsNeedFlightPath", false);
 

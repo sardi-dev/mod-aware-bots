@@ -211,6 +211,10 @@ public:
     // BT-787: far hand-in trips that failed three times to one ender close it to all bots for 3 hours.
     bool questFarHandInBookEnable = true;
     bool questTripSpotBookEnable = true;
+    // BT-891: a bot below a boat dock or zeppelin tower walks the dock's own path up and gives up after 30 s stalled.
+    bool dockApproachEnable = true;
+    // BT-892: a walk goal the bot cannot reach ends the task, the bot idles 30 s to 2 min, the goal is held.
+    bool walkLoopGuardEnable = true;
     // BT-791: a far hand-in trip starts only when a flight path the bot knows covers it (default off).
     bool questFarTripsNeedFlightPath = false;
 

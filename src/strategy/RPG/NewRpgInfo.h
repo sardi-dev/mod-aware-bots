@@ -97,6 +97,9 @@ struct NewRpgInfo
     struct Rest
     {
         Rest() = default;
+        explicit Rest(uint32 ms) : durationMs(ms) {}
+        // BT-892: the pause of the loop guard, wall clock; 0 = the usual rest (statusRestDuration of active time)
+        uint32 durationMs = 0;
     };
     // RPG_OUTDOOR_PVP
     struct OutdoorPvP
@@ -206,7 +209,7 @@ struct NewRpgInfo
     void ChangeToOutdoorPvp(BotGuid::LowType capturePointSpawnId = 0);
     void ChangeToDuelSpot(uint32 spotIndex, bool seeded = false);  // #201 (#612)
     void ChangeToDoGather();
-    void ChangeToRest();
+    void ChangeToRest(uint32 durationMs = 0);
     void ChangeToIdle();
     void Reset();
     void SetMoveFarTo(WorldPosition pos);

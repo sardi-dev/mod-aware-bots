@@ -54,6 +54,7 @@
 #include "Transport.h"
 #include "TravelMgr.h"
 #include "CrossMapTripPolicy.h"
+#include "LoopGuardPolicy.h"
 #include "RouteWalkPolicy.h"
 #include "TransportDockPolicy.h"
 #include "TransportWalkPolicy.h"
@@ -114,6 +115,8 @@ namespace
     // #890 (w88 Z3 Eraimo, Orgrimmar elevator 206610): a bot that is waiting goes back to walking only this much
     // farther out than kDockRadius (it entered DockWait at 34 yd on the ramp below and logged "wait" 15+ times).
     constexpr float kDockRadiusSlack = 10.0f;
+    // BT-891: a bot that was not below its dock for this long starts a new dock approach (and its stall clock).
+    constexpr uint32 kApproachGapMs = 10 * IN_MILLISECONDS;
 
     enum class TripPhase : uint8
     {
@@ -182,6 +185,12 @@ namespace
         size_t walkTarget = 0;          // the last look-ahead point a walk MoveTo was issued for (wave 34 catch-up)
         size_t dockTargetIdx = size_t(-1);
         bool dockNodeTarget = false;
+        // BT-891: the walk up to a boat dock or zeppelin tower from another level, along the dock's own walk path
+        size_t approachIdx = size_t(-1);                 // the leg (route index) the approach below belongs to
+        std::vector<TransportWalkPolicy::Point> approach;  // the dock's walk path, ending at the dock (empty = none)
+        int approachBest = -1;                           // the furthest approach point the bot was sent to
+        uint32 approachMs = 0;                           // when the approach began or last got a point further
+        uint32 approachSeenMs = 0;                       // the last tick the bot was below the dock (a gap restarts the clock)
         bool flew = false;              // a Taxi-phase tick saw the bot in flight (wave 36 taxi-not-landed)
         uint32 driverT = 0;             // NewRpgInfo::startT of the status that last drove the trip (wave 41)
         int32 driverStatus = -1;        // ... and that status (NewRpgStatus)
@@ -1199,6 +1208,50 @@ namespace
         return bestD >= 0.0f;
     }
 
+    // BT-891 (TransportWalkPolicy::NextApproachPoint): the walk paths of the dock node at `dockPos`, each turned to end
+    // at the dock, and of those the one with a point nearest the bot on its own level. Empty when the dock has none the
+    // bot can start from. Reads the shared travel graph under its read lock, like BuildRoute; the copy is the bot's own.
+    std::vector<TransportWalkPolicy::Point> DockApproachPath(WorldPosition const& dockPos, Player* bot)
+    {
+        std::vector<std::vector<TransportWalkPolicy::Point>> paths;
+        {
+            TravelNodeMap& nodeMap = TravelNodeMap::instance();
+            std::shared_lock<std::shared_timed_mutex> guard(nodeMap.m_nMapMtx);
+            TravelNode* dock = nullptr;
+            for (TravelNode* n : nodeMap.getNodes())
+            {
+                if (n && n->getMapId() == dockPos.GetMapId() &&
+                    n->getPosition()->GetExactDist(dockPos.GetPositionX(), dockPos.GetPositionY(), dockPos.GetPositionZ()) < 1.0f)
+                {
+                    dock = n;
+                    break;
+                }
+            }
+            if (!dock)
+                return {};
+            for (auto const& link : *dock->getLinks())
+            {
+                if (!link.second || link.second->getPathType() != TravelNodePathType::walk)
+                    continue;
+                std::vector<WorldPosition> const path = link.second->getPath();
+                if (path.size() < 2 || path.front().GetMapId() != dockPos.GetMapId())
+                    continue;
+                std::vector<TransportWalkPolicy::Point> points;
+                points.reserve(path.size());
+                for (WorldPosition const& w : path)
+                    points.push_back({w.GetPositionX(), w.GetPositionY(), w.GetPositionZ()});
+                auto const dockDist = [&dockPos](TransportWalkPolicy::Point const& p)
+                { return dockPos.GetExactDist(p.x, p.y, p.z); };
+                if (dockDist(points.front()) < dockDist(points.back()))
+                    std::reverse(points.begin(), points.end());
+                paths.push_back(std::move(points));
+            }
+        }
+        int const pick = TransportWalkPolicy::PickApproachPath(
+            paths, {bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ()});
+        return pick < 0 ? std::vector<TransportWalkPolicy::Point>() : std::move(paths[size_t(pick)]);
+    }
+
     // Wave 33 (#218, leg E down): TravelNodeMap::getRoute(startPos, endPos, ...) (TravelNode.cpp, AC TravelNode.cpp
     // the same) ranks the 5 start / end node candidates by WorldPosition::fDist, a 2D distance. An elevator's two
     // landings share x/y (Thunder Bluff Mesa Elevator 4170: nodes 1867 z=130.1 and 1868 z=68.8), so they tie and the
@@ -1711,6 +1764,17 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
     // whose spot is a 15-poly navmesh pocket (z 28, x 2037-2083, y -4686..-4648) with no link to the main mesh: every
     // path to the portal 32 yd away ended on the pocket rim, and 115 s later the trip gave up ("abandon
     // portal-walk-stall ... point=57/60", status IDLE). A second stall at the same point still abandons.
+    // BT-892: a walk that stalled at `target` ends its trip, then the loop guard books the target (held from anywhere:
+    // every route through it leads back here) and the bot pauses before other work. Read before abandon() ends the trip.
+    auto abandonStalled = [&](char const* why, WorldPosition const& target) -> int32
+    {
+        uint32 const stalledMs = getMSTimeDiff(trip.progressMs, now);
+        char const* const purpose = trip.purpose;
+        int32 const result = abandon(why);
+        LoopGuardNote(LoopGuardPolicy::KindOfStall(why), target, stalledMs, purpose);
+        return result;
+    };
+
     auto stall = [&](char const* why, WorldPosition const& target) -> int32
     {
         SF_LOG_INFO("playerbots", "[ROAMTRIP] %s walk-target %s entry=%u map=%u bot=(%.1f,%.1f,%.1f) target=(%.1f,%.1f,%.1f) point=%u/%u",
@@ -1725,7 +1789,7 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
             bot->GetTransport() || bot->GetVehicle() || bot->IsBeingTeleported() ||
             botAI->HasPlayerNearby(bot->GetMap()->GetVisibilityRange()) || AuctionTripOwns(trip.dest) || HandInTripOwns(trip.dest) ||
             ItemFetchOwns(trip.dest) || InteractTripOwns(trip.dest) || ExploreTripOwns(trip.dest))
-            return abandon(why);
+            return abandonStalled(why, target);
         trip.stuckTpIdx = trip.idx;
         trip.progressMs = trip.phaseMs = now;
         trip.bestDist = -1.0f;
@@ -1839,6 +1903,24 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
             return -1;
         }
 
+        // BT-892: a route through a point or dock the loop guard holds leads the bot back to where it failed: no trip.
+        if (sPlayerbotAIConfig->walkLoopGuardEnable && LoopGuardPolicy::AnyHeld(botAI->GetTripSpots(), now))
+        {
+            for (size_t i = start; i < pts.size(); ++i)
+            {
+                WorldPosition const& p = pts[i].point;
+                if (!LoopGuardPolicy::GoalHeld(botAI->GetTripSpots(), p.GetMapId(), bot->GetPositionX(), bot->GetPositionY(),
+                                               p.GetPositionX(), p.GetPositionY(), p.GetPositionZ(), now))
+                    continue;
+                SF_LOG_DEBUG("playerbots", "[LOOPGUARD] bot=%s refuses a route through the held goal (%.1f,%.1f,%.1f) map=%u point=%u/%u",
+                             bot->GetName().c_str(), p.GetPositionX(), p.GetPositionY(), p.GetPositionZ(), p.GetMapId(),
+                             uint32(i), uint32(pts.size()));
+                xmapNoRoute("loop-guard", uint32(pts.size()));
+                trip.failAtMs = now ? now : 1;
+                return -1;
+            }
+        }
+
         // Wave 35 (#218): a far first route point was proven reachable on foot (StartPath). Its navmesh path replaces
         // the route's opening (the bot's own position up to that point), so the start leg is walked point by point with
         // the usual look-ahead, catch-up and stall guards instead of as one straight line to a node 100-600 yd away.
@@ -1859,6 +1941,8 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
         trip.idx = start;
         trip.walkTarget = start;
         trip.dockTargetIdx = size_t(-1);
+        trip.approachIdx = size_t(-1);
+        trip.approach.clear();
         trip.phase = TripPhase::Walk;
         trip.startMs = trip.phaseMs = trip.progressMs = now;
         trip.walkStallWatch = {};
@@ -2222,6 +2306,55 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
                 if (d2 > dockRadius || std::fabs(bot->GetPositionZ() - from.point.GetPositionZ()) > 12.0f)
                 {
                     trip.phase = TripPhase::Walk;
+                    // BT-891: below (or above) a boat dock or zeppelin platform, the walk goes up the dock's own walk
+                    // path (the tower ramp) point by point, not straight at the platform overhead, and a stall ends
+                    // the trip after APPROACH_STALL_MS (wall clock) instead of the 120 s walk stall of active time.
+                    GameObjectTemplate const* dockGo = sObjectMgr->GetGameObjectTemplate(from.entry);
+                    float const dockDz = bot->GetPositionZ() - from.point.GetPositionZ();
+                    if (sPlayerbotAIConfig->dockApproachEnable && dockGo && dockGo->type == GAMEOBJECT_TYPE_MO_TRANSPORT &&
+                        TransportWalkPolicy::OnAnotherLevelBelowDock(d2, dockDz))
+                    {
+                        if (trip.approachIdx != trip.idx)
+                        {
+                            trip.approachIdx = trip.idx;
+                            trip.approach = DockApproachPath(from.point, bot);
+                            trip.approachBest = -1;
+                            trip.approachMs = now;
+                        }
+                        else if (getMSTimeDiff(trip.approachSeenMs, now) > kApproachGapMs)
+                        {
+                            // Back below the dock after a while elsewhere: a new approach, not the old one's clock.
+                            trip.approachBest = -1;
+                            trip.approachMs = now;
+                        }
+                        trip.approachSeenMs = now;
+                        int const next = TransportWalkPolicy::NextApproachPoint(
+                            trip.approach, {bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ()});
+                        if (next > trip.approachBest)
+                        {
+                            trip.approachBest = next;
+                            trip.approachMs = now;
+                        }
+                        WorldPosition const target = next >= 0
+                            ? WorldPosition(from.point.GetMapId(), trip.approach[size_t(next)].x, trip.approach[size_t(next)].y,
+                                            trip.approach[size_t(next)].z)
+                            : from.point;
+                        // No ramp point on the bot's level (in the water under a pier, off the ramp): the old straight
+                        // walk gets the same short clock, measured from when the bot came under the dock.
+                        if (TransportWalkPolicy::ApproachStalled(trip.approachMs, now))
+                        {
+                            SF_LOG_INFO("playerbots", "[ROAMTRIP] %s walk-target dock-walk-stall entry=%u map=%u bot=(%.1f,%.1f,%.1f) target=(%.1f,%.1f,%.1f) point=%u/%u approach=%d/%u",
+                                        bot->GetName().c_str(), from.entry, bot->GetMapId(), bot->GetPositionX(),
+                                        bot->GetPositionY(), bot->GetPositionZ(), target.GetPositionX(),
+                                        target.GetPositionY(), target.GetPositionZ(), uint32(trip.idx),
+                                        uint32(trip.pts.size()), next, uint32(trip.approach.size()));
+                            return abandonStalled("dock-walk-stall", from.point);
+                        }
+                        if (IsWaitingForLastMove(MovementPriority::MOVEMENT_NORMAL))
+                            return 0;
+                        return MoveTo(target.GetMapId(), target.GetPositionX(), target.GetPositionY(), target.GetPositionZ(),
+                                      false, false, false, true) ? 1 : 0;
+                    }
                     WorldPosition target = from.point;
                     bool const hasLand = trip.idx > 0 && IsWalkPoint(trip.pts[trip.idx - 1]) &&
                                          trip.pts[trip.idx - 1].point.GetMapId() == bot->GetMapId();
@@ -2250,7 +2383,7 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
                                     bot->GetName().c_str(), from.entry, bot->GetMapId(), bot->GetPositionX(),
                                     bot->GetPositionY(), bot->GetPositionZ(), target.GetPositionX(),
                                     target.GetPositionY(), target.GetPositionZ(), uint32(trip.idx), uint32(trip.pts.size()));
-                        return abandon("dock-walk-stall");
+                        return abandonStalled("dock-walk-stall", target);
                     }
                     if (IsWaitingForLastMove(MovementPriority::MOVEMENT_NORMAL))
                         return 0;
@@ -2789,6 +2922,14 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
                     bot->GetName().c_str(), trip.pts[trip.idx].entry, bot->GetMapId(), bot->GetPositionX(),
                     bot->GetPositionY(), bot->GetPositionZ(), cur.GetPositionX(), cur.GetPositionY(), cur.GetPositionZ(),
                     uint32(trip.idx), uint32(trip.pts.size()), RouteWalkPolicy::SKIP_AFTER_MS / IN_MILLISECONDS);
+        // BT-892: the same point refused from about the same spot again and again (Koyith, Undercity: twelve times in
+        // six hours) is a loop: the guard ends the trip and books the point.
+        WorldPosition const refused = cur;
+        if (LoopGuardNote(LoopGuardPolicy::Kind::WalkRefused, refused, RouteWalkPolicy::SKIP_AFTER_MS, trip.purpose))
+        {
+            EndTrip(trip, bot, now, "loop-guard");
+            return -1;
+        }
         trip.idx = next;
         trip.walkTarget = next;
         trip.progressMs = now;

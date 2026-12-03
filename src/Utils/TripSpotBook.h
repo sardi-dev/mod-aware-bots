@@ -38,10 +38,34 @@ struct Spot
     uint32_t lastMs = 0;
 };
 
+// BT-892: walk goals that failed (a stall, refusals, standing still) and where the bot stood when they failed. The
+// loop guard (LoopGuardPolicy.h) counts and holds them; they live here so one per-bot book keeps every spot and goal
+// the bot should not walk into again soon. Their times are the wall clock (the owner watches wall time), unlike the
+// trip start spots above, which use the quest clock.
+constexpr std::size_t GOAL_SLOTS = 8;
+
+struct Goal
+{
+    uint32_t map = 0;
+    float spotX = 0.0f;  // where the bot stood when the goal failed
+    float spotY = 0.0f;
+    float x = 0.0f;      // the goal
+    float y = 0.0f;
+    float z = 0.0f;
+    uint8_t kind = 0;    // LoopGuardPolicy::Kind of the last failure
+    bool global = false; // held from anywhere (a route point or a dock); else only near the spot
+    uint32_t fails = 0;  // failures in the current window (0 and holdMs 0 = free slot)
+    uint32_t firstMs = 0;
+    uint32_t lastMs = 0;
+    uint32_t heldMs = 0;  // when the hold began, 0 = not held
+    uint32_t holdMs = 0;  // the length of the current or last hold (doubles on a repeat)
+};
+
 struct Book
 {
     std::array<Spot, SLOTS> spots{};
     std::size_t next = 0;
+    std::array<Goal, GOAL_SLOTS> goals{};
 };
 
 inline bool Near(Spot const& spot, uint32_t map, float x, float y)
