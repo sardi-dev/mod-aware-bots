@@ -114,10 +114,10 @@ constexpr float WAVE_BACK = 1.5f;
 constexpr float TOUCH_RADIUS = 6.0f;                // 106228
 constexpr uint32 INTENSITY_SWITCH_STACKS = 6;       // Wowpedia (tactics): switch when the stacks get above ~6
 
-// BT-899: where a straight hop to an add lands: the ground search starts this far above the add, and a ground more than
-// this far from the add's own level (the pool floor under a platform) is not taken.
+// BT-899: the ground search for a straight hop's landing starts this far above the height the line expects there.
 constexpr float HOP_GROUND_SEARCH_UP = 3.0f;
-constexpr float HOP_GROUND_MAX_DZ = 4.0f;
+// Chest height for the sight test along a hop.
+constexpr float HOP_SIGHT_HEIGHT = 1.5f;
 
 constexpr float SCAN_RANGE = 150.0f;
 constexpr float DYNOBJ_SCAN_RANGE = 40.0f;

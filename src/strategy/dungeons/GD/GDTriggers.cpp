@@ -140,7 +140,7 @@ Player* GetStackTank(PlayerbotAI* botAI)
     }
 
     Player* tank = GetGroupMainTank(bot);
-    if (!tank || tank == bot || tank->GetMap() != bot->GetMap())
+    if (!tank || tank == bot || !tank->IsInWorld() || tank->FindMap() != bot->FindMap())
     {
         return nullptr;
     }

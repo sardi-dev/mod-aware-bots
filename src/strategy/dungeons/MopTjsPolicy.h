@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -245,18 +246,53 @@ constexpr int HopStage(bool ranged, int hops, float distance)
     return -1;
 }
 
-// The point `stopYards` from the add on the line to the bot. False when the bot is already that close (plus the slack).
-inline bool HopPoint(float botX, float botY, float addX, float addY, float stopYards, float& outX, float& outY)
+// BT-899 review: one hop is at most this long (a longer way is walked in several hops, each after a look at the ground), and
+// the ground at its landing must lie where the line from the bot to the add puts it, within these yards (1.5 near the add,
+// where the add's own level is known; there is no fall back to the add's level: a bot has no gravity on a spline).
+constexpr float HOP_MAX_YARDS = 25.0f;
+constexpr float HOP_GROUND_TOLERANCE_YARDS = 3.0f;
+constexpr float HOP_NEAR_GROUND_TOLERANCE_YARDS = 1.5f;
+constexpr float HOP_NEAR_ADD_YARDS = 6.0f;
+
+// The point `stopYards` from the add on the line to the bot, or `maxHopYards` from the bot when that is nearer. False when
+// the bot is already that close to the stop (plus the slack).
+inline bool HopPoint(float botX, float botY, float addX, float addY, float stopYards, float& outX, float& outY,
+                     float maxHopYards = HOP_MAX_YARDS)
 {
     float const dx = botX - addX;
     float const dy = botY - addY;
     float const distance = std::sqrt(dx * dx + dy * dy);
     if (distance <= stopYards + HOP_ARRIVED_SLACK_YARDS)
         return false;
+    if (distance - stopYards > maxHopYards)
+    {
+        outX = botX - dx / distance * maxHopYards;
+        outY = botY - dy / distance * maxHopYards;
+        return true;
+    }
     outX = addX + dx / distance * stopYards;
     outY = addY + dy / distance * stopYards;
     return true;
 }
+
+// Where the ground should be at the landing, on the straight line from the bot's height to the add's.
+inline float ExpectedHopZ(float botZ, float addZ, float botToAddYards, float botToLandingYards)
+{
+    float const share = botToAddYards > 0.01f ? std::min(1.0f, botToLandingYards / botToAddYards) : 1.0f;
+    return botZ + (addZ - botZ) * share;
+}
+
+// The ground found at the landing fits when it is near the expected height; none found never fits.
+inline bool GroundFitsHop(bool groundFound, float groundZ, float expectedZ, float landingToAddYards)
+{
+    if (!groundFound)
+        return false;
+    float const tolerance = landingToAddYards <= HOP_NEAR_ADD_YARDS ? HOP_NEAR_GROUND_TOLERANCE_YARDS : HOP_GROUND_TOLERANCE_YARDS;
+    return std::fabs(groundZ - expectedZ) <= tolerance;
+}
+
+// Wet at the landing and dry where the add stands: the hop would walk into the pool.
+constexpr bool LandsInWater(bool landingWet, bool addWet) { return landingWet && !addWet; }
 
 // A Corrupt Living Water that stands idle (it evaded, nobody is its victim) chases whoever hits it first. Out of its
 // reach that is an evade and a full health bar five seconds later, so the tank opens: in melee range of it. The others wait

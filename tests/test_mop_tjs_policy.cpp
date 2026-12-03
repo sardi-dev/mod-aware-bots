@@ -263,3 +263,37 @@ TEST(mop_tjs_a_melee_bot_has_one_kind_of_hop_to_contact)
     CHECK(HopStage(false, APPROACH_MAX_HOPS, 21.0f) == -1);
     CHECK(HopStage(false, -3, 21.0f) == 0);
 }
+
+TEST(mop_tjs_a_long_hop_is_cut_at_twenty_five_yards_from_the_bot)
+{
+    using namespace MopTjsPolicy;
+    float x = 0.0f, y = 0.0f;
+    CHECK(HopPoint(0.0f, 0.0f, 60.0f, 0.0f, MELEE_STOP_YARDS, x, y));
+    CHECK_NEAR(x, HOP_MAX_YARDS, 0.01f);
+    CHECK_NEAR(y, 0.0f, 0.01f);
+    // Exactly at the cap the hop still ends at the stop.
+    CHECK(HopPoint(0.0f, 0.0f, HOP_MAX_YARDS + MELEE_STOP_YARDS, 0.0f, MELEE_STOP_YARDS, x, y));
+    CHECK_NEAR(x, HOP_MAX_YARDS, 0.01f);
+}
+
+TEST(mop_tjs_the_ground_at_a_landing_must_exist_and_fit_the_line)
+{
+    using namespace MopTjsPolicy;
+    // Halfway between a bot at z 178 and an add at z 174: expected 176.
+    CHECK_NEAR(ExpectedHopZ(178.0f, 174.0f, 20.0f, 10.0f), 176.0f, 0.001f);
+    CHECK_NEAR(ExpectedHopZ(178.0f, 174.0f, 20.0f, 30.0f), 174.0f, 0.001f);   // never past the add
+    CHECK(GroundFitsHop(true, 176.5f, 176.0f, 10.0f));
+    CHECK(!GroundFitsHop(true, 170.2f, 176.0f, 10.0f));    // the pool floor under a ledge: the bot would hover
+    CHECK(!GroundFitsHop(false, 176.0f, 176.0f, 10.0f));   // no ground found
+    CHECK(GroundFitsHop(true, 175.2f, 174.0f, 3.0f) == true);
+    CHECK(!GroundFitsHop(true, 175.6f, 174.0f, 3.0f));     // near the add the add's own level is tight
+    CHECK(GroundFitsHop(true, 175.6f, 174.0f, 12.0f));
+}
+
+TEST(mop_tjs_a_hop_does_not_land_in_water_unless_the_add_stands_in_it)
+{
+    using namespace MopTjsPolicy;
+    CHECK(LandsInWater(true, false));
+    CHECK(!LandsInWater(true, true));
+    CHECK(!LandsInWater(false, false));
+}

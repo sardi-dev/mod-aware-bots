@@ -121,3 +121,40 @@ TEST(mop_tjs_state_the_clock_wrap_does_not_hide_a_stall)
     ApproachStalled(state, 9, 21.0f, 0xFFFFFF00u);
     CHECK(ApproachStalled(state, 9, 21.0f, 0xFFFFFF00u + APPROACH_STALL_MS));
 }
+
+TEST(mop_tjs_state_hops_used_on_an_add_survive_a_switch_to_another_add_and_back)
+{
+    State state;
+    ApproachStalled(state, 9, 30.0f, 10000);
+    ApproachHopped(state, 0, 30.0f, 10000);
+    ApproachHopped(state, 1, 25.0f, 14000);
+    CHECK(state.approach.hops == 2);
+    ApproachStalled(state, 10, 15.0f, 20000);          // the pick moves to another add
+    CHECK(state.approach.hops == 0);
+    ApproachStalled(state, 9, 30.0f, 30000);           // and back within the memory
+    CHECK(state.approach.hops == 2);
+}
+TEST(mop_tjs_state_the_memory_of_hops_runs_out)
+{
+    State state;
+    ApproachStalled(state, 9, 30.0f, 10000);
+    ApproachHopped(state, 0, 30.0f, 10000);
+    ApproachEnded(state);
+    ApproachStalled(state, 9, 30.0f, 10000 + HOP_MEMORY_MS - 1);
+    CHECK(state.approach.hops == 1);
+    ApproachEnded(state);
+    ApproachStalled(state, 9, 30.0f, 10000 + HOP_MEMORY_MS);
+    CHECK(state.approach.hops == 0);
+}
+TEST(mop_tjs_state_the_hop_table_reuses_an_add_slot_and_drops_the_oldest_when_full)
+{
+    State state;
+    for (size_t i = 0; i < ADD_SLOTS; ++i)
+        RememberHops(state, 100 + i, 1, 1000 + uint32_t(i) * 10);
+    RememberHops(state, 100 + 3, 3, 2000);              // same add: its own slot
+    CHECK(HopsRemembered(state, 103, 2000) == 3);
+    RememberHops(state, 500, 2, 2100);                  // full and all fresh: the oldest (100) goes
+    CHECK(HopsRemembered(state, 500, 2100) == 2);
+    CHECK(HopsRemembered(state, 100, 2100) == 0);
+    CHECK(HopsRemembered(state, 101, 2100) == 1);
+}

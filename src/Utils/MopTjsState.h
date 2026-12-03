@@ -16,6 +16,7 @@ constexpr size_t ADD_SLOTS = 8;
 
 // BT-899: how far the bot's walk to the add it is after has come. The walk by path can end on a partial path next to the
 // add (the fountains are platforms the navmesh does not join to the walkway), and the bot then hops half way again and again.
+constexpr uint32_t HOP_MEMORY_MS = 60000;     // hops used on an add are remembered this long after the last one
 constexpr uint32_t APPROACH_STALL_MS = 3000;  // no progress for this long: the walk is stuck
 constexpr float APPROACH_PROGRESS_YARDS = 1.5f;  // nearer than the best distance so far by this much counts as progress
 
@@ -36,6 +37,10 @@ struct State
     uint32_t avoidFailedAtMs = 0;
     uint32_t walkRefusedAtMs = 0;
     Approach approach;
+    // Hops used per add, kept when the bot's pick moves to another add and back (BT-899 review: the count restarted).
+    uint64_t hopGuid[ADD_SLOTS] = {};
+    uint32_t hopAtMs[ADD_SLOTS] = {};
+    uint8_t hopCount[ADD_SLOTS] = {};
 };
 
 constexpr bool WithinHold(uint32_t now, uint32_t atMs, uint32_t holdMs)
@@ -94,6 +99,36 @@ inline bool WalkBackedOff(State const& state, uint32_t now)
     return WithinHold(now, state.walkRefusedAtMs, WALK_BACKOFF_MS);
 }
 
+// Hops already used on the add, 0 once the memory of them has run out.
+inline uint8_t HopsRemembered(State const& state, uint64_t guid, uint32_t now)
+{
+    for (size_t i = 0; i < ADD_SLOTS; ++i)
+        if (state.hopGuid[i] == guid && WithinHold(now, state.hopAtMs[i], HOP_MEMORY_MS))
+            return state.hopCount[i];
+    return 0;
+}
+
+inline void RememberHops(State& state, uint64_t guid, uint8_t hops, uint32_t now)
+{
+    size_t slot = ADD_SLOTS;
+    for (size_t i = 0; i < ADD_SLOTS && slot == ADD_SLOTS; ++i)
+        if (state.hopGuid[i] == guid)
+            slot = i;
+    for (size_t i = 0; i < ADD_SLOTS && slot == ADD_SLOTS; ++i)
+        if (!WithinHold(now, state.hopAtMs[i], HOP_MEMORY_MS))
+            slot = i;
+    if (slot == ADD_SLOTS)
+    {
+        slot = 0;
+        for (size_t i = 1; i < ADD_SLOTS; ++i)
+            if (static_cast<int32_t>(state.hopAtMs[i] - state.hopAtMs[slot]) < 0)
+                slot = i;
+    }
+    state.hopGuid[slot] = guid;
+    state.hopCount[slot] = hops;
+    state.hopAtMs[slot] = now ? now : 1;
+}
+
 // The bot is going for the add `guid` and stands `distance` yards from it. True when the walk made no progress for
 // APPROACH_STALL_MS. A different add starts a new record.
 inline bool ApproachStalled(State& state, uint64_t guid, float distance, uint32_t now)
@@ -107,6 +142,7 @@ inline bool ApproachStalled(State& state, uint64_t guid, float distance, uint32_
         approach.sinceMs = stamp;
         approach.bestAtMs = stamp;
         approach.bestDistance = distance;
+        approach.hops = HopsRemembered(state, guid, stamp);
         return false;
     }
     if (distance < approach.bestDistance - APPROACH_PROGRESS_YARDS)
@@ -126,6 +162,8 @@ inline void ApproachHopped(State& state, int stage, float distance, uint32_t now
     approach.hops = static_cast<uint8_t>(stage < 0 ? 1 : (stage > 254 ? 255 : stage + 1));
     approach.bestDistance = distance;
     approach.bestAtMs = now ? now : 1;
+    if (approach.guid)
+        RememberHops(state, approach.guid, approach.hops, now);
 }
 
 // The bot reached its add (in range): the record ends.
