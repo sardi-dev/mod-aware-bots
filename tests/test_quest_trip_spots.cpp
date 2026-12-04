@@ -1,4 +1,5 @@
 #include "TestHarness.h"
+#include <algorithm>
 #include "FarTripBook.h"
 #include "QuestHandInPolicy.h"
 #include "QuestRetryPolicy.h"
@@ -111,6 +112,93 @@ TEST(trip_spot_book_keeps_four_spots_and_replaces_the_oldest)
     CHECK(!TripSpotBook::Held(book, 1, 1000.0f, 0.0f, T0 + 10));
     CHECK(TripSpotBook::Held(book, 1, 5000.0f, 0.0f, T0 + 10));
     CHECK(TripSpotBook::Held(book, 1, 2000.0f, 0.0f, T0 + 10));
+}
+
+// BT-924 ----------------------------------------------------------------------------------------------------------------
+
+namespace
+{
+// A give-up at Thelaea's Azuremyst spot (-3393.9,-12089.1).
+uint32_t GiveUp(TripSpotBook::Book& book, uint32_t at, bool escalate)
+{
+    return TripSpotBook::NoteStationary(book, 530, -3393.9f, -12089.1f, at, escalate);
+}
+}  // namespace
+
+TEST(trip_spot_book_with_the_switch_one_give_up_holds_the_spot)
+{
+    // Bramilion, Un'Goro (-7508.4,-1516.1): the first trip walked there and stood still, the next left from there.
+    TripSpotBook::Book book;
+    CHECK(TripSpotBook::NoteStationary(book, 1, -7508.4f, -1516.1f, T0, true) == TripSpotBook::HOLD_MS);
+    CHECK(TripSpotBook::Held(book, 1, -7508.1f, -1514.9f, T0 + 1000));
+    CHECK(!TripSpotBook::Held(book, 1, -7300.0f, -1514.9f, T0 + 1000));
+    // Without the switch the first one still does not hold (BT-831).
+    TripSpotBook::Book old;
+    CHECK(TripSpotBook::NoteStationary(old, 1, -7508.4f, -1516.1f, T0, false) == 0);
+    CHECK(!TripSpotBook::Held(old, 1, -7508.4f, -1516.1f, T0 + 1000));
+}
+
+TEST(trip_spot_book_a_spot_held_again_soon_after_doubles_its_hold_up_to_80_minutes)
+{
+    TripSpotBook::Book book;
+    uint32_t at = T0;
+    uint32_t expected = TripSpotBook::HOLD_MS;
+    for (int hold = 0; hold < 6; ++hold)
+    {
+        uint32_t const length = GiveUp(book, at, true);
+        CHECK(length == expected);
+        CHECK(TripSpotBook::Held(book, 530, -3393.9f, -12089.1f, at + length - 1));
+        CHECK(!TripSpotBook::Held(book, 530, -3393.9f, -12089.1f, at + length));
+        // The next give-up comes five minutes of play after the hold ended.
+        at += length + 5 * 60000;
+        expected = std::min<uint32_t>(expected * 2, TripSpotBook::MAX_HOLD_MS);
+    }
+    CHECK(TripSpotBook::MAX_HOLD_MS == 80 * 60000);
+}
+
+TEST(trip_spot_book_without_the_switch_every_hold_is_ten_minutes)
+{
+    TripSpotBook::Book book;
+    uint32_t at = T0;
+    for (int hold = 0; hold < 4; ++hold)
+    {
+        GiveUp(book, at, false);
+        CHECK(GiveUp(book, at + 60000, false) == TripSpotBook::HOLD_MS);
+        at += 60000 + TripSpotBook::HOLD_MS + 5 * 60000;
+    }
+}
+
+TEST(trip_spot_book_a_hold_long_after_the_last_one_starts_at_ten_minutes_again)
+{
+    TripSpotBook::Book book;
+    CHECK(GiveUp(book, T0, true) == TripSpotBook::HOLD_MS);
+    CHECK(GiveUp(book, T0 + TripSpotBook::HOLD_MS + TripSpotBook::REPEAT_MS, true) == TripSpotBook::HOLD_MS);
+}
+
+TEST(trip_spot_book_a_give_up_while_held_restarts_the_hold_and_logs_nothing)
+{
+    TripSpotBook::Book book;
+    CHECK(GiveUp(book, T0, true) == TripSpotBook::HOLD_MS);
+    uint32_t const during = T0 + 5 * 60000;
+    CHECK(TripSpotBook::NoteStationary(book, 530, -3390.0f, -12085.0f, during, true) == 0);
+    CHECK(TripSpotBook::Held(book, 530, -3393.9f, -12089.1f, during + TripSpotBook::HOLD_MS - 1));
+    CHECK(!TripSpotBook::Held(book, 530, -3393.9f, -12089.1f, during + TripSpotBook::HOLD_MS));
+}
+
+TEST(quest_spot_reasons_are_the_stuck_ones_no_route_and_out_of_time)
+{
+    CHECK(QuestRetryPolicy::IsSpotReason(QuestRetryPolicy::STUCK_ON_THE_WAY));
+    CHECK(QuestRetryPolicy::IsSpotReason(QuestRetryPolicy::STOOD_STILL));
+    CHECK(QuestRetryPolicy::IsSpotReason(QuestRetryPolicy::TRANSPORT_WALK_STALLED));
+    CHECK(QuestRetryPolicy::IsSpotReason(QuestRetryPolicy::TRANSPORT_WAIT_TIMED_OUT));
+    CHECK(QuestRetryPolicy::IsSpotReason(QuestRetryPolicy::NO_ROUTE_TO_CONTINENT));
+    CHECK(QuestRetryPolicy::IsSpotReason(QuestHandInPolicy::StepName(QuestHandInPolicy::Step::Expired)));
+    CHECK(!QuestRetryPolicy::IsSpotReason(QuestRetryPolicy::ENDER_CLOSED));
+    CHECK(!QuestRetryPolicy::IsSpotReason(QuestHandInPolicy::StepName(QuestHandInPolicy::Step::NotThere)));
+    CHECK(!QuestRetryPolicy::IsSpotReason("left the ender's map"));
+    CHECK(!QuestRetryPolicy::IsSpotReason(nullptr));
+    // The new reasons are no stuck reasons: the quest retry book keeps its own delays for them.
+    CHECK(!QuestRetryPolicy::IsStuckReason(QuestRetryPolicy::NO_ROUTE_TO_CONTINENT));
 }
 
 // BT-832 ----------------------------------------------------------------------------------------------------------------

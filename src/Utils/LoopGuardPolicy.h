@@ -38,7 +38,10 @@ enum class Kind : uint8_t
     TaxiStall,
     PortalStall,
     WalkRefused,
-    StoodStill
+    StoodStill,
+    // BT-925: a town errand's NPC or object (the auctioneer, a mailbox, a trainer) the bot did not reach in the errand's
+    // time while it stood still. Held near the spot only (another road may reach it), one trips it.
+    ErrandUnreached
 };
 
 constexpr float SPOT_YARDS = 10.0f;       // "about the same spot"
@@ -63,6 +66,7 @@ inline char const* KindName(Kind kind)
         case Kind::PortalStall: return "portal-walk-stall";
         case Kind::WalkRefused: return "walk-refused";
         case Kind::StoodStill: return "stood-still";
+        case Kind::ErrandUnreached: return "errand-unreached";
     }
     return "unknown";
 }
@@ -86,7 +90,7 @@ inline uint32_t TripCount(Kind kind)
 
 inline bool HeldFromAnywhere(Kind kind)
 {
-    return kind != Kind::StoodStill;
+    return kind != Kind::StoodStill && kind != Kind::ErrandUnreached;
 }
 
 inline bool Held(TripSpotBook::Goal const& goal, uint32_t nowMs)

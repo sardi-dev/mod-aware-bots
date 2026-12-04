@@ -60,6 +60,17 @@ inline bool IsStuckReason(char const* why)
                    !std::strcmp(why, TRANSPORT_WALK_STALLED) || !std::strcmp(why, TRANSPORT_WAIT_TIMED_OUT));
 }
 
+// BT-924: the hand-in trips that end without moving say this spot is a trap for the bot when the bot could not get
+// away from it: the stuck reasons, no route from here to the ender's continent (the route out of here is closed for
+// this bot, as by a held route point), and the trip's time running out where it began. A road closed at the ender or an
+// ender missing at its spawn says nothing about the spot. "out of time" is QuestHandInPolicy::StepName(Expired).
+constexpr char const* TRIP_OUT_OF_TIME = "out of time";
+
+inline bool IsSpotReason(char const* why)
+{
+    return IsStuckReason(why) || (why && (!std::strcmp(why, NO_ROUTE_TO_CONTINENT) || !std::strcmp(why, TRIP_OUT_OF_TIME)));
+}
+
 inline bool IsTransportWalkStall(char const* why)
 {
     return why && (!std::strcmp(why, "walk-stall") || !std::strcmp(why, "taxi-walk-stall") ||

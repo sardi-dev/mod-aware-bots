@@ -263,6 +263,8 @@ bool PlayerbotAIConfig::Initialize()
     // BT-891, BT-892: fork-only (AC has no transport trips and no loop guard). Default on, in code and conf.dist.
     dockApproachEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.DockApproachEnable", true);
     walkLoopGuardEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.WalkLoopGuardEnable", true);
+    // BT-924: fork-only (AC has no hand-in trips). Default on, in code and conf.dist.
+    questSpotEscalateEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.QuestSpotEscalateEnable", true);
     // BT-791: fork-only (AC has no hand-in trips). Off until the owner decides on the build 72 numbers.
     questFarTripsNeedFlightPath = sConfigMgr->GetBoolDefault("AiPlayerbot.QuestFarTripsNeedFlightPath", false);
 

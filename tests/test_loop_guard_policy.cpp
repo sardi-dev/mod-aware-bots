@@ -1,4 +1,5 @@
 #include "TestHarness.h"
+#include <string>
 #include "LoopGuardPolicy.h"
 #include "TransportWalkPolicy.h"
 
@@ -310,4 +311,26 @@ TEST(loop_guard_an_auction_or_quest_trip_never_teleports)
           Recovery::StepAside);
     CHECK(LoopGuardPolicy::ChooseRecovery(true, false, LoopGuardPolicy::TeleportAllowed(false, false, true)) ==
           Recovery::UnseenTeleport);
+}
+
+// BT-925 -----------------------------------------------------------------------------------------------------------------
+
+TEST(loop_guard_an_unreached_errand_target_is_held_near_the_spot_only)
+{
+    // Koyith, Undercity: stood in a one-polygon pocket at (1557.3,238.1,-49.8), 21 yd short of an auctioneer, 18 times.
+    TripSpotBook::Book book;
+    LoopGuardPolicy::Verdict const v = LoopGuardPolicy::NoteFailure(book, Kind::ErrandUnreached, 0, 1557.3f, 238.1f,
+                                                                    1576.0f, 246.0f, -52.0f, T0);
+    CHECK(v.tripped);
+    CHECK(v.holdMs == LoopGuardPolicy::HOLD_MS);
+    CHECK(std::string(LoopGuardPolicy::KindName(Kind::ErrandUnreached)) == "errand-unreached");
+    CHECK(LoopGuardPolicy::CountsForSpot(Kind::ErrandUnreached));
+    // The errand search from the pocket skips the auctioneer; from the other side of the auction hall it does not.
+    CHECK(LoopGuardPolicy::GoalHeld(book, 0, 1557.9f, 242.9f, 1576.0f, 246.0f, -52.0f, T0 + MIN));
+    CHECK(!LoopGuardPolicy::GoalHeld(book, 0, 1620.0f, 240.0f, 1576.0f, 246.0f, -52.0f, T0 + MIN));
+    // Back at the pocket after the hold, missed again soon after: the hold doubles.
+    LoopGuardPolicy::Verdict const again = LoopGuardPolicy::NoteFailure(
+        book, Kind::ErrandUnreached, 0, 1557.5f, 238.5f, 1576.0f, 246.0f, -52.0f, T0 + LoopGuardPolicy::HOLD_MS + 5 * MIN);
+    CHECK(again.tripped);
+    CHECK(again.holdMs == 2 * LoopGuardPolicy::HOLD_MS);
 }

@@ -1788,8 +1788,24 @@ AiPlayerbot.DockApproachEnable = 1
 # within an hour from about the same spot (10 yd) cannot get away from there: instead of the pause it takes the stuck
 # teleport to its goal when no real player can see it and its task is no quest or auction trip (action=unstuck-teleport),
 # else it steps aside to a reachable point 10 to 20 yd away (action=step-aside).
+# BT-925: a town errand (BT-253: auctioneer, mailbox, vendor, trainer and the rest) whose NPC or object the bot did not
+# reach in the errand's time while standing still goes to the guard too (kind=errand-unreached): the target is held
+# near that spot (the errand search skips it, a due auction visit waits) and the bot pauses or recovers; an auction
+# errand never takes the stuck teleport. Build 80: one bot gave up the Undercity auctioneer 21 yd away 18 times in 15
+# hours from a pocket of the navmesh, its visit due again minutes after each give-up.
 #    Default: 1
 AiPlayerbot.WalkLoopGuardEnable = 1
+
+# BT-924 (fork only): with AiPlayerbot.QuestTripSpotBookEnable on, one hand-in trip that gave up because the bot could
+# not get on (stuck on the way, stood still, the walk to the transport stalled, waiting for the transport timed out; and
+# when it ended where it began: no route to the ender's continent, out of time) holds hand-in trips from that spot (40
+# yd) at once, whether the trip walked there or began there, for 10 minutes of play; a spot held again within an hour
+# (of play) of the end of its last hold is held twice as long, up to 80 minutes. The bot does other work meanwhile.
+# Build 80: 130 chains of two or more give-ups by one bot at one spot in 15 hours, 122 with different quests (one bot
+# 20 times from one spot in 12 hours); in 77 the first trip had walked to the spot, so the BT-831 count above never saw
+# it. Off: the BT-831 rule alone (two trips that did not move, 10 minutes).
+#    Default: 1
+AiPlayerbot.QuestSpotEscalateEnable = 1
 
 # BT-791 (fork only): a far hand-in trip (AiPlayerbot.QuestFarHandInYards or more, or to another continent) starts only
 # when a flight path the bot already knows covers it: a known taxi node within 400 yd of the ender, a known node it can

@@ -22,6 +22,7 @@
 #include "MotionMaster.h"
 #include "MoveSpline.h"
 #include "NewRpgBaseAction.h"
+#include "QuestPoiHeight.h"  // BT-926
 #include "NewRpgDuelSpot.h"  // #201 (#612): sDuelSpotMgr
 #include "BroadcastHelper.h"
 #include "NewRpgStrategy.h"
@@ -690,15 +691,26 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
             if (info.HasStatusPersistedActive(wanderDuration, botAI->GetQuestClockMs()))
             {
                 auto const* errandData = std::get_if<NewRpgInfo::WanderNpc>(&info.data);
-                if (errandData && !errandData->npcOrGo.IsEmpty() && !errandData->lastReach &&
-                    ErrandPolicy::Errand(errandData->errand) == ErrandPolicy::Errand::Auction)
-                {
-                    WorldObject const* target = ObjectAccessor::GetWorldObject(*bot, errandData->npcOrGo);
+                bool const unreached = errandData && !errandData->npcOrGo.IsEmpty() && !errandData->lastReach &&
+                                       ErrandPolicy::Errand(errandData->errand) != ErrandPolicy::Errand::None;
+                bool const auctionErrand =
+                    unreached && ErrandPolicy::Errand(errandData->errand) == ErrandPolicy::Errand::Auction;
+                WorldObject const* target = unreached ? ObjectAccessor::GetWorldObject(*bot, errandData->npcOrGo) : nullptr;
+                if (auctionErrand)
                     SF_LOG_INFO("playerbots", "[AUCTION] errand %s gives up the auctioneer: not reached in %u s, %.0f yd left at (%.1f,%.1f,%.1f) map %u moving=%u",
                                 bot->GetName().c_str(), uint32(statusWanderNpcDuration / IN_MILLISECONDS),
                                 target ? bot->GetExactDist(target) : -1.0f, bot->GetPositionX(), bot->GetPositionY(),
                                 bot->GetPositionZ(), bot->GetMapId(), unsigned(bot->isMoving()));
-                }
+                // BT-925 (build 80: Koyith gave up the Undercity auctioneer 21 yd away 18 times in 15 hours from a pocket
+                // of the navmesh, and its visit was due again a few minutes after each give-up). A town errand whose NPC
+                // or object the bot did not reach while standing still goes to the loop guard: the target is held near
+                // this spot (the errand search skips it, a due auction visit waits) and the bot pauses or recovers. An
+                // auction errand never takes the stuck teleport (owner rule), so it is passed as an auction trip.
+                if (target && !bot->isMoving() && target->GetMapId() == bot->GetMapId() &&
+                    LoopGuardNote(LoopGuardPolicy::Kind::ErrandUnreached, WorldPosition(target),
+                                  uint32(statusWanderNpcDuration), auctionErrand ? "auction-errand" : "errand",
+                                  auctionErrand))
+                    return true;
                 info.ChangeToIdle();
                 return true;
             }
@@ -1156,6 +1168,15 @@ constexpr float CRAFT_TOWN_YARDS = 40.0f;
 using ErrandPolicy::Errand;
 using ErrandTargets = std::array<WorldObject*, size_t(Errand::Profession) + 1>;
 
+// BT-925: an errand target the loop guard holds for this bot (it stood still short of it for the errand's time from about
+// where it stands now) is no target: the errand goes elsewhere or not at all, and a due auction visit waits.
+bool ErrandTargetHeld(PlayerbotAI* botAI, Player* bot, WorldObject const* object)
+{
+    return sPlayerbotAIConfig->walkLoopGuardEnable &&
+           LoopGuardPolicy::GoalHeld(botAI->GetTripSpots(), bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(),
+                                     object->GetPositionX(), object->GetPositionY(), object->GetPositionZ(), getMSTime());
+}
+
 void Keep(ErrandTargets& targets, Errand errand, WorldObject* object, Player* bot)
 {
     WorldObject*& slot = targets[size_t(errand)];
@@ -1168,6 +1189,8 @@ ErrandTargets FindErrandTargets(PlayerbotAI* botAI, Player* bot, ErrandPolicy::T
 {
     ErrandTargets targets{};
     bool const auctionDue = BotAuction::SoakVisitDue(botAI, bot);
+    // BT-925: one cheap look at the book before the scans test every candidate against it.
+    bool const guardHolds = sPlayerbotAIConfig->walkLoopGuardEnable && LoopGuardPolicy::AnyHeld(botAI->GetTripSpots(), getMSTime());
     // BT-323: Dual Talent Specialization for its PvP set is bought at a class trainer, like a player.
     bool const wantsDualSpec = BotPvpTalents::WantsDualSpec(bot);
     // BT-776: a recipe the bot knows would raise a skill: the station it needs (0 for none) is a target of the errand.
@@ -1186,7 +1209,7 @@ ErrandTargets FindErrandTargets(PlayerbotAI* botAI, Player* bot, ErrandPolicy::T
     {
         Creature* creature = unit ? unit->ToCreature() : nullptr;
         if (!creature || !creature->IsInWorld() || !creature->IsAlive() || creature->IsHostileTo(bot) ||
-            creature->IsInCombat())
+            creature->IsInCombat() || (guardHolds && ErrandTargetHeld(botAI, bot, creature)))
             continue;
         if (craftNeedsStation &&
             creature->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_REPAIR | UNIT_NPC_FLAG_VENDOR | UNIT_NPC_FLAG_BANKER |
@@ -1226,7 +1249,7 @@ ErrandTargets FindErrandTargets(PlayerbotAI* botAI, Player* bot, ErrandPolicy::T
     bot->VisitNearbyGridObject(ERRAND_RANGE, objectSearcher);
     for (GameObject* object : objects)
     {
-        if (!object || !object->IsInWorld() || !object->isSpawned())
+        if (!object || !object->IsInWorld() || !object->isSpawned() || (guardHolds && ErrandTargetHeld(botAI, bot, object)))
             continue;
         if (object->GetGoType() == GAMEOBJECT_TYPE_MAILBOX)
             Keep(targets, Errand::Mailbox, object, bot);
@@ -1696,10 +1719,10 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
         float dy = poiInfo[rndIdx].pos.y;
 
         // z = MAX_HEIGHT as we do not know the accurate z
-        float dz = std::max(bot->GetMap()->GetHeight(bot->GetPhaseMask(), dx, dy, MAX_HEIGHT),
-                            bot->GetMap()->GetWaterLevel(dx, dy));
-
-        if (dz == INVALID_HEIGHT || dz == VMAP_INVALID_HEIGHT_VALUE)
+        // BT-926: no POI under the world where the terrain read finds nothing (QuestPoiHeight.h).
+        float dz = 0.f;
+        if (!QuestPoiHeight::Surface(bot->GetMap()->GetHeight(bot->GetPhaseMask(), dx, dy, MAX_HEIGHT),
+                                     bot->GetMap()->GetWaterLevel(dx, dy), dz))
             return false;
 
         data.lastReachPOI = 0;
@@ -1791,10 +1814,10 @@ bool NewRpgDoQuestAction::DoCompletedQuest(NewRpgInfo::DoQuest& data)
 
         float dx = poiInfo[0].pos.x;
         float dy = poiInfo[0].pos.y;
-        float dz = std::max(bot->GetMap()->GetHeight(bot->GetPhaseMask(), dx, dy, MAX_HEIGHT),
-                            bot->GetMap()->GetWaterLevel(dx, dy));
-
-        if (dz == INVALID_HEIGHT || dz == VMAP_INVALID_HEIGHT_VALUE)
+        // BT-926: no POI under the world where the terrain read finds nothing (QuestPoiHeight.h).
+        float dz = 0.f;
+        if (!QuestPoiHeight::Surface(bot->GetMap()->GetHeight(bot->GetPhaseMask(), dx, dy, MAX_HEIGHT),
+                                     bot->GetMap()->GetWaterLevel(dx, dy), dz))
             return false;
 
         data.lastReachPOI = 0;

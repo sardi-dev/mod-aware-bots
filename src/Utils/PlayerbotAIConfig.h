@@ -215,6 +215,8 @@ public:
     bool dockApproachEnable = true;
     // BT-892: a walk goal the bot cannot reach ends the task, the bot idles 30 s to 2 min, the goal is held.
     bool walkLoopGuardEnable = true;
+    // BT-924: give-ups that keep coming from one spot hold hand-in trips from it longer (10 to 80 minutes of play).
+    bool questSpotEscalateEnable = true;
     // BT-791: a far hand-in trip starts only when a flight path the bot knows covers it (default off).
     bool questFarTripsNeedFlightPath = false;
 

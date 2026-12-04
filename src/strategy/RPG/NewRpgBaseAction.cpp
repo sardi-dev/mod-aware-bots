@@ -57,6 +57,7 @@
 #include "TripSpotBook.h"
 #include "LoopGuardPolicy.h"
 #include "QuestHandInPolicy.h"
+#include "QuestPoiHeight.h"  // BT-926
 #include "RoamPolicy.h"
 #include "PlaystylePolicy.h"
 #include "QuestLevelingPolicy.h"
@@ -1761,10 +1762,10 @@ bool NewRpgBaseAction::GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector
         if (bot->GetDistance2d(dx, dy) >= 1500.0f)
             return false;
 
-        float dz = std::max(bot->GetMap()->GetHeight(bot->GetPhaseMask(), dx, dy, MAX_HEIGHT),
-                            bot->GetMap()->GetWaterLevel(dx, dy));
-
-        if (dz == INVALID_HEIGHT || dz == VMAP_INVALID_HEIGHT_VALUE)
+        // BT-926: no POI under the world where the terrain read finds nothing (QuestPoiHeight.h).
+        float dz = 0.f;
+        if (!QuestPoiHeight::Surface(bot->GetMap()->GetHeight(bot->GetPhaseMask(), dx, dy, MAX_HEIGHT),
+                                     bot->GetMap()->GetWaterLevel(dx, dy), dz))
             return false;
 
         if (bot->GetZoneId() != bot->GetMap()->GetZoneId(dx, dy, dz))
@@ -2518,14 +2519,28 @@ void NewRpgBaseAction::FailHandInTrip(char const* why)
                 (botAI->GetQuestClockMs() - trip.startMs) / IN_MILLISECONDS, trip.budgetMs / IN_MILLISECONDS,
                 QuestTripDiagnostics(WorldPosition(trip.ender.map, trip.ender.x, trip.ender.y, trip.ender.z)).c_str(),
                 trip.startNoted && trip.startMap == bot->GetMapId() ? bot->GetExactDist2d(trip.startX, trip.startY) : -1.0f);
-    // BT-831: a trip that ended where it began says this spot is a trap for the bot, whatever the ender.
-    if (sPlayerbotAIConfig->questTripSpotBookEnable && QuestRetryPolicy::IsStuckReason(why) && trip.startNoted &&
-        TripSpotBook::NoProgress(trip.startMap, trip.startX, trip.startY, bot->GetMapId(), bot->GetPositionX(),
-                                 bot->GetPositionY()) &&
-        TripSpotBook::NoteStationary(botAI->GetTripSpots(), bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(),
-                                     botAI->GetQuestClockMs()))
+    // BT-831: a trip that ended where it began says this spot is a trap for the bot, whatever the ender. BT-924: with
+    // AiPlayerbot.QuestSpotEscalateEnable one give-up that ended here because the bot could not get on (a stuck reason,
+    // no route out of here, out of time where it began) holds the spot, whether the trip walked here or began here, and
+    // a spot held again soon after its last hold is held twice as long (10 to 80 minutes of play).
+    bool const escalate = sPlayerbotAIConfig->questSpotEscalateEnable;
+    bool const stoodStill =
+        trip.startNoted && TripSpotBook::NoProgress(trip.startMap, trip.startX, trip.startY, bot->GetMapId(),
+                                                    bot->GetPositionX(), bot->GetPositionY());
+    bool const counts = escalate ? QuestRetryPolicy::IsStuckReason(why) ||
+                                       (stoodStill && QuestRetryPolicy::IsSpotReason(why))
+                                 : stoodStill && QuestRetryPolicy::IsStuckReason(why);
+    uint32 const spotHoldMs = sPlayerbotAIConfig->questTripSpotBookEnable && counts
+                                  ? TripSpotBook::NoteStationary(botAI->GetTripSpots(), bot->GetMapId(), bot->GetPositionX(),
+                                                                 bot->GetPositionY(), botAI->GetQuestClockMs(), escalate)
+                                  : 0;
+    if (spotHoldMs && escalate)
+        SF_LOG_INFO("playerbots", "[QUEST] %s starts no hand-in trip from here for %u minutes: a trip gave up here (%s), at (%.1f,%.1f,%.1f) map %u",
+                    bot->GetName().c_str(), spotHoldMs / 60000, why, bot->GetPositionX(), bot->GetPositionY(),
+                    bot->GetPositionZ(), bot->GetMapId());
+    else if (spotHoldMs)
         SF_LOG_INFO("playerbots", "[QUEST] %s starts no hand-in trip from here for %u minutes: %u trips ended within %.0f yd of where they began, at (%.1f,%.1f,%.1f) map %u",
-                    bot->GetName().c_str(), TripSpotBook::HOLD_MS / 60000, TripSpotBook::FAIL_LIMIT,
+                    bot->GetName().c_str(), spotHoldMs / 60000, TripSpotBook::FAIL_LIMIT,
                     TripSpotBook::NO_PROGRESS_YARDS, bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(),
                     bot->GetMapId());
     // BT-787: a far trip that could not get there counts against its ender for every bot.
