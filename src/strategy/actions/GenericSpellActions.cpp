@@ -19,6 +19,7 @@
 #include "CheckMountStateAction.h"
 #include "HealChoicePolicy.h"
 #include "FightSafety.h"
+#include "FoodRecovery.h"
 
 #include "BgTacticsIC.h"  // #675: IocBeyondAc::RamTarget
 #include "BgTacticsSA.h"  // #765: SotaBeyondAc::RamTarget
@@ -114,6 +115,11 @@ bool CastSpellAction::Execute(Event event)
 
 bool CastSpellAction::isPossible()
 {
+    // Ticket 210 (build 81 review): a cast that would stand an eating or drinking bot up is not possible, so the engine
+    // passes over the action instead of running a cast that PlayerbotAI::CastSpell refuses.
+    if (bot->IsSitState() && !FoodRecovery::CastAllowed(botAI, bot, GetTarget()))
+        return false;
+
     if (botAI->IsInVehicle() && !botAI->IsInVehicle(false, false, true))
     {
         // AC GenericSpellActions.cpp:213 (#530 item 6)

@@ -84,3 +84,12 @@ TEST(a_sit_cut_short_is_told_apart_from_a_full_one)
     CHECK(EndedEarly(drink, false, 5000, true, false));
     CHECK(!EndedEarly(drink, false, 5000, false, true));
 }
+
+// Build 81 review: a ground cast at a pull went nowhere while the seated healer was not yet in combat itself.
+TEST(spot_casts_wait_for_food_unless_the_group_fights)
+{
+    CHECK(SpotCastAllowed(false, false));
+    CHECK(!SpotCastAllowed(true, false));
+    CHECK(SpotCastAllowed(true, true));
+    CHECK(REFUSED_CAST_BACKOFF_MS >= 1000);
+}

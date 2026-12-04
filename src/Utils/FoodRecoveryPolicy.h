@@ -61,6 +61,14 @@ constexpr bool CastAllowed(bool recovering, bool targetIsSelf, bool targetHostil
     return !recovering || (!targetIsSelf && (targetHostile || targetInCombat || targetDead));
 }
 
+// A cast at a spot (a ground area spell) has no unit to read; it answers a fight when a group member near the bot is
+// in combat, the same rule as an ally in combat for a unit cast.
+constexpr bool SpotCastAllowed(bool recovering, bool groupFighting) { return !recovering || groupFighting; }
+
+// A cast refused for food or drink holds the bot's next decision this long, so a refused action does not repeat on
+// every tick (0.1 s with a player leader) until the meal ends.
+constexpr uint32_t REFUSED_CAST_BACKOFF_MS = 1000;
+
 // A sit that ends with at least this much of its aura left while the bot still needed it was cut short.
 constexpr uint32_t EARLY_END_SLACK_MS = 1000;
 

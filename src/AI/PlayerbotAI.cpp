@@ -4374,7 +4374,10 @@ bool PlayerbotAI::CastSpell(uint32 spellId, Unit* target, Item* itemTarget)
     // Ticket 210: standing up for a cast ends food or drink; while the bot recovers, only a cast that answers a fight or
     // raises a dead ally stands it up (FoodRecoveryPolicy::CastAllowed).
     if (!FoodRecovery::CastAllowed(this, bot, target))
+    {
+        YieldThread(FoodRecoveryPolicy::REFUSED_CAST_BACKOFF_MS);
         return false;
+    }
 
     bool failWithDelay = false;
     if (!bot->IsStandState())
@@ -4653,9 +4656,13 @@ bool PlayerbotAI::CastSpell(uint32 spellId, float x, float y, float z, Item* ite
     if (bot->IsFlying() || bot->HasUnitState(UNIT_STATE_IN_FLIGHT))
         return false;
 
-    // Ticket 210: a cast at a spot has no target that fights, so it waits until the food or drink is done.
-    if (!FoodRecovery::CastAllowed(this, bot, nullptr))
+    // Ticket 210: while the bot eats or drinks, a cast at a spot goes ahead only when a group member near it fights
+    // (Healing Rain, an area spell at a pull); otherwise it waits, and the refusal holds the next decision.
+    if (!FoodRecovery::SpotCastAllowed(this, bot))
+    {
+        YieldThread(FoodRecoveryPolicy::REFUSED_CAST_BACKOFF_MS);
         return false;
+    }
 
     bool failWithDelay = false;
     if (!bot->IsStandState())

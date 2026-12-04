@@ -1,6 +1,7 @@
 #pragma once
 
 #include "FoodRecoveryPolicy.h"
+#include "Group.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "SpellAuraEffects.h"
@@ -57,6 +58,33 @@ inline bool HoldPosition(PlayerbotAI* ai, Player* bot) { return HoldPosition(ai,
 // The core sits a unit down when a food or drink aura lands and removes the aura when it stands, so a bot that is not
 // seated cannot be recovering; the aura scan only runs for a seated bot.
 inline bool Recovering(PlayerbotAI* ai, Player* bot) { return bot->IsSitState() && HoldPosition(ai, bot); }
+
+// Range around the bot in which a group member's fight counts for a spot cast.
+constexpr float GROUP_FIGHT_RANGE = 60.0f;
+
+inline bool GroupFighting(Player* bot)
+{
+    Group* group = bot->GetGroup();
+    if (!group)
+        return false;
+    for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+    {
+        Player* member = ref->GetSource();
+        if (member && member != bot && member->IsInWorld() && member->FindMap() == bot->FindMap() &&
+            member->IsInCombat() && bot->IsWithinDistInMap(member, GROUP_FIGHT_RANGE))
+            return true;
+    }
+    return false;
+}
+
+// Whether a cast at a spot may stand the bot up now (build 81 review: Healing Rain or an area spell at a pull).
+inline bool SpotCastAllowed(PlayerbotAI* ai, Player* bot)
+{
+    if (!bot->IsSitState())
+        return true;
+    bool const recovering = Recovering(ai, bot);
+    return FoodRecoveryPolicy::SpotCastAllowed(recovering, recovering && GroupFighting(bot));
+}
 
 // Whether a cast at this target may stand the bot up now (ticket 210).
 inline bool CastAllowed(PlayerbotAI* ai, Player* bot, Unit const* target)
