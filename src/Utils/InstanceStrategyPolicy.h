@@ -14,10 +14,19 @@ namespace InstanceStrategyPolicy
 // Nothing applied yet (a bot AI is built before the first strategy choice).
 constexpr std::uint32_t NO_MAP = 0xFFFFFFFFu;
 
-constexpr bool Due(bool enabled, std::uint32_t appliedMapId, std::uint32_t currentMapId)
+// The strategies are chosen for a map and, on an instance map, a difficulty (Terrace of Endless Spring has one only on the
+// two normal difficulties).
+constexpr bool MapChanged(std::uint32_t appliedMapId, std::uint32_t currentMapId) { return appliedMapId != currentMapId; }
+
+constexpr bool Due(bool enabled, std::uint32_t appliedMapId, std::uint32_t currentMapId, std::uint32_t appliedDifficulty = 0,
+                   std::uint32_t currentDifficulty = 0)
 {
-    return enabled && appliedMapId != currentMapId;
+    return enabled && (MapChanged(appliedMapId, currentMapId) || appliedDifficulty != currentDifficulty);
 }
+
+// A map change gets the whole arrival (strategies, healer dps choice, a reset of the bot's targets and engines, as the
+// teleport ack does); a difficulty change on the same map only chooses the strategies again, the bot stays in its fight.
+constexpr bool ResetsState(std::uint32_t appliedMapId, std::uint32_t currentMapId) { return MapChanged(appliedMapId, currentMapId); }
 }  // namespace InstanceStrategyPolicy
 
 #endif

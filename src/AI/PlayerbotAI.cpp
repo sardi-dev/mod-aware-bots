@@ -609,6 +609,9 @@ int32 PlayerbotAI::GetGroupSlotIndex(Player* player)
 void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
 {
     instanceStrategyMapId = mapId;
+    // FindMap, not GetMap: a bot between maps has none (GetMap asserts).
+    Map const* currentMap = bot->FindMap();
+    instanceStrategyDifficulty = currentMap ? uint32(currentMap->GetDifficulty()) : 0;
     static const std::vector<std::string> allInstanceStrategies =
     {
         "tbc-shattered-halls", "tbc-steamvault", "tbc-botanica", "tbc-arcatraz", "tbc-black-morass",
@@ -708,7 +711,7 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
         case 962: strategyName = "mop-gss"; break;       // Gate of the Setting Sun
         case 994: strategyName = "mop-msp"; break;       // Mogu'shan Palace
         case 996:                                        // Terrace of Endless Spring: the two normal difficulties only
-            if (bot->GetMap() && ToESPolicy::NormalDifficulty(uint32(bot->GetMap()->GetDifficulty())))
+            if (bot->FindMap() && ToESPolicy::NormalDifficulty(uint32(bot->FindMap()->GetDifficulty())))
                 strategyName = "mop-toes";
             break;
         case 1001: strategyName = "mop-sh"; break;       // Scarlet Halls
@@ -742,6 +745,21 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
         out << "Added " << strategyName << " instance strategy";
         TellMasterNoFacing(out.str());
     }
+}
+
+void PlayerbotAI::OnArrivedOnMap(bool tellMaster, bool resetState)
+{
+    // #545 (AC Bot/PlayerbotAI.cpp:930-932): apply instance strategies after the map attach
+    if (sPlayerbotAIConfig->applyInstanceStrategies)
+        ApplyInstanceStrategies(bot->GetMapId(), tellMaster);
+    // #817 (AC Bot/PlayerbotAI.cpp:954-955 EvaluateHealerDpsStrategy): re-evaluate "healer dps" for the new map
+    {
+        static bool const restrictHealerDps = sConfigMgr->GetBoolDefault("AiPlayerbot.HealerDPSMapRestriction", true);
+        if (restrictHealerDps)
+            AiFactoryEvaluateHealerDps(bot, this);
+    }
+    if (resetState)
+        Reset(true);
 }
 
 bool PlayerbotAI::InAcceptedDuel() const
@@ -1716,9 +1734,15 @@ void PlayerbotAI::UpdateAIInternal([[maybe_unused]] uint32 elapsed, bool minimal
     if (bot->IsBeingTeleported() || !bot->IsInWorld())
         return;
 
-    // BT-906: a map change that no HandleTeleportAck finished (the dungeon finder finishes a bot's teleport in the core).
-    if (InstanceStrategyPolicy::Due(sPlayerbotAIConfig->applyInstanceStrategies, instanceStrategyMapId, bot->GetMapId()))
-        ApplyInstanceStrategies(bot->GetMapId());
+    // BT-906: a map change that no HandleTeleportAck finished (the dungeon finder finishes a bot's teleport in the core), or a
+    // new difficulty of the same map. The cost per tick is the compare.
+    {
+        Map const* currentMap = bot->FindMap();
+        uint32 const difficulty = currentMap ? uint32(currentMap->GetDifficulty()) : 0;
+        if (InstanceStrategyPolicy::Due(sPlayerbotAIConfig->applyInstanceStrategies, instanceStrategyMapId, bot->GetMapId(),
+                                        instanceStrategyDifficulty, difficulty))
+            OnArrivedOnMap(false, InstanceStrategyPolicy::ResetsState(instanceStrategyMapId, bot->GetMapId()));
+    }
 
     // BT-699: one serial per tick across all map threads, skipping 0 (the "no tick" value) when the counter wraps.
     static std::atomic<uint32> s_aiTickSerial{0};
@@ -2798,16 +2822,9 @@ void PlayerbotAI::HandleTeleportAck()
             bot->UpdateZone(newZone, newArea);
         }
         // SetNextCheckDelay(urand(2000, 5000));
-        // #545 (AC Bot/PlayerbotAI.cpp:930-932): apply instance strategies after the map attach
-        if (sPlayerbotAIConfig->applyInstanceStrategies)
-            ApplyInstanceStrategies(bot->GetMapId(), true);
-        // #817 (AC Bot/PlayerbotAI.cpp:954-955 EvaluateHealerDpsStrategy): re-evaluate "healer dps" for the new map
-        {
-            static bool const restrictHealerDps = sConfigMgr->GetBoolDefault("AiPlayerbot.HealerDPSMapRestriction", true);
-            if (restrictHealerDps)
-                AiFactoryEvaluateHealerDps(bot, this);
-        }
-        Reset(true);
+        // #545 (AC Bot/PlayerbotAI.cpp:930-932) and #817 (954-955): the instance strategies and the healer dps choice for
+        // the new map, then a full Reset
+        OnArrivedOnMap(true, true);
 
         // P1: the same hole as the near branch, and on a zeppelin leg it is the branch that actually
         // runs - Cloudkisser 181689 changes map 0 -> 571. Player::TeleportTo only ever REMOVES a

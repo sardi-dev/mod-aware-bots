@@ -221,6 +221,7 @@ public:
     MopTjsState::State tjs;
     // BT-906: the map the instance strategies were last chosen for (InstanceStrategyPolicy.h).
     uint32 instanceStrategyMapId = 0xFFFFFFFFu;
+    uint32 instanceStrategyDifficulty = 0;
     // BT-292: the tank's last danger reading (TankDangerPolicy::Level) and when it was taken, read by its healers.
     uint8 tankDanger = 0;
     uint32 tankDangerAtMs = 0;
@@ -302,6 +303,9 @@ public:
     // strategy content itself is a separate project - MoP has no Ai/Dungeon or Ai/Raid strategies yet
     // (spec section 3.2). Not called from anywhere in this pass.
     void ApplyInstanceStrategies(uint32 mapId, bool tellMaster = false);
+    // BT-906: what a bot does on arriving on a map (or on a new difficulty of it): the instance strategies, the healer dps
+    // choice for the map and, after a map change, a full Reset. One place for the teleport ack and the per-tick check.
+    void OnArrivedOnMap(bool tellMaster, bool resetState);
     Creature* GetCreature(BotGuid guid);
     Unit* GetUnit(BotGuid guid);
     Player* GetPlayer(BotGuid guid);
