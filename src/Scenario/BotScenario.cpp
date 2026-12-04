@@ -40,6 +40,7 @@
 #include "Group.h"
 #include "GroupMgr.h"
 #include "InstanceSaveMgr.h"  // #811: teleport fail reason (group bind's InstanceSave)
+#include "TeleportGatePolicy.h"  // BT-881: raids and scenarios meet the instance gates too
 #include "Map.h"
 #include "MapManager.h"       // #811: teleport fail reason (IsValidMapCoord, FindMap)
 #include "MotionMaster.h"
@@ -4597,7 +4598,8 @@ void OnCast(Player* bot, uint32 spellId, int result)
     {
         MapEntry const* entry = sMapStore.LookupEntry(mapId);
         Group* group = p->GetGroup();
-        if (!entry || !entry->IsDungeon() || !group || group->isBGGroup() || group->isBFGroup() || p->GetMapId() == mapId)
+        if (!entry || !TeleportGatePolicy::TakesGroupDifficulty(entry->map_type) || !group || group->isBGGroup() || group->isBFGroup() ||
+            p->GetMapId() == mapId)
             return std::string();
         bool const raid = entry->IsRaid();
         DifficultyID const want = raid ? group->GetRaidDifficulty() : group->GetDungeonDifficulty();
@@ -4631,7 +4633,7 @@ void OnCast(Player* bot, uint32 spellId, int result)
             return "bg-map-without-bg";
         if (p->GetSession()->Expansion() < entry->Expansion())
             return "expansion account=" + std::to_string(uint32(p->GetSession()->Expansion())) + " map=" + std::to_string(entry->Expansion());
-        if (p->GetMapId() == mapId || !entry->IsDungeon())
+        if (p->GetMapId() == mapId || !TeleportGatePolicy::HasInstanceGates(entry->map_type))
             return "unknown(not-an-instance-gate)";
         if (!sObjectMgr->GetInstanceTemplate(mapId))
             return "no-instance_template";
@@ -4644,8 +4646,7 @@ void OnCast(Player* bot, uint32 spellId, int result)
         if (p->IsGameMaster())
             return "unknown(gm)" + d;
         Group* group = p->GetGroup();
-        if (raid && entry->Expansion() >= EXPANSION_MISTS_OF_PANDARIA && (!group || !group->isRaidGroup()) &&
-            !sWorld->GetBoolConfig(CONFIG_INSTANCE_IGNORE_RAID))
+        if (raid && (!group || !group->isRaidGroup()) && !sWorld->GetBoolConfig(CONFIG_INSTANCE_IGNORE_RAID))
             return "raid-group-only";
         Corpse* const corpse = p->GetCorpse();
         if (!p->IsAlive() && corpse)
