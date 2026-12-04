@@ -8,6 +8,9 @@
 
 namespace FoodRecovery
 {
+// Leash for a seated bot: beyond it the bot stands up and follows its leader.
+constexpr float LEADER_LEASH = 25.0f;
+
 inline FoodRecoveryPolicy::Auras ReadAuras(Player* bot)
 {
     FoodRecoveryPolicy::Auras result;
@@ -18,19 +21,50 @@ inline FoodRecoveryPolicy::Auras ReadAuras(Player* bot)
         if (!aura || !app->IsPositive())
             continue;
         SpellSpecificType const kind = aura->GetSpellInfo()->GetSpellSpecific();
-        result.food |= kind == SPELL_SPECIFIC_FOOD || kind == SPELL_SPECIFIC_FOOD_AND_DRINK;
-        result.drink |= kind == SPELL_SPECIFIC_DRINK || kind == SPELL_SPECIFIC_FOOD_AND_DRINK;
+        bool const food = kind == SPELL_SPECIFIC_FOOD || kind == SPELL_SPECIFIC_FOOD_AND_DRINK;
+        bool const drink = kind == SPELL_SPECIFIC_DRINK || kind == SPELL_SPECIFIC_FOOD_AND_DRINK;
+        if (!food && !drink)
+            continue;
+        result.food |= food;
+        result.drink |= drink;
+        if (aura->GetDuration() > 0 && uint32(aura->GetDuration()) > result.msLeft)
+            result.msLeft = uint32(aura->GetDuration());
     }
     return result;
 }
 
-inline bool HoldPosition(PlayerbotAI* ai, Player* bot)
+inline bool LeaderLeft(PlayerbotAI* ai, Player* bot)
 {
     Player* master = ai->GetMaster();
-    bool const groupLeft = bot->GetGroup() && master && master != bot &&
-        (master->FindMap() != bot->FindMap() || !bot->IsWithinDistInMap(master, 25.0f));
+    return bot->GetGroup() && master && master != bot &&
+        (master->FindMap() != bot->FindMap() || !bot->IsWithinDistInMap(master, LEADER_LEASH));
+}
+
+inline bool ManaFull(Player* bot)
+{
     uint32 const maxMana = bot->GetMaxPower(POWER_MANA);
-    return FoodRecoveryPolicy::HoldPosition(ReadAuras(bot), bot->GetHealth() >= bot->GetMaxHealth(),
-        !maxMana || bot->GetPower(POWER_MANA) >= maxMana, bot->IsInCombat(), groupLeft);
+    return !maxMana || bot->GetPower(POWER_MANA) >= maxMana;
+}
+
+inline bool HoldPosition(PlayerbotAI* ai, Player* bot, FoodRecoveryPolicy::Auras const& auras)
+{
+    return FoodRecoveryPolicy::HoldPosition(auras, bot->GetHealth() >= bot->GetMaxHealth(), ManaFull(bot),
+        bot->IsInCombat(), LeaderLeft(ai, bot));
+}
+
+inline bool HoldPosition(PlayerbotAI* ai, Player* bot) { return HoldPosition(ai, bot, ReadAuras(bot)); }
+
+// The core sits a unit down when a food or drink aura lands and removes the aura when it stands, so a bot that is not
+// seated cannot be recovering; the aura scan only runs for a seated bot.
+inline bool Recovering(PlayerbotAI* ai, Player* bot) { return bot->IsSitState() && HoldPosition(ai, bot); }
+
+// Whether a cast at this target may stand the bot up now (ticket 210).
+inline bool CastAllowed(PlayerbotAI* ai, Player* bot, Unit const* target)
+{
+    if (!bot->IsSitState())
+        return true;
+    bool const self = !target || target == bot;
+    return FoodRecoveryPolicy::CastAllowed(Recovering(ai, bot), self, !self && bot->IsHostileTo(target),
+        !self && target->IsInCombat(), !self && !target->IsAlive());
 }
 }  // namespace FoodRecovery

@@ -14,6 +14,7 @@
 #include "Event.h"
 #include "FarTripFlightPolicy.h"
 #include "FollowGapPolicy.h"
+#include "FoodRecoveryPolicy.h"
 #include "ForceRebuff.h"
 #include "GroupRejoinPolicy.h"
 #include "HealerSightPolicy.h"
@@ -248,6 +249,8 @@ public:
     bool AllowActive(ActivityType activityType);
     void DoNextAction(bool min);
     bool DungeonRegroupDue();
+    // Ticket 210: writes a [FOOD] line when a food or drink sit ended before the bot was full.
+    void WatchFoodRecovery(bool recovering);
     // BT-250: ms left on a walk this bot launched itself (point or path move, out of combat, acting fully), else 0.
     int32 OwnWalkRemainingMs();
 
@@ -477,6 +480,8 @@ protected:
     QuestItemSourcePolicy::Fetch _itemFetch;
     QuestInteractPolicy::Trip _interactTrip;
     uint32 _questClockMs = 1;
+    // Ticket 210: the food or drink sit seen on the last full tick, to name a sit that ended early.
+    FoodRecoveryPolicy::Watch _foodWatch;
     ChatHelper chatHelper;
     std::list<BotChatCommand> chatCommands;
     PacketHandlingHelper botOutgoingPacketHandlers;

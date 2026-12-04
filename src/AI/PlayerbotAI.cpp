@@ -78,6 +78,7 @@
 #include "PointMovementGenerator.h"
 #include "Playerbots.h"
 #include "PlayerbotAIConfig.h"
+#include "FoodRecovery.h"
 #include "FoodRecoveryPolicy.h"
 #include "PlayerbotSpec.h"
 #include "PerformanceMonitor.h"
@@ -2554,6 +2555,36 @@ void PlayerbotAI::AdoptMaster(Player* newMaster, Group* group)
         TellMaster(!urand(0, 2) ? "Hello!" : "Hi!");
 }
 
+void PlayerbotAI::WatchFoodRecovery(bool recovering)
+{
+    uint32 const now = getMSTime();
+    bool const healthFull = bot->GetHealth() >= bot->GetMaxHealth();
+    bool const manaFull = FoodRecovery::ManaFull(bot);
+    if (FoodRecoveryPolicy::EndedEarly(_foodWatch, recovering, now, healthFull, manaFull))
+    {
+        Player* master = GetMaster();
+        char leader[48] = "none";
+        if (master && master != bot && master->FindMap() != bot->FindMap())
+            std::snprintf(leader, sizeof(leader), "on another map");
+        else if (master && master != bot)
+            std::snprintf(leader, sizeof(leader), "%.1f yd", bot->GetDistance(master));
+        SF_LOG_INFO("playerbots", "[FOOD] %s stopped %s with %u s left at %u percent health, %u percent mana: combat=%u "
+                    "leader=%s seated=%u moving=%u casting=%u last action=%s",
+                    bot->GetName().c_str(), _foodWatch.food ? (_foodWatch.drink ? "eating and drinking" : "eating") : "drinking",
+                    (_foodWatch.endsAtMs - now) / IN_MILLISECONDS, unsigned(bot->GetHealthPct()),
+                    unsigned(BotGetPowerPct(bot, POWER_MANA)), unsigned(bot->IsInCombat()), leader, unsigned(bot->IsSitState()),
+                    unsigned(bot->isMoving()), unsigned(bot->IsNonMeleeSpellCasted(false, false, true)),
+                    _currentEngine ? _currentEngine->GetLastAction().c_str() : "none");
+    }
+    if (!recovering)
+    {
+        _foodWatch = {};
+        return;
+    }
+    FoodRecoveryPolicy::Auras const auras = FoodRecovery::ReadAuras(bot);
+    _foodWatch = { auras.food, auras.drink, now + auras.msLeft };
+}
+
 bool PlayerbotAI::DungeonRegroupDue()
 {
     if (!bot || !bot->IsInWorld() || !bot->IsAlive() || bot->IsInCombat() || !bot->GetGroup() ||
@@ -2665,6 +2696,11 @@ void PlayerbotAI::DoNextAction(bool min)
     else if (bot->isAFK() && !BotBreak::IsOnBreak(bot->GetGUIDLow()))
         bot->ToggleAFK();
 
+    // Ticket 210: a bot seated with food or drink stays seated until full (FoodRecovery.h); the stand sync below stood it
+    // up on its next idle tick, which ended the aura, and the bot ate again.
+    bool const recovering = FoodRecovery::Recovering(this, bot);
+    WatchFoodRecovery(recovering);
+
     if (master && master->IsInWorld())
     {
         float distance = sServerFacade->GetDistance2d(bot, master);
@@ -2673,17 +2709,17 @@ void PlayerbotAI::DoNextAction(bool min)
         else
             bot->m_movementInfo.RemoveMovementFlag(MOVEMENTFLAG_WALKING);
 
-        if (master->IsSitState() && nextAICheckDelay < 1000)
-        {
-            if (!bot->isMoving() && distance < 10.0f)
-                bot->SetStandState(UNIT_STAND_STATE_SIT);
-        }
-        else if (nextAICheckDelay < 1000)
+        FoodRecoveryPolicy::StandSync const sync = FoodRecoveryPolicy::MirrorStand(true, master->IsSitState(),
+            nextAICheckDelay < 1000, bot->isMoving(), distance < 10.0f, bot->IsSitState(), recovering);
+        if (sync == FoodRecoveryPolicy::StandSync::Sit)
+            bot->SetStandState(UNIT_STAND_STATE_SIT);
+        else if (sync == FoodRecoveryPolicy::StandSync::Stand)
             bot->SetStandState(UNIT_STAND_STATE_STAND);
     }
     else if (bot->m_movementInfo.HasMovementFlag(MOVEMENTFLAG_WALKING))
         bot->m_movementInfo.RemoveMovementFlag(MOVEMENTFLAG_WALKING);
-    else if ((nextAICheckDelay < 1000) && bot->IsSitState())
+    else if (FoodRecoveryPolicy::MirrorStand(false, false, nextAICheckDelay < 1000, bot->isMoving(), false,
+                 bot->IsSitState(), recovering) == FoodRecoveryPolicy::StandSync::Stand)
         bot->SetStandState(UNIT_STAND_STATE_STAND);
 
 
@@ -4305,6 +4341,11 @@ bool PlayerbotAI::CastSpell(uint32 spellId, Unit* target, Item* itemTarget)
         return false;
     }
 
+    // Ticket 210: standing up for a cast ends food or drink; while the bot recovers, only a cast that answers a fight or
+    // raises a dead ally stands it up (FoodRecoveryPolicy::CastAllowed).
+    if (!FoodRecovery::CastAllowed(this, bot, target))
+        return false;
+
     bool failWithDelay = false;
     if (!bot->IsStandState())
     {
@@ -4580,6 +4621,10 @@ bool PlayerbotAI::CastSpell(uint32 spellId, float x, float y, float z, Item* ite
     MotionMaster& mm = *bot->GetMotionMaster();
 
     if (bot->IsFlying() || bot->HasUnitState(UNIT_STATE_IN_FLIGHT))
+        return false;
+
+    // Ticket 210: a cast at a spot has no target that fights, so it waits until the food or drink is done.
+    if (!FoodRecovery::CastAllowed(this, bot, nullptr))
         return false;
 
     bool failWithDelay = false;

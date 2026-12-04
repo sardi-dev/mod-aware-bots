@@ -1,11 +1,15 @@
 #pragma once
 
+#include <cstdint>
+
 namespace FoodRecoveryPolicy
 {
 struct Auras
 {
     bool food = false;
     bool drink = false;
+    // Time left on the longest food or drink aura, in ms.
+    uint32_t msLeft = 0;
 };
 
 // Healers need more mana for the next five-player pull; raids keep the existing threshold.
@@ -27,5 +31,52 @@ inline bool UseDrink(Auras auras, bool fallbackFood = false, bool buffActive = f
 inline bool HoldPosition(Auras auras, bool healthFull, bool manaFull, bool combat, bool groupLeft)
 {
     return !combat && !groupLeft && ((auras.food && !healthFull) || (auras.drink && !manaFull));
+}
+
+// Ticket 210: the AI's stand state sync (AC parity) stood every idle bot up on its next tick, which ended the food or
+// drink aura a moment after the bot sat down, and the bot ate again. It still mirrors a leader who sits down, but leaves
+// a recovering bot seated.
+enum class StandSync
+{
+    Keep,
+    Sit,
+    Stand
+};
+constexpr StandSync MirrorStand(bool hasLeader, bool leaderSitting, bool idleTick, bool botMoving, bool leaderNear,
+                                bool sitting, bool recovering)
+{
+    if (!idleTick)
+        return StandSync::Keep;
+    if (hasLeader && leaderSitting)
+        return !botMoving && leaderNear ? StandSync::Sit : StandSync::Keep;
+    if (recovering)
+        return StandSync::Keep;
+    return hasLeader || sitting ? StandSync::Stand : StandSync::Keep;
+}
+
+// A cast stands a seated bot up and ends its food or drink. While it recovers, only a cast that answers a fight (an
+// enemy, or an ally in combat) or raises a dead ally goes ahead; buffs, mounts and top-ups wait until it is full.
+constexpr bool CastAllowed(bool recovering, bool targetIsSelf, bool targetHostile, bool targetInCombat, bool targetDead)
+{
+    return !recovering || (!targetIsSelf && (targetHostile || targetInCombat || targetDead));
+}
+
+// A sit that ends with at least this much of its aura left while the bot still needed it was cut short.
+constexpr uint32_t EARLY_END_SLACK_MS = 1000;
+
+// The food or drink sit a bot was last seen in.
+struct Watch
+{
+    bool food = false;
+    bool drink = false;
+    uint32_t endsAtMs = 0;
+};
+
+constexpr bool EndedEarly(Watch seen, bool recovering, uint32_t nowMs, bool healthFull, bool manaFull)
+{
+    if (recovering || (!seen.food && !seen.drink))
+        return false;
+    bool const needed = (seen.food && !healthFull) || (seen.drink && !manaFull);
+    return needed && seen.endsAtMs > nowMs + EARLY_END_SLACK_MS;
 }
 }  // namespace FoodRecoveryPolicy

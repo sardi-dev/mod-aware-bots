@@ -12,6 +12,7 @@
 #include "BotScenario.h"
 #include "BotCompat_S.h"
 #include "Creature.h"
+#include "FoodRecovery.h"
 #include "GameObject.h"
 #include "Group.h"  // #201 (#612)
 #include "LFGMgr.h"  // #201 (#612): sLFGMgr
@@ -1537,7 +1538,8 @@ bool NewRpgWanderNpcAction::Execute(Event /*event*/)
         BotAuction::OnErrandEnd(bot);
         if (errand == Errand::Craft)
             BotCrafting::OnVisitEnd(bot);
-        if (!bot->IsStandState())
+        // Ticket 210: a bot eating or drinking in town finishes first; its next walk waits for it (FoodRecovery.h).
+        if (!bot->IsStandState() && !FoodRecovery::Recovering(botAI, bot))
             bot->SetStandState(UNIT_STAND_STATE_STAND);
         data.npcOrGo = BotGuid::Empty;
         data.lastReach = 0;
