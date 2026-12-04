@@ -1789,7 +1789,8 @@ AiPlayerbot.DockApproachEnable = 1
 # teleport to its goal when no real player can see it and its task is no quest or auction trip (action=unstuck-teleport),
 # else it steps aside to a reachable point 10 to 20 yd away (action=step-aside).
 # BT-925: a town errand (BT-253: auctioneer, mailbox, vendor, trainer and the rest) whose NPC or object the bot did not
-# reach in the errand's time while standing still goes to the guard too (kind=errand-unreached): the target is held
+# reach in the errand's time, having got no nearer than 5 yd to it and standing (not seated, eating or drinking, or on a
+# break), goes to the guard too (kind=errand-unreached): the target is held
 # near that spot (the errand search skips it, a due auction visit waits) and the bot pauses or recovers; an auction
 # errand never takes the stuck teleport. Build 80: one bot gave up the Undercity auctioneer 21 yd away 18 times in 15
 # hours from a pocket of the navmesh, its visit due again minutes after each give-up.
@@ -1808,10 +1809,11 @@ AiPlayerbot.WalkLoopGuardEnable = 1
 AiPlayerbot.QuestSpotEscalateEnable = 1
 
 # BT-931 (fork only, owner decision 2026-12-04): a bot that stood at the hand-in point of its completed quest (within
-# 15 yd, the walk there done) and saw no creature or object that ends the quest within 60 yd, alive or dead, counts an
-# empty visit; on the third it abandons the quest like a player would ("[QUEST] ... abandons completed quest ...").
-# An ender that is only far away never counts (the bot never stood at the point), class and profession quests are
-# kept, and a hand-in or any progress clears the count. Build 80: three Gilneas bots stood on the hand-in point of
+# 15 yd, the walk there done), where the data puts a spawn of an ender (creature or object, any phase) within 60 yd, and
+# saw no ender within 100 yd, alive or dead, counts an empty visit; on the third it abandons the quest like a player
+# would ("[QUEST] ... abandons completed quest ...") and does not take it again for 24 hours. An ender that is only far
+# away never counts (the bot never stood at the point), nor a point with no ender spawn near it (a big completion
+# area, a patrol); class and profession quests are kept, and a hand-in or any progress clears the count. Build 80: three Gilneas bots stood on the hand-in point of
 # 14098 171 times in all, its ender only in a phase they had left.
 #    Default: 1
 AiPlayerbot.QuestAbandonGoneEnderEnable = 1

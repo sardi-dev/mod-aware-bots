@@ -334,3 +334,18 @@ TEST(loop_guard_an_unreached_errand_target_is_held_near_the_spot_only)
     CHECK(again.tripped);
     CHECK(again.holdMs == 2 * LoopGuardPolicy::HOLD_MS);
 }
+
+TEST(loop_guard_an_errand_counts_unreached_only_without_progress_and_not_seated_or_on_a_break)
+{
+    // Koyith: 21 yd at the pick, 21 yd at the end, standing.
+    CHECK(LoopGuardPolicy::ErrandUnreached(21.0f, 21.0f, false, false, false, false));
+    // Got 30 yd nearer: the walk worked, the errand was cut short.
+    CHECK(!LoopGuardPolicy::ErrandUnreached(60.0f, 30.0f, false, false, false, false));
+    // Still walking, seated, eating or drinking, on a break: no loop.
+    CHECK(!LoopGuardPolicy::ErrandUnreached(21.0f, 21.0f, true, false, false, false));
+    CHECK(!LoopGuardPolicy::ErrandUnreached(21.0f, 21.0f, false, true, false, false));
+    CHECK(!LoopGuardPolicy::ErrandUnreached(21.0f, 21.0f, false, false, true, false));
+    CHECK(!LoopGuardPolicy::ErrandUnreached(21.0f, 21.0f, false, false, false, true));
+    // No distance at the pick: unknown, never counts.
+    CHECK(!LoopGuardPolicy::ErrandUnreached(-1.0f, 21.0f, false, false, false, false));
+}

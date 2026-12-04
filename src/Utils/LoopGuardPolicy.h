@@ -233,6 +233,17 @@ inline char const* RecoveryName(Recovery recovery)
     return "pause";
 }
 
+// BT-925 review (build 81): an errand target counts as unreached only when the bot got no nearer to it over the
+// errand (ERRAND_PROGRESS_YARDS), stands still, and is not sitting, eating or drinking, or on a break: a bot that sat
+// down to eat (it stays seated until full) or took a break let the errand run out without ever trying the walk.
+constexpr float ERRAND_PROGRESS_YARDS = 5.0f;
+
+inline bool ErrandUnreached(float startDist, float nowDist, bool moving, bool sitting, bool recovering, bool onBreak)
+{
+    return startDist >= 0.0f && nowDist >= 0.0f && !moving && !sitting && !recovering && !onBreak &&
+           startDist - nowDist < ERRAND_PROGRESS_YARDS;
+}
+
 inline bool CountsForSpot(Kind kind)
 {
     return kind != Kind::WalkRefused;

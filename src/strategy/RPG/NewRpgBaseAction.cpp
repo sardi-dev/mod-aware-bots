@@ -1091,6 +1091,11 @@ bool NewRpgBaseAction::AcceptQuest(Quest const* quest, BotGuid guid)
     if (!questGiver)
         return false;
 
+    // BT-931 review: a quest the bot abandoned because its ender is gone is not taken again within the hold.
+    auto const gone = botAI->GetQuestRetries().find(quest->GetQuestId());
+    if (gone != botAI->GetQuestRetries().end() && QuestEnderGonePolicy::Gone(gone->second.goneAtMs, getMSTime()))
+        return false;
+
     QuestRetryPolicy::OnQuestEvent(botAI->GetQuestRetries(), quest->GetQuestId(), QuestRetryPolicy::QuestEvent::Accepted);
     BotAddQuestAndCheckCompletion(bot, quest, questGiver);
     return true;
@@ -1390,6 +1395,11 @@ bool NewRpgBaseAction::DropQuest(uint32 questId, bool evenComplete)
     return true;
 }
 
+namespace QuestEnderIndex
+{
+bool SpawnNear(uint32 questId, uint32 map, float x, float y, float yards);
+}
+
 bool NewRpgBaseAction::QuestEnderInSight(uint32 questId)
 {
     float const range = QuestEnderGonePolicy::ENDER_SIGHT_YARDS;
@@ -1425,7 +1435,14 @@ bool NewRpgBaseAction::NoteHandInPointVisit(uint32 questId, WorldPosition const&
         return false;
     bool const complete = bot->GetQuestStatus(questId) == QUEST_STATUS_COMPLETE;
     float const yards = bot->GetExactDist2d(point.GetPositionX(), point.GetPositionY());
-    if (!QuestEnderGonePolicy::EmptyVisit(complete, yards, QuestEnderInSight(questId)))
+    // Review of build 81: the hand-in point is a random point of the completion area, so the visit says something only
+    // when the data puts an ender spawn (any phase) right here; an ender standing elsewhere in a big area, or on a
+    // patrol, is no reason. Read only for a bot at the point (the index is built once).
+    bool const spawnHere =
+        complete && yards <= QuestEnderGonePolicy::AT_POINT_YARDS &&
+        QuestEnderIndex::SpawnNear(questId, bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(),
+                                   QuestEnderGonePolicy::SPAWN_NEAR_YARDS);
+    if (!QuestEnderGonePolicy::EmptyVisit(complete, yards, spawnHere, spawnHere && QuestEnderInSight(questId)))
         return false;
     QuestRetryPolicy::Failure& failure = botAI->GetQuestRetries()[questId];
     bool const exempt = QuestEnderGonePolicy::Exempt(quest->GetRequiredClasses(), quest->GetRequiredSkill());
@@ -1437,10 +1454,14 @@ bool NewRpgBaseAction::NoteHandInPointVisit(uint32 questId, WorldPosition const&
                 bot->GetPositionZ());
     if (!abandon || !DropQuest(questId, true))
         return false;
-    botAI->GetQuestRetries().erase(questId);
+    // Review of build 81: the entry stays and holds the quest for GONE_HOLD_MS, so a giver still in sight is not asked for
+    // it again at once (accept, complete, three visits, abandon, forever).
+    failure.noEnderVisits = 0;
+    failure.goneAtMs = QuestEnderGonePolicy::GoneStamp(getMSTime());
     botAI->GetRpgStatistic().questAbandoned++;
-    SF_LOG_INFO("playerbots", "[QUEST] %s abandons completed quest %u %s: no ender in sight at its hand-in point on %u visits",
-                bot->GetName().c_str(), questId, quest->GetTitle().c_str(), visits);
+    SF_LOG_INFO("playerbots", "[QUEST] %s abandons completed quest %u %s: no ender in sight at its hand-in point on %u visits, not taken again for %u hours",
+                bot->GetName().c_str(), questId, quest->GetTitle().c_str(), visits,
+                QuestEnderGonePolicy::GONE_HOLD_MS / (60 * 60 * 1000));
     return true;
 }
 
@@ -1448,7 +1469,9 @@ bool NewRpgBaseAction::QuestRetryWaiting(uint32 questId)
 {
     auto const& book = botAI->GetQuestRetries();
     auto const it = book.find(questId);
-    return it != book.end() && QuestRetryPolicy::Wait(it->second, getMSTime(), bot->GetZoneId(), bot->getLevel());
+    uint32 const now = getMSTime();
+    return it != book.end() && (QuestRetryPolicy::Wait(it->second, now, bot->GetZoneId(), bot->getLevel()) ||
+                                QuestEnderGonePolicy::Gone(it->second.goneAtMs, now));
 }
 
 bool NewRpgBaseAction::QuestWorkInReach()
@@ -2401,6 +2424,15 @@ std::once_flag indexOnce;
 // Written once under indexOnce, then read-only: quest ender entry -> its open-world, default-phase spawns.
 std::unordered_map<uint32, std::vector<EnderSpawn>> creatureSpawns;
 std::unordered_map<uint32, std::vector<EnderSpawn>> gameObjectSpawns;
+// BT-931 review: every spawn of a quest ender entry, any phase, any map (where it stands in the data, seen or not).
+struct SpawnPoint
+{
+    uint32 map;
+    float x;
+    float y;
+};
+std::unordered_map<uint32, std::vector<SpawnPoint>> creatureSpawnsAnyPhase;
+std::unordered_map<uint32, std::vector<SpawnPoint>> gameObjectSpawnsAnyPhase;
 
 using RpgSpawnIndex::EventSpawns;
 using RpgSpawnIndex::OpenWorld;
@@ -2414,11 +2446,14 @@ void Build()
     for (auto const& itr : sObjectMgr->GetAllCreatureData())
     {
         CreatureData const& data = itr.second;
-        // Phase-id and phase-group spawns are not reliably visible to a roaming bot (as the quest hub search).
-        if (!data.dbData || data.phaseid || data.phaseGroup || !OpenWorld(data.mapid))
+        if (!data.dbData)
             continue;
         QuestRelationBounds const enders = sObjectMgr->GetCreatureQuestInvolvedRelationBounds(data.id);
         if (enders.first == enders.second)
+            continue;
+        creatureSpawnsAnyPhase[data.id].push_back({data.mapid, data.posX, data.posY});
+        // Phase-id and phase-group spawns are not reliably visible to a roaming bot (as the quest hub search).
+        if (data.phaseid || data.phaseGroup || !OpenWorld(data.mapid))
             continue;
         EnderSpawn ender;
         ender.spawn = {itr.first, data.id, false, data.mapid, data.posX, data.posY, data.posZ};
@@ -2432,10 +2467,13 @@ void Build()
     for (auto const& itr : sObjectMgr->GetAllGameObjectData())
     {
         GameObjectData const& data = itr.second;
-        if (!data.dbData || data.phaseid || data.phaseGroup || !OpenWorld(data.mapid))
+        if (!data.dbData)
             continue;
         QuestRelationBounds const enders = sObjectMgr->GetGOQuestInvolvedRelationBounds(data.id);
         if (enders.first == enders.second)
+            continue;
+        gameObjectSpawnsAnyPhase[data.id].push_back({data.mapid, data.posX, data.posY});
+        if (data.phaseid || data.phaseGroup || !OpenWorld(data.mapid))
             continue;
         EnderSpawn ender;
         ender.spawn = {itr.first, data.id, true, data.mapid, data.posX, data.posY, data.posZ};
@@ -2502,6 +2540,30 @@ std::string EnderName(QuestHandInPolicy::Spawn const& spawn)
     }
     CreatureTemplate const* tmpl = sObjectMgr->GetCreatureTemplate(spawn.entry);
     return tmpl ? tmpl->Name : std::to_string(spawn.entry);
+}
+
+// BT-931 review: a spawn of one of the quest's enders (creature or object, any phase) stands within `yards` of (x, y) on
+// `map` in the data.
+bool SpawnNear(uint32 questId, uint32 map, float x, float y, float yards)
+{
+    std::call_once(indexOnce, Build);
+    auto near = [&](std::unordered_map<uint32, std::vector<SpawnPoint>> const& index, uint32 entry)
+    {
+        auto const spawns = index.find(entry);
+        if (spawns == index.end())
+            return false;
+        for (SpawnPoint const& spawn : spawns->second)
+            if (spawn.map == map && (spawn.x - x) * (spawn.x - x) + (spawn.y - y) * (spawn.y - y) <= yards * yards)
+                return true;
+        return false;
+    };
+    for (auto b = sObjectMgr->GetCreatureQuestInvolvedRelationReverseBounds(questId); b.first != b.second; ++b.first)
+        if (near(creatureSpawnsAnyPhase, b.first->second))
+            return true;
+    for (auto b = sObjectMgr->GetGOQuestInvolvedRelationReverseBounds(questId); b.first != b.second; ++b.first)
+        if (near(gameObjectSpawnsAnyPhase, b.first->second))
+            return true;
+    return false;
 }
 
 std::string ZoneName(uint32 zoneId)

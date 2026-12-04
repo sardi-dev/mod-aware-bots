@@ -706,7 +706,12 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
                 // or object the bot did not reach while standing still goes to the loop guard: the target is held near
                 // this spot (the errand search skips it, a due auction visit waits) and the bot pauses or recovers. An
                 // auction errand never takes the stuck teleport (owner rule), so it is passed as an auction trip.
-                if (target && !bot->isMoving() && target->GetMapId() == bot->GetMapId() &&
+                // Review of build 81: only a walk that got no nearer, by a bot that is not seated (eating or drinking),
+                // recovering or on a break.
+                if (target && target->GetMapId() == bot->GetMapId() &&
+                    LoopGuardPolicy::ErrandUnreached(errandData->startDist, bot->GetExactDist(target), bot->isMoving(),
+                                                     bot->IsSitState(), FoodRecovery::HoldPosition(botAI, bot),
+                                                     BotBreak::IsOnBreak(bot->GetGUIDLow())) &&
                     LoopGuardNote(LoopGuardPolicy::Kind::ErrandUnreached, WorldPosition(target),
                                   uint32(statusWanderNpcDuration), auctionErrand ? "auction-errand" : "errand",
                                   auctionErrand))
@@ -1478,8 +1483,10 @@ bool NewRpgWanderNpcAction::Execute(Event /*event*/)
         if (errand == Errand::Craft)
             BotCrafting::OnVisitChosen(bot);
         data.dwellMs = errand != Errand::None ? ErrandPolicy::DwellMs(errand, urand(0, 99)) : npcStayTime;
+        data.startDist = -1.0f;
         if (WorldObject* s = ObjectAccessor::GetWorldObject(*bot, npcOrGo))
         {
+            data.startDist = bot->GetExactDist(s);
             BotScenario::LogTarget(bot, "npc", s, s->GetPositionX(), s->GetPositionY(), s->GetPositionZ());
             if (sPlayerbotAIConfig->debugBotNames.count(bot->GetName()))
                 SF_LOG_DEBUG("playerbots", "[ERRAND] %s goes to %s (%s, %.0f yd), stays %u s", bot->GetName().c_str(),

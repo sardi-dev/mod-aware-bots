@@ -20,6 +20,8 @@ struct Failure
     uint32_t stuck = 0;
     // BT-931: visits to the quest's hand-in point that found no ender in sight (QuestEnderGonePolicy.h).
     uint32_t noEnderVisits = 0;
+    // BT-931 review: when the bot abandoned the quest for a gone ender (wall clock, 0 = never); the quest is held.
+    uint32_t goneAtMs = 0;
 };
 using Book = std::unordered_map<uint32_t, Failure>;
 
