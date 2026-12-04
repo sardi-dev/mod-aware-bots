@@ -233,15 +233,42 @@ inline char const* RecoveryName(Recovery recovery)
     return "pause";
 }
 
-// BT-925 review (build 81): an errand target counts as unreached only when the bot got no nearer to it over the
-// errand (ERRAND_PROGRESS_YARDS), stands still, and is not sitting, eating or drinking, or on a break: a bot that sat
-// down to eat (it stays seated until full) or took a break let the errand run out without ever trying the walk.
-constexpr float ERRAND_PROGRESS_YARDS = 5.0f;
+// BT-925 reviews (builds 81 and 82): when the errand time runs out before the bot reached its NPC or object, the target
+// counts as unreached when the bot is not sitting, eating or drinking, or on a break (a bot that sat down to eat stays
+// seated until full and let the errand run out without trying the walk), and either it stands beyond interaction range,
+// or its distance to the target has not shrunk by ERRAND_STRETCH_YARDS for ERRAND_STALL_MS (pacing in place). The first
+// review measured progress from the errand's start to its end, so a bot that walked 200 yd and then stuck in a navmesh
+// pocket 21 yd from the auctioneer (Koyith) showed progress and nothing was noted; the last stretch is what counts. The
+// distance is sampled on the errand's own updates (the errand action already reads it), on the quest clock, so time the
+// bot spends out of its activity share does not count as a stall.
+constexpr float ERRAND_STRETCH_YARDS = 2.0f;
+constexpr uint32_t ERRAND_STALL_MS = 30 * 1000;
 
-inline bool ErrandUnreached(float startDist, float nowDist, bool moving, bool sitting, bool recovering, bool onBreak)
+// One sample of the distance to the errand target at `clockMs`: `bestDist` is the nearest so far (-1 = none) and
+// `sinceMs` when it last shrank by ERRAND_STRETCH_YARDS.
+inline void NoteErrandDistance(float& bestDist, uint32_t& sinceMs, float dist, uint32_t clockMs)
 {
-    return startDist >= 0.0f && nowDist >= 0.0f && !moving && !sitting && !recovering && !onBreak &&
-           startDist - nowDist < ERRAND_PROGRESS_YARDS;
+    if (dist < 0.0f)
+        return;
+    if (bestDist < 0.0f || dist <= bestDist - ERRAND_STRETCH_YARDS)
+    {
+        bestDist = dist;
+        sinceMs = clockMs ? clockMs : 1;
+    }
+}
+
+// The distance has not shrunk for ERRAND_STALL_MS of the quest clock.
+inline bool ErrandStalled(float bestDist, uint32_t sinceMs, uint32_t clockMs)
+{
+    return bestDist >= 0.0f && sinceMs && uint32_t(clockMs - sinceMs) >= ERRAND_STALL_MS;
+}
+
+inline bool ErrandUnreached(bool lastStretchStalled, bool beyondReach, bool moving, bool sitting, bool recovering,
+                            bool onBreak)
+{
+    if (sitting || recovering || onBreak)
+        return false;
+    return lastStretchStalled || (beyondReach && !moving);
 }
 
 inline bool CountsForSpot(Kind kind)

@@ -55,9 +55,10 @@ struct NewRpgInfo
         uint32 dwellMs{0};
         uint32 nextGestureMs{0};
         uint8 errandsDone{0};
-        // BT-925 review: the bot's distance to npcOrGo when it was picked (-1 = unknown), to tell a walk that got
-        // nowhere from one that was cut short.
-        float startDist{-1.0f};
+        // BT-925 reviews: the nearest the bot has been to npcOrGo during the walk (-1 = no sample yet) and when that
+        // distance last shrank (quest clock), sampled on the errand's own updates (LoopGuardPolicy::NoteErrandDistance).
+        float stretchDist{-1.0f};
+        uint32 stretchSinceMs{0};
         // BT-778: a walk to a profession trainer outside the town (ProfessionTrainerPolicy.h): where, and since when.
         bool farActive{false};
         // One far walk per wander status: a trainer reached without a teacher there must not start the same walk again.

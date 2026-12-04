@@ -335,17 +335,52 @@ TEST(loop_guard_an_unreached_errand_target_is_held_near_the_spot_only)
     CHECK(again.holdMs == 2 * LoopGuardPolicy::HOLD_MS);
 }
 
-TEST(loop_guard_an_errand_counts_unreached_only_without_progress_and_not_seated_or_on_a_break)
+TEST(loop_guard_an_errand_that_walked_200_yd_then_stuck_21_yd_short_counts_unreached)
 {
-    // Koyith: 21 yd at the pick, 21 yd at the end, standing.
-    CHECK(LoopGuardPolicy::ErrandUnreached(21.0f, 21.0f, false, false, false, false));
-    // Got 30 yd nearer: the walk worked, the errand was cut short.
-    CHECK(!LoopGuardPolicy::ErrandUnreached(60.0f, 30.0f, false, false, false, false));
-    // Still walking, seated, eating or drinking, on a break: no loop.
-    CHECK(!LoopGuardPolicy::ErrandUnreached(21.0f, 21.0f, true, false, false, false));
-    CHECK(!LoopGuardPolicy::ErrandUnreached(21.0f, 21.0f, false, true, false, false));
-    CHECK(!LoopGuardPolicy::ErrandUnreached(21.0f, 21.0f, false, false, true, false));
-    CHECK(!LoopGuardPolicy::ErrandUnreached(21.0f, 21.0f, false, false, false, true));
-    // No distance at the pick: unknown, never counts.
-    CHECK(!LoopGuardPolicy::ErrandUnreached(-1.0f, 21.0f, false, false, false, false));
+    // Koyith (BT-925): picked the Undercity auctioneer 221 yd away, walked to 21 yd in about 30 s, then stood in a
+    // one-polygon pocket for the rest of the 300 s errand, moving=0.
+    float best = -1.0f;
+    uint32_t since = 0;
+    uint32_t clock = T0;
+    for (float d = 221.0f; d > 21.0f; d -= 20.0f, clock += 3000)
+        LoopGuardPolicy::NoteErrandDistance(best, since, d, clock);
+    LoopGuardPolicy::NoteErrandDistance(best, since, 21.0f, clock);
+    uint32_t const stuckAt = clock;
+    for (; clock < T0 + 300000; clock += 2000)
+        LoopGuardPolicy::NoteErrandDistance(best, since, 21.0f + float(clock % 3) * 0.3f, clock);
+    CHECK(best == 21.0f);
+    CHECK(since == stuckAt);
+    bool const stalled = LoopGuardPolicy::ErrandStalled(best, since, clock);
+    CHECK(stalled);
+    CHECK(LoopGuardPolicy::ErrandUnreached(stalled, true, false, false, false, false));
+    // The same while pacing in the pocket (moving, but never nearer).
+    CHECK(LoopGuardPolicy::ErrandUnreached(stalled, true, true, false, false, false));
+    // The first review's rule (start to end) saw 200 yd of progress here and noted nothing.
+    CHECK(221.0f - 21.0f >= 5.0f);
+}
+
+TEST(loop_guard_an_errand_still_closing_in_is_not_unreached)
+{
+    float best = -1.0f;
+    uint32_t since = 0;
+    LoopGuardPolicy::NoteErrandDistance(best, since, 90.0f, T0);
+    LoopGuardPolicy::NoteErrandDistance(best, since, 60.0f, T0 + 20000);
+    LoopGuardPolicy::NoteErrandDistance(best, since, 40.0f, T0 + 35000);
+    bool const stalled = LoopGuardPolicy::ErrandStalled(best, since, T0 + 50000);
+    CHECK(!stalled);
+    // Walking when the errand ran out: no loop.
+    CHECK(!LoopGuardPolicy::ErrandUnreached(stalled, true, true, false, false, false));
+    // Standing short of the target at the end counts.
+    CHECK(LoopGuardPolicy::ErrandUnreached(stalled, true, false, false, false, false));
+    // Within reach and not stalled: no loop.
+    CHECK(!LoopGuardPolicy::ErrandUnreached(stalled, false, false, false, false, false));
+    // No sample at all: never stalled.
+    CHECK(!LoopGuardPolicy::ErrandStalled(-1.0f, 0, T0 + 600000));
+}
+
+TEST(loop_guard_a_seated_eating_or_resting_bot_never_counts_an_errand_unreached)
+{
+    CHECK(!LoopGuardPolicy::ErrandUnreached(true, true, false, true, false, false));
+    CHECK(!LoopGuardPolicy::ErrandUnreached(true, true, false, false, true, false));
+    CHECK(!LoopGuardPolicy::ErrandUnreached(true, true, false, false, false, true));
 }
