@@ -54,16 +54,22 @@ constexpr StandSync MirrorStand(bool hasLeader, bool leaderSitting, bool idleTic
     return hasLeader || sitting ? StandSync::Stand : StandSync::Keep;
 }
 
-// A cast stands a seated bot up and ends its food or drink. While it recovers, only a cast that answers a fight (an
-// enemy, or an ally in combat) or raises a dead ally goes ahead; buffs, mounts and top-ups wait until it is full.
-constexpr bool CastAllowed(bool recovering, bool targetIsSelf, bool targetHostile, bool targetInCombat, bool targetDead)
+// A cast stands a seated bot up and ends its food or drink. While it recovers, only a cast that answers a fight goes
+// ahead; buffs, mounts and top ups wait until it is full. A cast answers a fight when a group member near the bot is in
+// combat, or when its aim is another unit that is an enemy, an ally in combat or a dead ally. The same rule serves a
+// unit cast, a ground cast sent through the unit cast (its aim is the unit at the spot) and a cast at x, y, z (its aim
+// is the bot's current target), so the action's own check and the cast never disagree.
+struct Aim
 {
-    return !recovering || (!targetIsSelf && (targetHostile || targetInCombat || targetDead));
+    bool other = false;
+    bool hostile = false;
+    bool inCombat = false;
+    bool dead = false;
+};
+constexpr bool CastAllowed(bool recovering, bool groupFighting, Aim aim)
+{
+    return !recovering || groupFighting || (aim.other && (aim.hostile || aim.inCombat || aim.dead));
 }
-
-// A cast at a spot (a ground area spell) has no unit to read; it answers a fight when a group member near the bot is
-// in combat, the same rule as an ally in combat for a unit cast.
-constexpr bool SpotCastAllowed(bool recovering, bool groupFighting) { return !recovering || groupFighting; }
 
 // A cast refused for food or drink holds the bot's next decision this long, so a refused action does not repeat on
 // every tick (0.1 s with a player leader) until the meal ends.

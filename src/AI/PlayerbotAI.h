@@ -254,6 +254,8 @@ public:
     bool DungeonRegroupDue();
     // Ticket 210: writes a [FOOD] line when a food or drink sit ended before the bot was full.
     void WatchFoodRecovery(bool recovering);
+    // Ticket 210: whether the bot's food or drink still holds it (FoodRecovery::HoldPosition), read once per AI tick.
+    bool IsFoodRecovering();
     // BT-250: ms left on a walk this bot launched itself (point or path move, out of combat, acting fully), else 0.
     int32 OwnWalkRemainingMs();
 
@@ -488,6 +490,8 @@ protected:
     uint32 _questClockMs = 1;
     // Ticket 210: the food or drink sit seen on the last full tick, to name a sit that ended early.
     FoodRecoveryPolicy::Watch _foodWatch;
+    // The tick's IsFoodRecovering reading: -1 unread; reset before and after each UpdateAIInternal.
+    int8 _foodRecoveringTick = -1;
     ChatHelper chatHelper;
     std::list<BotChatCommand> chatCommands;
     PacketHandlingHelper botOutgoingPacketHandlers;

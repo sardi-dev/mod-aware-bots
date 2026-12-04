@@ -63,13 +63,18 @@ TEST(stand_sync_leaves_a_recovering_bot_seated)
 
 TEST(casts_wait_for_food_unless_they_answer_a_fight)
 {
-    CHECK(CastAllowed(false, true, false, false, false));
-    CHECK(!CastAllowed(true, true, false, false, false));
-    CHECK(!CastAllowed(true, false, false, false, false));
-    CHECK(CastAllowed(true, false, true, false, false));
-    CHECK(CastAllowed(true, false, false, true, false));
-    CHECK(CastAllowed(true, false, false, false, true));
-    CHECK(!CastAllowed(true, true, true, true, false));
+    Aim const self{};
+    Aim const ally{ true, false, false, false };
+    Aim const enemy{ true, true, false, false };
+    Aim const fightingAlly{ true, false, true, false };
+    Aim const deadAlly{ true, false, false, true };
+    CHECK(CastAllowed(false, false, self));
+    CHECK(!CastAllowed(true, false, self));
+    CHECK(!CastAllowed(true, false, ally));
+    CHECK(CastAllowed(true, false, enemy));
+    CHECK(CastAllowed(true, false, fightingAlly));
+    CHECK(CastAllowed(true, false, deadAlly));
+    CHECK(!CastAllowed(true, false, Aim{ false, true, true, false }));
 }
 
 TEST(a_sit_cut_short_is_told_apart_from_a_full_one)
@@ -86,10 +91,16 @@ TEST(a_sit_cut_short_is_told_apart_from_a_full_one)
 }
 
 // Build 81 review: a ground cast at a pull went nowhere while the seated healer was not yet in combat itself.
-TEST(spot_casts_wait_for_food_unless_the_group_fights)
+// Build 82 review: Healing Rain sent through the unit cast (aimed at the bot) and a cast at x, y, z aimed at an enemy
+// were judged by different rules; one rule now serves every path.
+TEST(every_cast_path_follows_one_rule)
 {
-    CHECK(SpotCastAllowed(false, false));
-    CHECK(!SpotCastAllowed(true, false));
-    CHECK(SpotCastAllowed(true, true));
+    Aim const self{};
+    Aim const enemy{ true, true, false, false };
+    // A group fight near the bot: a self-aimed ground spell goes ahead.
+    CHECK(CastAllowed(true, true, self));
+    // A solo bot with an enemy as its target: allowed the same way for the unit cast and the cast at x, y, z.
+    CHECK(CastAllowed(true, false, enemy));
+    CHECK(!CastAllowed(true, false, self));
     CHECK(REFUSED_CAST_BACKOFF_MS >= 1000);
 }

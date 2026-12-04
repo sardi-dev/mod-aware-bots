@@ -57,9 +57,11 @@ inline bool HoldPosition(PlayerbotAI* ai, Player* bot) { return HoldPosition(ai,
 
 // The core sits a unit down when a food or drink aura lands and removes the aura when it stands, so a bot that is not
 // seated cannot be recovering; the aura scan only runs for a seated bot.
-inline bool Recovering(PlayerbotAI* ai, Player* bot) { return bot->IsSitState() && HoldPosition(ai, bot); }
+// The core sits a unit down when a food or drink aura lands and removes the aura when it stands, so a bot that is not
+// seated cannot be recovering. The reading is kept for the AI tick (PlayerbotAI::IsFoodRecovering).
+inline bool Recovering(PlayerbotAI* ai, Player* bot) { return bot->IsSitState() && ai->IsFoodRecovering(); }
 
-// Range around the bot in which a group member's fight counts for a spot cast.
+// Range around the bot in which a group member's fight counts.
 constexpr float GROUP_FIGHT_RANGE = 60.0f;
 
 inline bool GroupFighting(Player* bot)
@@ -77,22 +79,25 @@ inline bool GroupFighting(Player* bot)
     return false;
 }
 
-// Whether a cast at a spot may stand the bot up now (build 81 review: Healing Rain or an area spell at a pull).
-inline bool SpotCastAllowed(PlayerbotAI* ai, Player* bot)
+inline FoodRecoveryPolicy::Aim AimAt(Player* bot, Unit const* unit)
 {
-    if (!bot->IsSitState())
-        return true;
-    bool const recovering = Recovering(ai, bot);
-    return FoodRecoveryPolicy::SpotCastAllowed(recovering, recovering && GroupFighting(bot));
+    FoodRecoveryPolicy::Aim aim;
+    if (!unit || unit == bot || !unit->IsInWorld() || unit->FindMap() != bot->FindMap())
+        return aim;
+    aim.other = true;
+    aim.hostile = bot->IsHostileTo(unit);
+    aim.inCombat = unit->IsInCombat();
+    aim.dead = !unit->IsAlive();
+    return aim;
 }
 
-// Whether a cast at this target may stand the bot up now (ticket 210).
-inline bool CastAllowed(PlayerbotAI* ai, Player* bot, Unit const* target)
+// Whether a cast aimed at this unit may stand the bot up now (ticket 210). A ground spell passes the unit at its spot,
+// a cast at x, y, z the bot's current target.
+inline bool CastAllowed(PlayerbotAI* ai, Player* bot, Unit const* aim)
 {
-    if (!bot->IsSitState())
+    if (!Recovering(ai, bot))
         return true;
-    bool const self = !target || target == bot;
-    return FoodRecoveryPolicy::CastAllowed(Recovering(ai, bot), self, !self && bot->IsHostileTo(target),
-        !self && target->IsInCombat(), !self && !target->IsAlive());
+    FoodRecoveryPolicy::Aim const read = AimAt(bot, aim);
+    return FoodRecoveryPolicy::CastAllowed(true, false, read) || FoodRecoveryPolicy::CastAllowed(true, GroupFighting(bot), read);
 }
 }  // namespace FoodRecovery

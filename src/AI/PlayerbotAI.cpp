@@ -1632,7 +1632,9 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
     }
 
     // Update internal AI
+    _foodRecoveringTick = -1;
     UpdateAIInternal(elapsed, minimal);
+    _foodRecoveringTick = -1;
     yieldReactDelay();
     // BT-250: the next decision of a bot on its own walk comes just before the walk ends (MovementPacing.h).
     nextAICheckDelay = MovementPacing::CapToWalkEnd(nextAICheckDelay, OwnWalkRemainingMs());
@@ -2590,6 +2592,15 @@ void PlayerbotAI::AdoptMaster(Player* newMaster, Group* group)
         TellMaster("Hello, I follow you!");
     else
         TellMaster(!urand(0, 2) ? "Hello!" : "Hi!");
+}
+
+bool PlayerbotAI::IsFoodRecovering()
+{
+    if (!bot->IsSitState())
+        return false;
+    if (_foodRecoveringTick < 0)
+        _foodRecoveringTick = FoodRecovery::HoldPosition(this, bot) ? 1 : 0;
+    return _foodRecoveringTick == 1;
 }
 
 void PlayerbotAI::WatchFoodRecovery(bool recovering)
@@ -4371,8 +4382,9 @@ bool PlayerbotAI::CastSpell(uint32 spellId, Unit* target, Item* itemTarget)
         return false;
     }
 
-    // Ticket 210: standing up for a cast ends food or drink; while the bot recovers, only a cast that answers a fight or
-    // raises a dead ally stands it up (FoodRecoveryPolicy::CastAllowed).
+    // Ticket 210: standing up for a cast ends food or drink; while the bot recovers, only a cast that answers a fight (a
+    // group member near the bot in combat, or an aim that is an enemy, an ally in combat or a dead ally) stands it up.
+    // A ground spell sent through here is aimed at the unit at its spot (FoodRecoveryPolicy::CastAllowed).
     if (!FoodRecovery::CastAllowed(this, bot, target))
     {
         YieldThread(FoodRecoveryPolicy::REFUSED_CAST_BACKOFF_MS);
@@ -4656,9 +4668,9 @@ bool PlayerbotAI::CastSpell(uint32 spellId, float x, float y, float z, Item* ite
     if (bot->IsFlying() || bot->HasUnitState(UNIT_STATE_IN_FLIGHT))
         return false;
 
-    // Ticket 210: while the bot eats or drinks, a cast at a spot goes ahead only when a group member near it fights
-    // (Healing Rain, an area spell at a pull); otherwise it waits, and the refusal holds the next decision.
-    if (!FoodRecovery::SpotCastAllowed(this, bot))
+    // Ticket 210: a cast at a spot follows the same rule as a unit cast, aimed at the bot's current target, so the cast
+    // action's own check and this cast agree; a refusal holds the next decision.
+    if (!FoodRecovery::CastAllowed(this, bot, _aiObjectContext->GetValue<Unit*>("current target")->Get()))
     {
         YieldThread(FoodRecoveryPolicy::REFUSED_CAST_BACKOFF_MS);
         return false;
