@@ -58,6 +58,7 @@
 #include "LoopGuardPolicy.h"
 #include "QuestHandInPolicy.h"
 #include "QuestPoiHeight.h"  // BT-926
+#include "QuestEnderGonePolicy.h"  // BT-931
 #include "RoamPolicy.h"
 #include "PlaystylePolicy.h"
 #include "QuestLevelingPolicy.h"
@@ -1349,9 +1350,9 @@ bool NewRpgBaseAction::IsQuestCapableDoing(Quest const* quest)
 }
 
 // Mirrors WorldSession::HandleQuestLogRemoveQuest, including timed and item cleanup.
-bool NewRpgBaseAction::DropQuest(uint32 questId)
+bool NewRpgBaseAction::DropQuest(uint32 questId, bool evenComplete)
 {
-    if (bot->GetQuestStatus(questId) == QUEST_STATUS_COMPLETE)
+    if (!evenComplete && bot->GetQuestStatus(questId) == QUEST_STATUS_COMPLETE)
         return false;
 
     uint16 slot = 0;
@@ -1386,6 +1387,60 @@ bool NewRpgBaseAction::DropQuest(uint32 questId)
 
     botAI->GetRpgStatistic().questDropped++;
     QuestRetryPolicy::OnQuestEvent(botAI->GetQuestRetries(), questId, QuestRetryPolicy::QuestEvent::Dropped);
+    return true;
+}
+
+bool NewRpgBaseAction::QuestEnderInSight(uint32 questId)
+{
+    float const range = QuestEnderGonePolicy::ENDER_SIGHT_YARDS;
+    bool anyEnder = false;
+    for (auto b = sObjectMgr->GetCreatureQuestInvolvedRelationReverseBounds(questId); b.first != b.second; ++b.first)
+    {
+        anyEnder = true;
+        std::list<Creature*> found;
+        bot->GetCreatureListWithEntryInGrid(found, b.first->second, range);
+        for (Creature* creature : found)
+            if (creature && creature->IsInWorld() && bot->CanSeeOrDetect(creature, true))
+                return true;
+    }
+    for (auto b = sObjectMgr->GetGOQuestInvolvedRelationReverseBounds(questId); b.first != b.second; ++b.first)
+    {
+        anyEnder = true;
+        std::list<GameObject*> found;
+        bot->GetGameObjectListWithEntryInGrid(found, b.first->second, range);
+        for (GameObject* object : found)
+            if (object && object->IsInWorld() && bot->CanSeeOrDetect(object, true))
+                return true;
+    }
+    // A quest with no ender in the data is handed in some other way: never count it as gone.
+    return !anyEnder;
+}
+
+bool NewRpgBaseAction::NoteHandInPointVisit(uint32 questId, WorldPosition const& point)
+{
+    if (!sPlayerbotAIConfig->questAbandonGoneEnderEnable || point == WorldPosition() || point.GetMapId() != bot->GetMapId())
+        return false;
+    Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
+    if (!quest)
+        return false;
+    bool const complete = bot->GetQuestStatus(questId) == QUEST_STATUS_COMPLETE;
+    float const yards = bot->GetExactDist2d(point.GetPositionX(), point.GetPositionY());
+    if (!QuestEnderGonePolicy::EmptyVisit(complete, yards, QuestEnderInSight(questId)))
+        return false;
+    QuestRetryPolicy::Failure& failure = botAI->GetQuestRetries()[questId];
+    bool const exempt = QuestEnderGonePolicy::Exempt(quest->GetRequiredClasses(), quest->GetRequiredSkill());
+    bool const abandon = QuestEnderGonePolicy::NoteEmptyVisit(failure.noEnderVisits, exempt);
+    uint32 const visits = failure.noEnderVisits;
+    SF_LOG_INFO("playerbots", "[QUEST] %s stands at the hand-in point of %u %s and sees no ender (visit %u of %u%s) map=%u pos=(%.1f,%.1f,%.1f)",
+                bot->GetName().c_str(), questId, quest->GetTitle().c_str(), visits, QuestEnderGonePolicy::VISITS_TO_ABANDON,
+                exempt ? ", class or profession quest: kept" : "", bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(),
+                bot->GetPositionZ());
+    if (!abandon || !DropQuest(questId, true))
+        return false;
+    botAI->GetQuestRetries().erase(questId);
+    botAI->GetRpgStatistic().questAbandoned++;
+    SF_LOG_INFO("playerbots", "[QUEST] %s abandons completed quest %u %s: no ender in sight at its hand-in point on %u visits",
+                bot->GetName().c_str(), questId, quest->GetTitle().c_str(), visits);
     return true;
 }
 
@@ -2719,6 +2774,9 @@ uint32 NewRpgBaseAction::FailQuestWorkStoodStill()
         SF_LOG_INFO("playerbots", "[QUEST] %s gives up the walk to the %s of %u %s: %s, failed tries %u%s",
                     bot->GetName().c_str(), complete ? "hand-in point" : "objective", questId,
                     quest ? quest->GetTitle().c_str() : "", why, tries, QuestTripDiagnostics(data->pos).c_str());
+        // BT-931: it stood still on the hand-in point itself (Gilneas 14098: on the point, the ender phased away).
+        if (complete && data->objectiveIdx == -1 && NoteHandInPointVisit(questId, data->pos))
+            return questId;
         if (abandon && bot->GetQuestStatus(questId) == QUEST_STATUS_INCOMPLETE && DropQuest(questId))
         {
             botAI->GetRpgStatistic().questAbandoned++;

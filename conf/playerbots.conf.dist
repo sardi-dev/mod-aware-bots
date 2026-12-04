@@ -1807,6 +1807,15 @@ AiPlayerbot.WalkLoopGuardEnable = 1
 #    Default: 1
 AiPlayerbot.QuestSpotEscalateEnable = 1
 
+# BT-931 (fork only, owner decision 2026-12-04): a bot that stood at the hand-in point of its completed quest (within
+# 15 yd, the walk there done) and saw no creature or object that ends the quest within 60 yd, alive or dead, counts an
+# empty visit; on the third it abandons the quest like a player would ("[QUEST] ... abandons completed quest ...").
+# An ender that is only far away never counts (the bot never stood at the point), class and profession quests are
+# kept, and a hand-in or any progress clears the count. Build 80: three Gilneas bots stood on the hand-in point of
+# 14098 171 times in all, its ender only in a phase they had left.
+#    Default: 1
+AiPlayerbot.QuestAbandonGoneEnderEnable = 1
+
 # BT-791 (fork only): a far hand-in trip (AiPlayerbot.QuestFarHandInYards or more, or to another continent) starts only
 # when a flight path the bot already knows covers it: a known taxi node within 400 yd of the ender, a known node it can
 # start from (within 1,500 yd of the bot, or up to 2,000 yd away on the straight way to the ender) and known nodes joining

@@ -18,6 +18,8 @@ struct Failure
     // BT-381: how often the work on this quest failed because the bot could not get anywhere (stuck on the way, stood
     // still). Cleared with the entry when the quest advances or is handed in.
     uint32_t stuck = 0;
+    // BT-931: visits to the quest's hand-in point that found no ender in sight (QuestEnderGonePolicy.h).
+    uint32_t noEnderVisits = 0;
 };
 using Book = std::unordered_map<uint32_t, Failure>;
 

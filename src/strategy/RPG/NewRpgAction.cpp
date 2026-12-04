@@ -1845,8 +1845,9 @@ bool NewRpgDoQuestAction::DoCompletedQuest(NewRpgInfo::DoQuest& data)
 
     if (botAI->GetQuestClockMs() - data.lastReachPOI >= poiStayTime)
     {
-        // A complete quest is retried later and is never abandoned here.
+        // A complete quest is retried later; BT-931: after three visits that found no ender in sight it is abandoned.
         QuestRetryPolicy::RecordFailure(botAI->GetQuestRetries()[questId], getMSTime(), bot->GetZoneId(), bot->getLevel(), true);
+        NoteHandInPointVisit(questId, data.pos);
         botAI->GetRpgInfo().ChangeToIdle();
         return true;
     }

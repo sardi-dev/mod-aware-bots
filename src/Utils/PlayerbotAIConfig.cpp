@@ -265,6 +265,8 @@ bool PlayerbotAIConfig::Initialize()
     walkLoopGuardEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.WalkLoopGuardEnable", true);
     // BT-924: fork-only (AC has no hand-in trips). Default on, in code and conf.dist.
     questSpotEscalateEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.QuestSpotEscalateEnable", true);
+    // BT-931: fork-only (owner decision 2026-12-04). Default on, in code and conf.dist.
+    questAbandonGoneEnderEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.QuestAbandonGoneEnderEnable", true);
     // BT-791: fork-only (AC has no hand-in trips). Off until the owner decides on the build 72 numbers.
     questFarTripsNeedFlightPath = sConfigMgr->GetBoolDefault("AiPlayerbot.QuestFarTripsNeedFlightPath", false);
 

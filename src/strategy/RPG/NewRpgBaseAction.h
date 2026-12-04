@@ -75,7 +75,11 @@ protected:
     bool AcceptQuest(Quest const* quest, BotGuid guid);
     bool TurnInQuest(Quest const* quest, BotGuid guid);
     bool OrganizeQuestLog();
-    bool DropQuest(uint32 questId);
+    bool DropQuest(uint32 questId, bool evenComplete = false);
+    // BT-931: a creature or object that ends the quest is in the bot's sight near it (alive or dead).
+    bool QuestEnderInSight(uint32 questId);
+    // BT-931: the bot stood at the hand-in point `point` of its completed quest; true when it abandoned the quest.
+    bool NoteHandInPointVisit(uint32 questId, WorldPosition const& point);
     bool QuestRetryWaiting(uint32 questId);
     bool GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector<POIInfo>& poiInfo, bool toComplete = false);
     /// BT-210: start (or resume) the one trip to the nearest ender spawn of a rewardable quest on this continent and
