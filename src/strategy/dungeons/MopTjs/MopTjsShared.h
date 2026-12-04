@@ -68,7 +68,9 @@ constexpr uint32 NPC_CORRUPT_LIVING_WATER = 56511;
 constexpr uint32 NPC_CORRUPT_DROPLET = 62358;
 // BT-874: the three droplets a dying Corrupt Living Water summons are entry 56658 (spell 106762, build 77 run), not 62358.
 constexpr uint32 NPC_CORRUPT_DROPLET_DEATH = 56658;
-constexpr float LIVING_WATER_RANGE = 60.0f;  // the four fountains are 25-29 yd from Mari; the group stands south of him
+// BT-906: the group stands at its leader on the north pool floor (1056, -2517), 62 to 65 yd from the first two fountains
+// (1059.9, -2581.7) and (1023.3, -2569.7); 60 yd missed a water that had just spawned. The room is about 100 yd across.
+constexpr float LIVING_WATER_RANGE = 100.0f;
 constexpr float LIVING_WATER_RANGED_DIST = 15.0f;  // a ranged bot out of sight closes to this, then casts
 
 inline MopDungeon::WaveSpec YulonSwitch()

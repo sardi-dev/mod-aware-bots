@@ -17,6 +17,7 @@
 
 #include "CcDutyTargetValue.h"
 #include "PlayerbotAI.h"
+#include "InstanceStrategyPolicy.h"
 #include "TradeChatter.h"
 
 #include <mutex>
@@ -607,6 +608,7 @@ int32 PlayerbotAI::GetGroupSlotIndex(Player* player)
 // names, strategy/Engine.cpp:357-372). AC never hits that case - all its names are registered.
 void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
 {
+    instanceStrategyMapId = mapId;
     static const std::vector<std::string> allInstanceStrategies =
     {
         "tbc-shattered-halls", "tbc-steamvault", "tbc-botanica", "tbc-arcatraz", "tbc-black-morass",
@@ -722,10 +724,17 @@ void PlayerbotAI::ApplyInstanceStrategies(uint32 mapId, bool tellMaster)
 
     // fork-only guard (see the header comment)
     if (!_aiObjectContext->GetSupportedStrategies().count(strategyName))
+    {
+        SF_LOG_INFO("playerbots", "[INSTANCE] %s on map %u: strategy %s is not registered", bot->GetName().c_str(), mapId,
+                    strategyName.c_str());
         return;
+    }
 
     _engines[BOT_STATE_COMBAT]->addStrategy(strategyName);
     _engines[BOT_STATE_NON_COMBAT]->addStrategy(strategyName);
+    // BT-906: one line per map change, so a run shows which bots got their dungeon strategy and when.
+    SF_LOG_INFO("playerbots", "[INSTANCE] %s on map %u: strategy %s applied", bot->GetName().c_str(), mapId,
+                strategyName.c_str());
 
     if (tellMaster && !strategyName.empty())
     {
@@ -1706,6 +1715,10 @@ void PlayerbotAI::UpdateAIInternal([[maybe_unused]] uint32 elapsed, bool minimal
 {
     if (bot->IsBeingTeleported() || !bot->IsInWorld())
         return;
+
+    // BT-906: a map change that no HandleTeleportAck finished (the dungeon finder finishes a bot's teleport in the core).
+    if (InstanceStrategyPolicy::Due(sPlayerbotAIConfig->applyInstanceStrategies, instanceStrategyMapId, bot->GetMapId()))
+        ApplyInstanceStrategies(bot->GetMapId());
 
     // BT-699: one serial per tick across all map threads, skipping 0 (the "no tick" value) when the counter wraps.
     static std::atomic<uint32> s_aiTickSerial{0};

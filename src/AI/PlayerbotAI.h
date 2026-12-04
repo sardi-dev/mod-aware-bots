@@ -219,6 +219,8 @@ public:
     CrowdControlMarkPolicy::State ccMarkState;
     // The Temple of the Jade Serpent strategy's holds and log gaps (see MopTjsState.h).
     MopTjsState::State tjs;
+    // BT-906: the map the instance strategies were last chosen for (InstanceStrategyPolicy.h).
+    uint32 instanceStrategyMapId = 0xFFFFFFFFu;
     // BT-292: the tank's last danger reading (TankDangerPolicy::Level) and when it was taken, read by its healers.
     uint8 tankDanger = 0;
     uint32 tankDangerAtMs = 0;
