@@ -104,6 +104,7 @@ uint8 InterruptPriority(uint32 spellId)
         case SPELL_SPIRIT_GALE:        // 122k + a 20 s damaging gale
             return 2;
         case SPELL_HEAL:               // Whitemane healing herself / Durand
+        case SPELL_HEAL_NORMAL:
             return 3;
         case SPELL_HOLY_SMITE:
             return 4;

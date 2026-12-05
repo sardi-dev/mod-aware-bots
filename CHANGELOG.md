@@ -360,6 +360,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Bots interrupt normal Whitemane's Heal** (2026-12-05)
+  - Summary: the Scarlet Monastery strategy's interrupt list also names Heal 12039 (`SPELL_HEAL_NORMAL`), which normal
+    High Inquisitor Whitemane casts after Durand is raised; heroic keeps 36678.
+  - Why: the core gave normal Whitemane her own heal (it used the heroic one), so the bots would have let it through.
 - **Build 82 review fixes: errand windows, food reading, spot cast aim** (2026-12-05)
   - Summary: (1) An unreached errand is judged by windows of 30 s of play (`LoopGuardPolicy::ErrandStretch`,
     `NoteErrandDistance`): each window compares its own start and end distance, so a detour that goes away and comes
