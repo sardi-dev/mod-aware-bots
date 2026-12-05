@@ -1789,8 +1789,9 @@ AiPlayerbot.DockApproachEnable = 1
 # teleport to its goal when no real player can see it and its task is no quest or auction trip (action=unstuck-teleport),
 # else it steps aside to a reachable point 10 to 20 yd away (action=step-aside).
 # BT-925: a town errand (BT-253: auctioneer, mailbox, vendor, trainer and the rest) whose NPC or object the bot did not
-# reach in the errand's time goes to the guard too when the bot is not seated, eating or drinking, or on a break, and
-# either stands beyond interaction range or got no nearer to it (2 yd) over the last 30 seconds of play of its walk (kind=errand-unreached): the target is held
+# reach in the errand's time goes to the guard too when the errand is at least 30 seconds old, the bot is not seated,
+# eating or drinking, or on a break, and either stands beyond interaction range or got less than 2 yd nearer to it in
+# the last 30 seconds of play of its walk (kind=errand-unreached): the target is held
 # near that spot (the errand search skips it, a due auction visit waits) and the bot pauses or recovers; an auction
 # errand never takes the stuck teleport. Build 80: one bot gave up the Undercity auctioneer 21 yd away 18 times in 15
 # hours from a pocket of the navmesh, its visit due again minutes after each give-up.

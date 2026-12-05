@@ -72,7 +72,8 @@ bool OneVsOneAction::CastKitSpell(OneVsOneGlue::Decision const& d)
             sServerFacade->SetFacingTo(bot, d.enemy, true);
             return botAI->CastSpell(k.spellId, bot);
         case OneVsOne::Aim::GROUND:
-            return botAI->CastSpell(k.spellId, d.enemy->GetPositionX(), d.enemy->GetPositionY(), d.enemy->GetPositionZ());
+            return botAI->CastSpell(k.spellId, d.enemy->GetPositionX(), d.enemy->GetPositionY(), d.enemy->GetPositionZ(),
+                                    nullptr, d.enemy);
     }
     return false;
 }

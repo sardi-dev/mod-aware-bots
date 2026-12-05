@@ -360,6 +360,19 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Build 82 review fixes: errand windows, food reading, spot cast aim** (2026-12-05)
+  - Summary: (1) An unreached errand is judged by windows of 30 s of play (`LoopGuardPolicy::ErrandStretch`,
+    `NoteErrandDistance`): each window compares its own start and end distance, so a detour that goes away and comes
+    back nearer is progress, and a gap of more than two windows between samples (a quest giver on the way) gives no
+    verdict; an errand younger than 30 s is never judged (`ErrandOldEnough`). (2) The food and drink reading is kept
+    only inside the AI tick and read again after the tick's action (`PlayerbotAI::_inAITick`); outside the tick it is
+    taken fresh. (3) The cast at x, y, z takes the unit it answers from its caller (`OneVsOneAction` passes its enemy),
+    else the current target, and a dead enemy no longer counts as a fight for an eating bot (`FoodRecovery::AimAt`).
+  - Why: Step 4b review of the build 82 diff: (1) the nearest-ever distance flagged a bot that walked around a ramp or
+    took a quest giver detour, and an errand picked a moment before the status ran out was held without a try; (2) a
+    bot whose seated reading was taken before it started eating in the same tick was stood up at once by the stand
+    sync, the ticket 210 loop; (3) a one-versus-one ground cast was checked against the wrong unit, and a corpse left
+    as the current target let any spot cast stand an eating bot up.
 - **The `.botscenario teleport` reason and the group difficulty step cover raids (BT-881)** (2026-12-04)
   - Summary: `TeleportFailReason` and `AlignGroupDifficulty` in `BotScenario.cpp` tested `MapEntry::IsDungeon()`, which in this core is true for five player dungeons only, so on a raid map every refusal read `unknown(not-an-instance-gate)` and the bot's raid difficulty was never set to the group's. The map type tests are now `TeleportGatePolicy::HasInstanceGates` (dungeon, raid, scenario: the maps `MapManager::CanPlayerEnter` checks) and `TakesGroupDifficulty` (dungeon, raid), with tests in `tests/test_teleport_gate_policy.cpp`. The raid group gate in the reason no longer requires a Mists of Pandaria raid, as the core checks every raid.
   - Why: The Terrace of Endless Spring smoke test of 2026-12-04 07:15: four GM summons and four scenario teleports into map 996 were refused, and the reason named no gate. The gate was the core's five instance entries per hour, shared by the four test bots on one account (the core change that lifts it for bot sessions is separate); with this fix such a refusal reads `too-many-instances-per-hour`.

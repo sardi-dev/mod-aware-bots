@@ -1633,7 +1633,9 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
 
     // Update internal AI
     _foodRecoveringTick = -1;
+    _inAITick = true;
     UpdateAIInternal(elapsed, minimal);
+    _inAITick = false;
     _foodRecoveringTick = -1;
     yieldReactDelay();
     // BT-250: the next decision of a bot on its own walk comes just before the walk ends (MovementPacing.h).
@@ -2598,6 +2600,9 @@ bool PlayerbotAI::IsFoodRecovering()
 {
     if (!bot->IsSitState())
         return false;
+    // Outside the AI tick (packet handlers, hooks) the reading is taken fresh.
+    if (!_inAITick)
+        return FoodRecovery::HoldPosition(this, bot);
     if (_foodRecoveringTick < 0)
         _foodRecoveringTick = FoodRecovery::HoldPosition(this, bot) ? 1 : 0;
     return _foodRecoveringTick == 1;
@@ -2728,6 +2733,8 @@ void PlayerbotAI::DoNextAction(bool min)
         bot->SetStandState(UNIT_STAND_STATE_STAND);
     bool minimal = !AllowActivity() && !regroup;
     _currentEngine->DoNextAction(nullptr, 0, (minimal || (min && !regroup)));
+    // The action may have started food or drink (or ended it): the stand sync below reads it again.
+    _foodRecoveringTick = -1;
 
     if (minimal)
     {
@@ -4633,7 +4640,7 @@ bool PlayerbotAI::CastSpellOnCorpse(uint32 spellId, Corpse* corpse)
     return true;
 }
 
-bool PlayerbotAI::CastSpell(uint32 spellId, float x, float y, float z, Item* itemTarget)
+bool PlayerbotAI::CastSpell(uint32 spellId, float x, float y, float z, Item* itemTarget, Unit const* aim)
 {
     if (!spellId)
         return false;
@@ -4668,9 +4675,9 @@ bool PlayerbotAI::CastSpell(uint32 spellId, float x, float y, float z, Item* ite
     if (bot->IsFlying() || bot->HasUnitState(UNIT_STATE_IN_FLIGHT))
         return false;
 
-    // Ticket 210: a cast at a spot follows the same rule as a unit cast, aimed at the bot's current target, so the cast
-    // action's own check and this cast agree; a refusal holds the next decision.
-    if (!FoodRecovery::CastAllowed(this, bot, _aiObjectContext->GetValue<Unit*>("current target")->Get()))
+    // Ticket 210: a cast at a spot follows the same rule as a unit cast, aimed at the unit the caller names or else the
+    // bot's current target; a refusal holds the next decision.
+    if (!FoodRecovery::CastAllowed(this, bot, aim ? aim : _aiObjectContext->GetValue<Unit*>("current target")->Get()))
     {
         YieldThread(FoodRecoveryPolicy::REFUSED_CAST_BACKOFF_MS);
         return false;

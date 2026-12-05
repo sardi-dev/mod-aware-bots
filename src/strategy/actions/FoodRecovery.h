@@ -56,8 +56,6 @@ inline bool HoldPosition(PlayerbotAI* ai, Player* bot, FoodRecoveryPolicy::Auras
 inline bool HoldPosition(PlayerbotAI* ai, Player* bot) { return HoldPosition(ai, bot, ReadAuras(bot)); }
 
 // The core sits a unit down when a food or drink aura lands and removes the aura when it stands, so a bot that is not
-// seated cannot be recovering; the aura scan only runs for a seated bot.
-// The core sits a unit down when a food or drink aura lands and removes the aura when it stands, so a bot that is not
 // seated cannot be recovering. The reading is kept for the AI tick (PlayerbotAI::IsFoodRecovering).
 inline bool Recovering(PlayerbotAI* ai, Player* bot) { return bot->IsSitState() && ai->IsFoodRecovering(); }
 
@@ -84,15 +82,18 @@ inline FoodRecoveryPolicy::Aim AimAt(Player* bot, Unit const* unit)
     FoodRecoveryPolicy::Aim aim;
     if (!unit || unit == bot || !unit->IsInWorld() || unit->FindMap() != bot->FindMap())
         return aim;
+    // A dead enemy (a corpse left as the current target) answers no fight; a dead ally waits for a raise.
+    bool const enemy = bot->IsHostileTo(unit);
+    bool const alive = unit->IsAlive();
     aim.other = true;
-    aim.hostile = bot->IsHostileTo(unit);
+    aim.hostile = enemy && alive;
     aim.inCombat = unit->IsInCombat();
-    aim.dead = !unit->IsAlive();
+    aim.dead = !enemy && !alive;
     return aim;
 }
 
 // Whether a cast aimed at this unit may stand the bot up now (ticket 210). A ground spell passes the unit at its spot,
-// a cast at x, y, z the bot's current target.
+// a cast at x, y, z the unit its caller names or the bot's current target.
 inline bool CastAllowed(PlayerbotAI* ai, Player* bot, Unit const* aim)
 {
     if (!Recovering(ai, bot))

@@ -410,7 +410,8 @@ public:
     // from its body. The core checks no range for a corpse target: the caller keeps the bot in range.
     bool CastSpellOnCorpse(std::string const name, Corpse* corpse);
     bool CastSpellOnCorpse(uint32 spellId, Corpse* corpse);
-    bool CastSpell(uint32 spellId, float x, float y, float z, Item* itemTarget = nullptr);
+    // `aim` is the unit the spot cast answers (ticket 210 food rule); without one, the bot's current target.
+    bool CastSpell(uint32 spellId, float x, float y, float z, Item* itemTarget = nullptr, Unit const* aim = nullptr);
     // #581 (AC PlayerbotAI.h:526-527): cast from a vehicle seat (IoC siege engines, demolishers, cannons).
     bool CanCastVehicleSpell(uint32 spellId, Unit* target);
     bool CastVehicleSpell(uint32 spellId, Unit* target);
@@ -490,8 +491,10 @@ protected:
     uint32 _questClockMs = 1;
     // Ticket 210: the food or drink sit seen on the last full tick, to name a sit that ended early.
     FoodRecoveryPolicy::Watch _foodWatch;
-    // The tick's IsFoodRecovering reading: -1 unread; reset before and after each UpdateAIInternal.
+    // The tick's IsFoodRecovering reading: -1 unread; reset before and after each UpdateAIInternal and after its action.
     int8 _foodRecoveringTick = -1;
+    // Inside UpdateAIInternal: only there is the food reading kept.
+    bool _inAITick = false;
     ChatHelper chatHelper;
     std::list<BotChatCommand> chatCommands;
     PacketHandlingHelper botOutgoingPacketHandlers;

@@ -234,41 +234,74 @@ inline char const* RecoveryName(Recovery recovery)
 }
 
 // BT-925 reviews (builds 81 and 82): when the errand time runs out before the bot reached its NPC or object, the target
-// counts as unreached when the bot is not sitting, eating or drinking, or on a break (a bot that sat down to eat stays
-// seated until full and let the errand run out without trying the walk), and either it stands beyond interaction range,
-// or its distance to the target has not shrunk by ERRAND_STRETCH_YARDS for ERRAND_STALL_MS (pacing in place). The first
+// counts as unreached when the errand is at least ERRAND_STALL_MS old (an errand picked just before the status ran out
+// was never tried), the bot is not sitting, eating or drinking, or on a break (a bot that sat down to eat stays seated
+// until full and let the errand run out without trying the walk), and either it stands beyond interaction range, or its
+// last full window of ERRAND_STALL_MS brought it less than ERRAND_STRETCH_YARDS nearer (pacing in place). The first
 // review measured progress from the errand's start to its end, so a bot that walked 200 yd and then stuck in a navmesh
-// pocket 21 yd from the auctioneer (Koyith) showed progress and nothing was noted; the last stretch is what counts. The
-// distance is sampled on the errand's own updates (the errand action already reads it), on the quest clock, so time the
-// bot spends out of its activity share does not count as a stall.
+// pocket 21 yd from the auctioneer (Koyith) showed progress and nothing was noted; the last stretch is what counts. A
+// window compares its own start and end, so a detour that goes away and comes back nearer is progress. The distance is
+// sampled on the errand's own updates (the errand action already reads it), on the quest clock, so time the bot spends
+// out of its activity share does not count as a stall; a gap of more than two windows between samples (a quest giver
+// on the way) gives no verdict.
 constexpr float ERRAND_STRETCH_YARDS = 2.0f;
 constexpr uint32_t ERRAND_STALL_MS = 30 * 1000;
 
-// One sample of the distance to the errand target at `clockMs`: `bestDist` is the nearest so far (-1 = none) and
-// `sinceMs` when it last shrank by ERRAND_STRETCH_YARDS.
-inline void NoteErrandDistance(float& bestDist, uint32_t& sinceMs, float dist, uint32_t clockMs)
+struct ErrandStretch
 {
-    if (dist < 0.0f)
-        return;
-    if (bestDist < 0.0f || dist <= bestDist - ERRAND_STRETCH_YARDS)
+    uint32_t pickedMs = 0;       // quest clock when the errand was picked (0 = not started)
+    float windowDist = -1.0f;    // distance at the start of the current window (-1 = no sample)
+    uint32_t windowStartMs = 0;
+    bool stalled = false;        // verdict of the last full window
+};
+
+inline uint32_t ErrandClock(uint32_t clockMs) { return clockMs ? clockMs : 1; }
+
+// A new errand: its pick time and first distance (-1 when the target is not in sight yet).
+inline void StartErrandStretch(ErrandStretch& stretch, float dist, uint32_t clockMs)
+{
+    stretch = ErrandStretch();
+    stretch.pickedMs = ErrandClock(clockMs);
+    if (dist >= 0.0f)
     {
-        bestDist = dist;
-        sinceMs = clockMs ? clockMs : 1;
+        stretch.windowDist = dist;
+        stretch.windowStartMs = stretch.pickedMs;
     }
 }
 
-// The distance has not shrunk for ERRAND_STALL_MS of the quest clock.
-inline bool ErrandStalled(float bestDist, uint32_t sinceMs, uint32_t clockMs)
+// One sample of the distance to the errand target at `clockMs`; a full window gives its verdict and starts the next.
+inline void NoteErrandDistance(ErrandStretch& stretch, float dist, uint32_t clockMs)
 {
-    return bestDist >= 0.0f && sinceMs && uint32_t(clockMs - sinceMs) >= ERRAND_STALL_MS;
+    if (dist < 0.0f)
+        return;
+    uint32_t const now = ErrandClock(clockMs);
+    if (!stretch.pickedMs)
+        stretch.pickedMs = now;
+    if (stretch.windowDist < 0.0f || !stretch.windowStartMs)
+    {
+        stretch.windowDist = dist;
+        stretch.windowStartMs = now;
+        return;
+    }
+    uint32_t const span = now - stretch.windowStartMs;
+    if (span < ERRAND_STALL_MS)
+        return;
+    stretch.stalled = span <= 2 * ERRAND_STALL_MS && stretch.windowDist - dist < ERRAND_STRETCH_YARDS;
+    stretch.windowDist = dist;
+    stretch.windowStartMs = now;
 }
 
-inline bool ErrandUnreached(bool lastStretchStalled, bool beyondReach, bool moving, bool sitting, bool recovering,
-                            bool onBreak)
+inline bool ErrandOldEnough(ErrandStretch const& stretch, uint32_t clockMs)
 {
-    if (sitting || recovering || onBreak)
+    return stretch.pickedMs && uint32_t(ErrandClock(clockMs) - stretch.pickedMs) >= ERRAND_STALL_MS;
+}
+
+inline bool ErrandUnreached(bool oldEnough, bool lastWindowStalled, bool beyondReach, bool moving, bool sitting,
+                            bool recovering, bool onBreak)
+{
+    if (!oldEnough || sitting || recovering || onBreak)
         return false;
-    return lastStretchStalled || (beyondReach && !moving);
+    return lastWindowStalled || (beyondReach && !moving);
 }
 
 inline bool CountsForSpot(Kind kind)

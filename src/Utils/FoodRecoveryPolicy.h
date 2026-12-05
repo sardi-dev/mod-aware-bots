@@ -56,9 +56,9 @@ constexpr StandSync MirrorStand(bool hasLeader, bool leaderSitting, bool idleTic
 
 // A cast stands a seated bot up and ends its food or drink. While it recovers, only a cast that answers a fight goes
 // ahead; buffs, mounts and top ups wait until it is full. A cast answers a fight when a group member near the bot is in
-// combat, or when its aim is another unit that is an enemy, an ally in combat or a dead ally. The same rule serves a
+// combat, or when its aim is another unit that is a living enemy, an ally in combat or a dead ally. The same rule serves a
 // unit cast, a ground cast sent through the unit cast (its aim is the unit at the spot) and a cast at x, y, z (its aim
-// is the bot's current target), so the action's own check and the cast never disagree.
+// is the unit its caller names, else the bot's current target).
 struct Aim
 {
     bool other = false;

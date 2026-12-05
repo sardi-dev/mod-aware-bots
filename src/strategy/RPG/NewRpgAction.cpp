@@ -706,14 +706,14 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
                 // or object the bot did not reach while standing still goes to the loop guard: the target is held near
                 // this spot (the errand search skips it, a due auction visit waits) and the bot pauses or recovers. An
                 // auction errand never takes the stuck teleport (owner rule), so it is passed as an auction trip.
-                // Reviews of builds 81 and 82: a bot that is not seated (eating or drinking), recovering or on a break,
-                // and either stands beyond interaction range or got no nearer over the last stretch of its walk.
+                // Reviews of builds 81 and 82: an errand at least 30 s old, a bot that is not seated (eating or drinking),
+                // recovering or on a break, and either stands beyond interaction range or got no nearer over the last
+                // window of its walk.
                 Object* reach = target ? ObjectAccessor::GetWorldObject(*bot, errandData->npcOrGo) : nullptr;
                 if (target && target->GetMapId() == bot->GetMapId() &&
                     LoopGuardPolicy::ErrandUnreached(
-                        LoopGuardPolicy::ErrandStalled(errandData->stretchDist, errandData->stretchSinceMs,
-                                                       botAI->GetQuestClockMs()),
-                        !reach || !IsWithinInteractionDist(reach), bot->isMoving(), bot->IsSitState(),
+                        LoopGuardPolicy::ErrandOldEnough(errandData->stretch, botAI->GetQuestClockMs()),
+                        errandData->stretch.stalled, !reach || !IsWithinInteractionDist(reach), bot->isMoving(), bot->IsSitState(),
                         FoodRecovery::HoldPosition(botAI, bot), BotBreak::IsOnBreak(bot->GetGUIDLow())) &&
                     LoopGuardNote(LoopGuardPolicy::Kind::ErrandUnreached, WorldPosition(target),
                                   uint32(statusWanderNpcDuration), auctionErrand ? "auction-errand" : "errand",
@@ -1486,12 +1486,10 @@ bool NewRpgWanderNpcAction::Execute(Event /*event*/)
         if (errand == Errand::Craft)
             BotCrafting::OnVisitChosen(bot);
         data.dwellMs = errand != Errand::None ? ErrandPolicy::DwellMs(errand, urand(0, 99)) : npcStayTime;
-        data.stretchDist = -1.0f;
-        data.stretchSinceMs = 0;
-        if (WorldObject* s = ObjectAccessor::GetWorldObject(*bot, npcOrGo))
+        WorldObject* s = ObjectAccessor::GetWorldObject(*bot, npcOrGo);
+        LoopGuardPolicy::StartErrandStretch(data.stretch, s ? bot->GetExactDist(s) : -1.0f, botAI->GetQuestClockMs());
+        if (s)
         {
-            LoopGuardPolicy::NoteErrandDistance(data.stretchDist, data.stretchSinceMs, bot->GetExactDist(s),
-                                                botAI->GetQuestClockMs());
             BotScenario::LogTarget(bot, "npc", s, s->GetPositionX(), s->GetPositionY(), s->GetPositionZ());
             if (sPlayerbotAIConfig->debugBotNames.count(bot->GetName()))
                 SF_LOG_DEBUG("playerbots", "[ERRAND] %s goes to %s (%s, %.0f yd), stays %u s", bot->GetName().c_str(),
@@ -1524,8 +1522,7 @@ bool NewRpgWanderNpcAction::Execute(Event /*event*/)
 
     // BT-925 review (build 82): the last stretch of the walk, for the loop guard when the errand runs out.
     if (!within && !data.lastReach)
-        LoopGuardPolicy::NoteErrandDistance(data.stretchDist, data.stretchSinceMs, bot->GetExactDist(object),
-                                            botAI->GetQuestClockMs());
+        LoopGuardPolicy::NoteErrandDistance(data.stretch, bot->GetExactDist(object), botAI->GetQuestClockMs());
 
     if (within)
     {
