@@ -573,3 +573,18 @@ TEST(ai_chat_capture_observation_tracks_each_team_and_baselines_late_joins)
     CHECK(book.Observe(1, 1, 1, 13));
     CHECK(!book.Observe(2, 0, 2, 13));
 }
+
+TEST(ai_chat_party_line_in_a_dungeon_or_raid_uses_the_instance_chance)
+{
+    AiChatPolicy::Gate gate;
+    gate.layerOn = gate.chatOn = gate.linkUp = true;
+    gate.partyChancePct = 30;
+    gate.partyInstanceChancePct = 100;
+    CHECK(AiChatPolicy::ChancePct(gate, AiChatPolicy::Kind::PARTY_MOMENT, false) == 30);
+    CHECK(!AiChatPolicy::ShouldAsk(gate, AiChatPolicy::Kind::PARTY_MOMENT, false, 31));
+    gate.instanceRun = true;
+    CHECK(AiChatPolicy::ChancePct(gate, AiChatPolicy::Kind::PARTY_MOMENT, false) == 100);
+    CHECK(AiChatPolicy::ShouldAsk(gate, AiChatPolicy::Kind::PARTY_MOMENT, false, 100));
+    // The instance chance only changes party lines.
+    CHECK(AiChatPolicy::ChancePct(gate, AiChatPolicy::Kind::NEARBY_REPLY, false) == gate.nearbyChancePct);
+}

@@ -47,6 +47,7 @@ public:
     std::atomic<uint32> ChatDeadlineMs{1500};
     std::atomic<uint32> ChatNearbyChancePct{25};
     std::atomic<uint32> ChatPartyChancePct{30};
+    std::atomic<uint32> ChatPartyInstanceChancePct{100};
     std::atomic<uint32> ChatGuildWindowSeconds{60};
     std::atomic<uint32> ChatGuildBots{1};
     // Reply timing (design decision 0031 item 11).

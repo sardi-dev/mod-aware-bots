@@ -26,6 +26,7 @@ namespace
     constexpr uint32 DEFAULT_CHAT_DEADLINE_MS = 2500;
     constexpr uint32 DEFAULT_NEARBY_CHANCE_PCT = 25;
     constexpr uint32 DEFAULT_PARTY_CHANCE_PCT = 30;
+    constexpr uint32 DEFAULT_PARTY_INSTANCE_CHANCE_PCT = 100;
     constexpr uint32 MAX_PERCENT = 100;
     // The sidecar refuses guild replies to a human line older than its AWARE_AI_GUILD_RECENT_S (60 by default).
     constexpr uint32 MIN_GUILD_WINDOW_S = 5;
@@ -116,6 +117,8 @@ void AwareAiConfig::Load()
         MAX_CHAT_DEADLINE_MS);
     ChatNearbyChancePct = ReadInRange("AwareAi.Chat.NearbyChance", DEFAULT_NEARBY_CHANCE_PCT, 0, MAX_PERCENT);
     ChatPartyChancePct = ReadInRange("AwareAi.Chat.PartyChance", DEFAULT_PARTY_CHANCE_PCT, 0, MAX_PERCENT);
+    ChatPartyInstanceChancePct = ReadInRange("AwareAi.Chat.PartyChance.Instance", DEFAULT_PARTY_INSTANCE_CHANCE_PCT, 0,
+        MAX_PERCENT);
     ChatGuildWindowSeconds = ReadInRange("AwareAi.Chat.Guild.WindowSeconds", DEFAULT_GUILD_WINDOW_S, MIN_GUILD_WINDOW_S,
         MAX_GUILD_WINDOW_S);
     ChatGuildBots = ReadInRange("AwareAi.Chat.Guild.Bots", MIN_GUILD_BOTS, MIN_GUILD_BOTS, MAX_GUILD_BOTS);

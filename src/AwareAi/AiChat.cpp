@@ -249,6 +249,7 @@ namespace
         gate.linkUp = LinkUp();
         gate.nearbyChancePct = config.ChatNearbyChancePct;
         gate.partyChancePct = config.ChatPartyChancePct;
+        gate.partyInstanceChancePct = config.ChatPartyInstanceChancePct;
         return gate;
     }
 
@@ -673,10 +674,19 @@ namespace
         return nearest;
     }
 
-    bool RollFor(Kind kind, bool certain)
+    bool RollFor(Kind kind, bool certain, bool instanceRun = false)
     {
         // The caller checked ChatOn; a dead link still answers from the template layer or a canned line.
-        return urand(1, ROLL_MAX) <= AiChatPolicy::ChancePct(CurrentGate(), kind, certain);
+        AiChatPolicy::Gate gate = CurrentGate();
+        gate.instanceRun = instanceRun;
+        return urand(1, ROLL_MAX) <= AiChatPolicy::ChancePct(gate, kind, certain);
+    }
+
+    // A dungeon or raid map (a battleground group never reaches the party hook).
+    bool InInstanceRun(Player* human)
+    {
+        Map* map = human ? human->FindMap() : nullptr;
+        return map && (map->IsDungeon() || map->IsRaid()) && !map->IsBattlegroundOrArena();
     }
 
     // Says the chosen line where the human still hears it; the outcome goes to the events log.
@@ -1405,7 +1415,7 @@ namespace AiChat
         if (speaker)
             NoteTone(speaker, human, message);
 
-        if (!RollFor(Kind::PARTY_MOMENT, speaker != nullptr))
+        if (!RollFor(Kind::PARTY_MOMENT, speaker != nullptr, InInstanceRun(human)))
             return;
 
         Ask ask;

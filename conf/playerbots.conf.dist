@@ -4656,6 +4656,10 @@ AwareAi.Chat.CombatSkipChance = 20
 AwareAi.Chat.NearbyChance = 25
 AwareAi.Chat.PartyChance = 30
 
+# PartyChance.Instance replaces PartyChance while the human is in a dungeon or raid, where party lines are about the
+# run (owner, 2026-12-04: the group always answers there). Valid range 0-100.
+AwareAi.Chat.PartyChance.Instance = 100
+
 # Openers (design decision 0031): small moments where a bot speaks first, through the sidecar with a canned line as the
 # fallback. Enable turns them all on or off. A human gets at most one opener per CooldownSeconds (valid range
 # 10-3600), whatever its kind. GreetChance: when a human joins a group with bots (not a Dungeon Finder group, whose

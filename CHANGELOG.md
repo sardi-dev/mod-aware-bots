@@ -7,6 +7,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Party chat answers every line in a dungeon or raid** (2026-12-04)
+  - Summary: new `AwareAi.Chat.PartyChance.Instance` (default 100) replaces `AwareAi.Chat.PartyChance` (30) while the
+    human is in a dungeon or raid; open-world party lines keep the base chance.
+  - Why: the owner asked his Gnomeregan group how to open a locked door and nobody answered: 70 percent of party lines
+    got no reply by design.
+
 - **Arriving on a map is one step for the teleport ack and the per-tick check; the Terrace difficulty is part of the marker (BT-906 review)** (2026-12-04)
   - Summary: `PlayerbotAI::OnArrivedOnMap` does the instance strategies, the healer dps choice for the map and, after a map change, `Reset(true)`; `HandleTeleportAck` and the per-tick check both call it, so a healer that enters a dungeon by the finder gets the same choice as one that arrives by a teleport ack. The applied marker also holds the map's difficulty (`instanceStrategyDifficulty`): Terrace of Endless Spring, normal then heroic, chooses its strategy again (without a reset of the bot's fight). The Terrace check in `ApplyInstanceStrategies` uses `FindMap()`, not `GetMap()` (it asserts for a bot between maps). Rules and tests in `InstanceStrategyPolicy.h`.
   - Why: Review of build 81: the first version of the per-tick path applied the strategy only, a difficulty change on the same map was never seen, and `bot->GetMap() &&` was no guard for a bot in a far teleport on map 996.

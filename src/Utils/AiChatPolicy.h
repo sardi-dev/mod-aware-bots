@@ -212,6 +212,8 @@ struct Gate
     bool linkUp = false;     // the sidecar client runs and its breaker is closed
     uint32_t nearbyChancePct = 0;
     uint32_t partyChancePct = 0;
+    uint32_t partyInstanceChancePct = 0;  // AwareAi.Chat.PartyChance.Instance
+    bool instanceRun = false;             // the human is in a dungeon or raid (not a battleground)
 };
 
 // A human talking near a bot or in its group is answered only sometimes; a line that names the bot, a whisper, a duel,
@@ -225,7 +227,10 @@ inline uint32_t ChancePct(Gate const& gate, Kind kind, bool certain)
     switch (kind)
     {
         case Kind::NEARBY_REPLY: return std::min(gate.nearbyChancePct, PERCENT);
-        case Kind::PARTY_MOMENT: return std::min(gate.partyChancePct, PERCENT);
+        // In a dungeon or raid the human talks to the group about the run, so the group answers at its own chance
+        // (owner, 2026-12-04: always); in the open world the base party chance stays.
+        case Kind::PARTY_MOMENT:
+            return std::min(gate.instanceRun ? gate.partyInstanceChancePct : gate.partyChancePct, PERCENT);
         default: return PERCENT;
     }
 }
