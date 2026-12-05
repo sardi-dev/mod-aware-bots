@@ -166,9 +166,54 @@ bool ReviveFromCorpseAction::Execute(Event event)
 
 namespace
 {
+    struct EntranceTries
+    {
+        uint32 ghostTime = 0;
+        uint32 lastMs = 0;
+        uint32 count = 0;
+        time_t noRouteSince = 0;
+    };
     std::mutex entranceLock;
-    std::unordered_map<uint32, uint32> entranceTries;
+    std::unordered_map<uint32, EntranceTries> entranceTries;
     uint32 const ENTRANCE_RETRY_MS = 5 * IN_MILLISECONDS;
+
+    // The entry for this ghost's current death (a new death starts over).
+    EntranceTries& TriesFor(Player* bot, Corpse* corpse)
+    {
+        EntranceTries& tries = entranceTries[bot->GetGUIDLow()];
+        if (tries.ghostTime != uint32(corpse->GetGhostTime()))
+        {
+            tries = EntranceTries();
+            tries.ghostTime = uint32(corpse->GetGhostTime());
+        }
+        return tries;
+    }
+
+    // B-0534: whether the ghost has given up on the entrance (refused too often, or no way in for too long).
+    bool EntranceGivenUp(Player* bot, Corpse* corpse, bool routeFound)
+    {
+        std::lock_guard<std::mutex> guard(entranceLock);
+        EntranceTries& tries = TriesFor(bot, corpse);
+        time_t const now = time(nullptr);
+        if (routeFound)
+            tries.noRouteSince = 0;
+        else if (!tries.noRouteSince)
+            tries.noRouteSince = now;
+        return DungeonCorpseRunPolicy::EntranceRefused(tries.count) ||
+               (tries.noRouteSince && DungeonCorpseRunPolicy::NoRoute(uint32(now - tries.noRouteSince)));
+    }
+
+    // The same verdict, read only (the spirit healer action lets such a ghost through before the stall rule).
+    bool EntranceGivenUpRead(Player* bot, Corpse* corpse)
+    {
+        std::lock_guard<std::mutex> guard(entranceLock);
+        auto const it = entranceTries.find(bot->GetGUIDLow());
+        if (it == entranceTries.end() || it->second.ghostTime != uint32(corpse->GetGhostTime()))
+            return false;
+        time_t const now = time(nullptr);
+        return DungeonCorpseRunPolicy::EntranceRefused(it->second.count) ||
+               (it->second.noRouteSince && DungeonCorpseRunPolicy::NoRoute(uint32(now - it->second.noRouteSince)));
+    }
 }
 
 // BT-018, and the author's earlier private bot module: a corpse inside a dungeon or raid cannot be reached from outside
@@ -196,10 +241,14 @@ bool FindCorpseAction::RunToDungeonEntrance(Corpse* corpse)
     uint32 const now = getMSTime();
     {
         std::lock_guard<std::mutex> guard(entranceLock);
-        uint32& last = entranceTries[bot->GetGUIDLow()];
-        if (last && uint32(now - last) < ENTRANCE_RETRY_MS)
+        EntranceTries& tries = TriesFor(bot, corpse);
+        if (tries.lastMs && uint32(now - tries.lastMs) < ENTRANCE_RETRY_MS)
             return true;
-        last = now ? now : 1;
+        // Still outside after this many entries: the entrance refuses this ghost (FindCorpseAction::Execute).
+        if (DungeonCorpseRunPolicy::EntranceRefused(tries.count))
+            return false;
+        tries.lastMs = now ? now : 1;
+        ++tries.count;
     }
 
     SF_LOG_DEBUG("playerbots", "Bot %s <%s> enters map %u on the way to its corpse", BotGuid(bot->GetGUID()).ToString().c_str(),
@@ -222,10 +271,18 @@ bool FindCorpseAction::Execute(Event event)
     if (dungeonRun && DungeonRunStalled(bot, corpse))
         return botAI->DoSpecificAction("spirit healer", Event(), true);
 
-    if (RunToDungeonEntrance(corpse))
+    bool const crossMap = corpse->GetMapId() != bot->GetMapId();
+    bool const route = RunToDungeonEntrance(corpse);
+    if (crossMap && bot->GetMap() && !bot->GetMap()->Instanceable() && EntranceGivenUp(bot, corpse, route))
+    {
+        SF_LOG_DEBUG("playerbots", "Bot <%s> cannot get into map %u to its corpse: spirit healer", bot->GetName().c_str(),
+                     corpse->GetMapId());
+        return botAI->DoSpecificAction("spirit healer", Event(), true);
+    }
+    if (route)
         return true;
     // A missing entrance or failed path must never fall through to cross-map teleporting.
-    if (dungeonRun && corpse->GetMapId() != bot->GetMapId())
+    if (dungeonRun && crossMap)
         return true;
 
     // Outside dungeon group runs, retain the existing death-count and time limits.
@@ -460,7 +517,7 @@ bool SpiritHealerAction::Execute(Event event)
     }
 
     bool const dungeonRun = DungeonCorpseRun(bot, corpse);
-    if (dungeonRun && !DungeonRunStalled(bot, corpse))
+    if (dungeonRun && !DungeonRunStalled(bot, corpse) && !EntranceGivenUpRead(bot, corpse))
         return false;
     uint32 dCount = AI_VALUE(uint32, "death count");
     int64 deadTime = time(nullptr) - corpse->GetGhostTime();

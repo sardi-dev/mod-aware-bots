@@ -360,6 +360,14 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **A ghost that cannot get into its corpse's instance takes the spirit healer (B-0534)** (2026-12-05)
+  - Summary: a ghost outside the dungeon or raid its corpse lies in walks to the entrance and steps in; after 4 refused
+    entries (`DungeonCorpseRunPolicy::MAX_ENTRANCE_TRIES`), or 90 s with no entrance or path at all (`NO_ROUTE_SECONDS`),
+    it now takes the spirit healer, also inside a dungeon group (the spirit healer action lets it through before the
+    30 minute stall rule), and rejoins its group alive.
+  - Why: build 82 Terrace test: five dead test bots stood as ghosts at the Veiled Stair graveyard for 12 minutes, the
+    entrance refusing them while their "find corpse" action reported success every tick; the owner reported dead bots
+    that never came back in Gnomeregan the day before.
 - **Bots interrupt normal Whitemane's Heal** (2026-12-05)
   - Summary: the Scarlet Monastery strategy's interrupt list also names Heal 12039 (`SPELL_HEAL_NORMAL`), which normal
     High Inquisitor Whitemane casts after Durand is raised; heroic keeps 36678.
