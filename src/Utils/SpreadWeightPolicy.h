@@ -92,6 +92,34 @@ inline bool TravelApplies(Settings const& settings, bool cityDraw, uint32_t low,
     return !InProtectedBand(settings, low, high) && !NearHumanLevel(humanLevels, settings.protectHumanLevels, low, high);
 }
 
+// Give each protected candidate the unprotected mean weight, preserving its uniform share of the whole draw.
+inline std::vector<double> PreserveProtectedShare(std::vector<double> weights, std::vector<bool> const& protectedCandidates)
+{
+    if (weights.size() != protectedCandidates.size())
+        return weights;
+
+    double unprotectedTotal = 0.0;
+    std::size_t unprotectedCount = 0;
+    for (std::size_t i = 0; i < weights.size(); ++i)
+    {
+        if (!protectedCandidates[i])
+        {
+            unprotectedTotal += weights[i];
+            ++unprotectedCount;
+        }
+    }
+
+    if (unprotectedCount == 0)
+        return weights;
+
+    double const mean = unprotectedTotal / double(unprotectedCount);
+    for (std::size_t i = 0; i < weights.size(); ++i)
+        if (protectedCandidates[i])
+            weights[i] = mean;
+
+    return weights;
+}
+
 inline double Weight(Settings const& settings, uint32_t occupants)
 {
     uint32_t const counted = std::min(occupants, OCCUPANT_CAP);

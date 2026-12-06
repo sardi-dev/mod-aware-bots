@@ -114,16 +114,16 @@ namespace SpreadCensus
         sBuiltMs = now;
     }
 
-    std::size_t PickLocation(Player* bot, std::vector<WorldLocation> const& locs)
+    std::size_t PickLocation(Player* bot, std::vector<WorldLocation> const& locs, bool cityDraw)
     {
         SpreadWeight::Settings const& settings = Settings();
         // Not weighted: the draw is the one the callers made before (the same call, so the switch off changes nothing).
-        if (locs.size() < 2 || !settings.travelEnabled)
+        if (locs.size() < 2 || !settings.travelEnabled || cityDraw)
             return locs.empty() ? 0 : urand(0, locs.size() - 1);
 
         std::shared_ptr<SpreadWeight::Census const> const census = Current();
         uint32 const level = bot->getLevel();
-        if (!SpreadWeight::TravelApplies(settings, false, level, level, census->HumanLevels()))
+        if (!SpreadWeight::TravelApplies(settings, cityDraw, level, level, census->HumanLevels()))
             return urand(0, locs.size() - 1);
 
         uint64 const here = GridKey(bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY());
@@ -147,17 +147,20 @@ namespace SpreadCensus
         std::shared_ptr<SpreadWeight::Census const> const census = Current();
         uint32 const here = bot->GetZoneId();
         std::vector<double> weights(zones.size(), 1.0);
+        std::vector<bool> protectedZones(zones.size(), true);
         bool any = false;
         for (std::size_t i = 0; i < zones.size(); ++i)
         {
-            // A zone whose levels the owner band or an online human covers keeps its plain weight.
+            // Protected zones keep their original share of the draw.
             if (!SpreadWeight::TravelApplies(settings, false, brackets[i].first, brackets[i].second, census->HumanLevels()))
                 continue;
 
+            protectedZones[i] = false;
             weights[i] = SpreadWeight::TravelWeight(settings, SpreadWeight::OthersHere(census->InZone(zones[i]), zones[i] == here));
             any = true;
         }
 
-        return any ? SpreadWeight::PickIndex(weights, RandomUnit()) : urand(0, zones.size() - 1);
+        return any ? SpreadWeight::PickIndex(SpreadWeight::PreserveProtectedShare(weights, protectedZones), RandomUnit())
+                   : urand(0, zones.size() - 1);
     }
 }

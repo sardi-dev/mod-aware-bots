@@ -44,7 +44,7 @@ namespace SpreadCensus
 
     // A weighted pick among destinations that all suit the bot's level (a grind spot or a camp hub): the index into `locs`.
     // With the switch off, a city draw or a protected level this is urand(0, size - 1), as the callers drew before.
-    std::size_t PickLocation(Player* bot, std::vector<WorldLocation> const& locs);
+    std::size_t PickLocation(Player* bot, std::vector<WorldLocation> const& locs, bool cityDraw);
 
     // A weighted pick among zones a flight may go to; `brackets[i]` is the level range of `zones[i]`. Same fallback.
     std::size_t PickZone(Player* bot, std::vector<uint32> const& zones,

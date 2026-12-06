@@ -188,6 +188,40 @@ TEST(spread_weight_travel_weight_is_milder_than_a_placement_and_capped)
     CHECK_NEAR(TravelWeight(settings, 3), 2.0, 1e-9);
 }
 
+TEST(spread_weight_protected_zones_keep_their_share)
+{
+    std::vector<double> const weights = PreserveProtectedShare({1.0, 1.0, 1.5, 1.0}, {true, false, false, true});
+    double const total = weights[0] + weights[1] + weights[2] + weights[3];
+    CHECK_NEAR((weights[0] + weights[3]) / total, 0.5, 1e-9);
+    CHECK_NEAR(weights[0] / total, 0.25, 1e-9);
+    CHECK_NEAR(weights[3] / total, 0.25, 1e-9);
+    CHECK_NEAR(weights[2] / weights[1], 1.5, 1e-9);
+
+    std::vector<double> const pair = PreserveProtectedShare({1.0, 1.5}, {true, false});
+    CHECK_NEAR(pair[0] / (pair[0] + pair[1]), 0.5, 1e-9);
+}
+
+TEST(spread_weight_all_protected_zones_stay_uniform)
+{
+    std::vector<double> const weights = PreserveProtectedShare({1.0, 1.0}, {true, true});
+    CHECK(weights.size() == 2);
+    CHECK_NEAR(weights[0], 1.0, 1e-9);
+    CHECK_NEAR(weights[1], 1.0, 1e-9);
+}
+
+TEST(spread_weight_no_protected_zones_keep_their_weights)
+{
+    std::vector<double> const weights = PreserveProtectedShare({1.0, 1.5}, {false, false});
+    CHECK(weights.size() == 2);
+    CHECK_NEAR(weights[0], 1.0, 1e-9);
+    CHECK_NEAR(weights[1], 1.5, 1e-9);
+}
+
+TEST(spread_weight_empty_protected_zone_draw)
+{
+    CHECK(PreserveProtectedShare({}, {}).empty());
+}
+
 TEST(spread_weight_placement_with_humans_online_follows_the_range)
 {
     Settings settings;

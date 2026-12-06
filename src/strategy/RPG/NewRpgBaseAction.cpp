@@ -1990,9 +1990,9 @@ WorldPosition NewRpgBaseAction::SelectRandomGrindPos(Player* bot)
                 dest = loc;
     }
     else if (urand(1, 100) <= 50 && !hi_prepared_locs.empty())
-        dest = hi_prepared_locs[SpreadCensus::PickLocation(bot, hi_prepared_locs)];
+        dest = hi_prepared_locs[SpreadCensus::PickLocation(bot, hi_prepared_locs, inCity)];
     else if (!lo_prepared_locs.empty())
-        dest = lo_prepared_locs[SpreadCensus::PickLocation(bot, lo_prepared_locs)];
+        dest = lo_prepared_locs[SpreadCensus::PickLocation(bot, lo_prepared_locs, inCity)];
 
     SF_LOG_DEBUG("playerbots", "[New RPG] Bot %s select random grind pos Map:%u X:%f Y:%f Z:%f (%u+%u available in %u)",
                  bot->GetName().c_str(), dest.GetMapId(), dest.GetPositionX(), dest.GetPositionY(), dest.GetPositionZ(),
@@ -2069,7 +2069,7 @@ WorldPosition NewRpgBaseAction::SelectRandomCampPos(Player* bot)
                 dest = loc;
     }
     else if (!prepared_locs.empty())
-        dest = prepared_locs[SpreadCensus::PickLocation(bot, prepared_locs)];
+        dest = prepared_locs[SpreadCensus::PickLocation(bot, prepared_locs, inCity)];
 
     SF_LOG_DEBUG("playerbots", "[New RPG] Bot %s select random inn keeper pos Map:%u X:%f Y:%f Z:%f (%u available in %u)",
                  bot->GetName().c_str(), dest.GetMapId(), dest.GetPositionX(), dest.GetPositionY(), dest.GetPositionZ(),
