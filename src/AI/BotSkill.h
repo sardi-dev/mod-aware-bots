@@ -12,12 +12,21 @@ class Player;
 
 // Skill tiers of the random bots (owner, 2026-11-10): a few play perfectly, most play well, some are casual, in the
 // world and in the owner's own groups alike. The tier adds a reaction delay to every decision and tells a class
-// strategy which lines of its class sheet the bot uses. Alt bots are left as they are; battlegrounds play the tiers too
+// strategy which lines of its class sheet the bot uses. A bot starts at the tier its guid gives it and can be promoted
+// (ADR 0037, BotSkillPromotion.h), never lowered: the tier it plays at is the better of the two, kept on its PlayerbotAI
+// after the first ask, so TierOf costs the same on every one of its calls. Alt bots are left as they are; battlegrounds play the tiers too
 // (BT-153, owner 2026-11-12); in a match of the arena ladder (Arena/ArenaLadder.h) a bot plays at its team's tier
 // (BT-154), other arena bots are left as they are.
 namespace BotSkill
 {
     BotSkillMath::Tier TierOf(Player* bot);
+
+    // The tier a bot of this guid starts at, with the configured shares.
+    BotSkillMath::Tier SeededTierOf(uint32 guidLow);
+
+    // Raises the tier a random bot plays at to `to`: saved with the bot (long lived) and in force at once. False (and
+    // nothing changes) when `to` is not above its current tier or the bot has no tier.
+    bool Promote(Player* bot, BotSkillMath::Tier to);
 
     // True when a bot of this tier plays a class sheet line marked for `line` (core lines are CASUAL).
     bool Uses(Player* bot, BotSkillMath::Tier line);

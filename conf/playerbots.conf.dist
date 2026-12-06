@@ -2639,7 +2639,9 @@ AiPlayerbot.AltBotVendorRange = 60
 # Default: 1 (enabled)
 AiPlayerbot.TankPullsMarks = 1
 
-# Skill tiers of the random bots: every bot has a tier, derived from its GUID. ExpertPercent play their whole
+# Skill tiers of the random bots: every bot starts at a tier derived from its GUID; a promotion (AiPlayerbot.SkillTiers.
+# Promotion.*, off by default) is stored with the bot and the bot plays at the better of the two, never lower. The tier
+# is read once per login and kept on the bot. ExpertPercent play their whole
 # class sheet and react at once, GoodPercent leave out the expert lines and react a little late, the rest are casual:
 # the core lines only, and slow. The delays are added to every decision of the bot, in milliseconds (a random value
 # between Min and Max each time). Alt bots have no tier; battlegrounds play the tiers (BT-153); in a match of the arena

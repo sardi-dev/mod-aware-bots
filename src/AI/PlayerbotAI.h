@@ -27,6 +27,7 @@
 #include "QuestInteractPolicy.h"
 #include "QuestItemSourcePolicy.h"
 #include "QuestRetryPolicy.h"
+#include "SkillTierPolicy.h"
 #include "TripSpotBook.h"
 #include "Item.h"
 #include "PlayerbotAIBase.h"
@@ -432,6 +433,9 @@ public:
     InventoryResult CanEquipItem(uint8 slot, uint16& dest, Item* pItem, bool swap, bool not_loading = true) const;
     uint8 FindEquipSlot(ItemTemplate const* proto, uint32 slot, bool swap) const;
 
+    // The bot's skill tier for the session (BotSkill.cpp reads it once and keeps it here; ADR 0037).
+    SkillTierPolicy::Cache& SkillTierCache() { return _skillTierCache; }
+
     // #173 (AC Bot/PlayerbotAI.h:465-471): per-call security level, defaulted so every existing caller is unchanged.
     bool TellMaster(std::ostringstream& stream, PlayerbotSecurityLevel securityLevel = PLAYERBOT_SECURITY_ALLOW_ALL);
     bool TellMaster(std::string const text, PlayerbotSecurityLevel securityLevel = PLAYERBOT_SECURITY_ALLOW_ALL);
@@ -444,6 +448,7 @@ public:
     bool SayToParty(const std::string& msg);
     bool TellError(std::string const text, PlayerbotSecurityLevel securityLevel = PLAYERBOT_SECURITY_ALLOW_ALL);
 private:
+    SkillTierPolicy::Cache _skillTierCache;
     bool strategiesStale = false;
     // BT-813: this bot holds one of the fast walk places (FastWalkBudget.h) and gives it back when its walk ends.
     bool fastWalkHeld = false;

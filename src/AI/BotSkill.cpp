@@ -7,9 +7,11 @@
 #include "ArenaLadder.h"
 #include "Config.h"
 #include "Player.h"
+#include "PlayerbotAI.h"
 #include "Playerbots.h"
 #include "Random.h"
 #include "RandomPlayerbotMgr.h"
+#include "SkillTierPolicy.h"
 
 #include <algorithm>
 
@@ -48,12 +50,53 @@ namespace
         return settings;
     }
 
-    // BT-153 (owner, 2026-11-12): battlegrounds play the tier mix too (then 10 / 60 / 30, now 20 / 60 / 20), because the battleground playbooks
-    // mark their rules core, good or expert. Arenas stay as they were: the arena work decides later. InArena() is the
-    // test, not InBattleground(): an arena match is a battleground to the core.
-    bool HasTier(Player* bot)
+    // BT-153 (owner, 2026-11-12): battlegrounds play the tier mix too (then 10 / 60 / 30, now 20 / 60 / 20), because the
+    // battleground playbooks mark their rules core, good or expert. Arenas stay as they were: the arena work decides later.
+    // InArena() is the test, not InBattleground(): an arena match is a battleground to the core.
+    bool Tiered(Player* bot)
     {
-        return Cfg().enabled && bot && !bot->InArena() && sRandomPlayerbotMgr->IsRandomBot(bot);
+        return Cfg().enabled && bot && !bot->InArena();
+    }
+
+    // The tier from the guid alone, the one a bot starts at.
+    BotSkillMath::Tier SeededTier(uint32 guidLow)
+    {
+        return BotSkillMath::TierOf(guidLow, Cfg().shares);
+    }
+
+    // The tier a random bot plays at outside a ladder match, false for a bot that has none (an alt bot, tiers off, an arena
+    // bot). The first ask of a session reads the bot's saved promoted tier (ADR 0037: promotion only, never lower)
+    // and keeps the answer on the bot's PlayerbotAI; every later ask is one hash lookup and one atomic read. Only a tier is
+    // kept: a bot that is not (yet) in the random bot list is asked again, as before.
+    bool Resolve(Player* bot, BotSkillMath::Tier& tier)
+    {
+        if (!Tiered(bot))
+            return false;
+
+        PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+        if (!botAI)
+        {
+            // No AI object (a bot between logins): the seeded tier, as it always was, and nothing is kept.
+            if (!sRandomPlayerbotMgr->IsRandomBot(bot))
+                return false;
+
+            tier = SeededTier(bot->GetGUIDLow());
+            return true;
+        }
+
+        SkillTierPolicy::Cache& cache = botAI->SkillTierCache();
+        uint32 code = cache.code.load(std::memory_order_relaxed);
+        if (code == SkillTierPolicy::CODE_NONE)
+        {
+            if (!sRandomPlayerbotMgr->IsRandomBot(bot))
+                return false;
+
+            code = SkillTierPolicy::CodeOf(SkillTierPolicy::Effective(SeededTier(bot->GetGUIDLow()),
+                sRandomPlayerbotMgr->GetValue(bot, SkillTierPolicy::KEY_TIER)));
+            cache.code.store(code, std::memory_order_relaxed);
+        }
+
+        return SkillTierPolicy::TierFromCode(code, tier);
     }
 
     // BT-154 (owner, 2026-11-12): inside a ladder arena match a bot plays at its team's tier, the weakest member's.
@@ -68,14 +111,30 @@ namespace BotSkill
 {
     BotSkillMath::Tier TierOf(Player* bot)
     {
-        BotSkillMath::Tier arenaTier;
-        if (ArenaTier(bot, arenaTier))
-            return arenaTier;
+        BotSkillMath::Tier tier;
+        if (ArenaTier(bot, tier))
+            return tier;
 
-        if (!HasTier(bot))
-            return BotSkillMath::Tier::EXPERT;
+        return Resolve(bot, tier) ? tier : BotSkillMath::Tier::EXPERT;
+    }
 
-        return BotSkillMath::TierOf(bot->GetGUIDLow(), Cfg().shares);
+    BotSkillMath::Tier SeededTierOf(uint32 guidLow)
+    {
+        return SeededTier(guidLow);
+    }
+
+    bool Promote(Player* bot, BotSkillMath::Tier to)
+    {
+        BotSkillMath::Tier current;
+        if (!Resolve(bot, current) || !SkillTierPolicy::IsPromotion(current, to))
+            return false;
+
+        // Saved first: the cache of this session follows the row, so a bot never plays at a tier it does not keep.
+        sRandomPlayerbotMgr->SetValueFor(bot, SkillTierPolicy::KEY_TIER, SkillTierPolicy::CodeOf(to),
+            SkillTierPolicy::STORED_LIFETIME_SECONDS);
+        if (PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot))
+            botAI->SkillTierCache().code.store(SkillTierPolicy::CodeOf(to), std::memory_order_relaxed);
+        return true;
     }
 
     bool Uses(Player* bot, BotSkillMath::Tier line)
@@ -85,14 +144,12 @@ namespace BotSkill
 
     uint32 ExtraReactionMs(Player* bot)
     {
-        BotSkillMath::Tier arenaTier;
-        bool const inLadderMatch = ArenaTier(bot, arenaTier);
-        if (!inLadderMatch && !HasTier(bot))
+        BotSkillMath::Tier tier;
+        if (!ArenaTier(bot, tier) && !Resolve(bot, tier))
             return 0;
 
-        uint32 const tier = uint32(inLadderMatch ? arenaTier : BotSkillMath::TierOf(bot->GetGUIDLow(), Cfg().shares));
-        uint32 const low = Cfg().minMs[tier];
-        uint32 const high = Cfg().maxMs[tier];
+        uint32 const low = Cfg().minMs[uint32(tier)];
+        uint32 const high = Cfg().maxMs[uint32(tier)];
         return high > low ? urand(low, high) : low;
     }
 }
