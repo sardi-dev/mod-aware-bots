@@ -45,11 +45,13 @@ namespace BotTierLines
     // personality's chattiness is left. A pending promotion takes the place of the normal greeting and skips the roll.
     bool GreetingFor(PlayerbotAI* botAI, bool rolledAlready, Greeting& greeting);
 
-    // Says it (BotVoice::Say, party chat). A promotion line is a notice, always said; its pending note is cleared only after
-    // it went out, so a group that ends first leaves it for the next one.
+    // Says it (BotVoice::Say, party chat); false when it was not said (a roll, a gap). A promotion line has no roll but the voice's
+    // gaps hold it back; its pending note is chosen only while a player is in the group and cleared only after the line went out,
+    // so a group that ends first leaves it for the next one.
     bool SayGreeting(PlayerbotAI* botAI, Greeting const& greeting);
 
-    // This bot has a promotion it has not mentioned yet and may mention it (the finder manners then plan their hello for sure).
+    // This bot has a promotion it has not mentioned yet and a player is in its group (the finder manners then plan their hello for
+    // sure and keep trying until it is said).
     bool PromotionPending(Player* bot);
 
     // The bot accepted `challenger`'s duel (AcceptDuelAction). True when the tier lines own the duel chat of this event, said

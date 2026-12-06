@@ -664,11 +664,12 @@ namespace
                 if (role < 0 || !missing[role] || (onlyRole >= 0 && role != onlyRole))
                     continue;
 
-                if (!mayFill(bot, role != ROLE_DAMAGE))
-                    continue;
-
                 LfgDungeonSet const dungeons = DungeonsFor(bot, request, settings, anyLevel, anyLevelRequests, role);
                 if (dungeons.empty())
+                    continue;
+
+                // Last of the checks, so the log counts only a bot that would otherwise have been taken.
+                if (!mayFill(bot, role != ROLE_DAMAGE))
                     continue;
 
                 if (!LfgQueueBotNow(bot, roleMask, dungeons))
@@ -704,11 +705,11 @@ namespace
                     if (currentRole == ROLE_TANK && missing[ROLE_TANK])
                         continue;
 
-                    if (!mayFill(bot, true))
-                        continue;
-
                     LfgDungeonSet const dungeons = DungeonsFor(bot, request, settings, anyLevel, anyLevelRequests);
                     if (dungeons.empty())
+                        continue;
+
+                    if (!mayFill(bot, true))
                         continue;
 
                     uint32 const roleMask = SwitchToHealing(bot, request);
@@ -741,11 +742,11 @@ namespace
                     RoleIndexOf(LfgGetBotRoles(bot)) != ROLE_DAMAGE)
                     continue;
 
-                if (!mayFill(bot, true))
-                    continue;
-
                 LfgDungeonSet const dungeons = DungeonsFor(bot, request, settings, anyLevel, anyLevelRequests, ROLE_TANK);
                 if (dungeons.empty())
+                    continue;
+
+                if (!mayFill(bot, true))
                     continue;
 
                 uint32 const roleMask = SwitchToTanking(bot, request);
@@ -777,8 +778,6 @@ namespace
                     !LfgFillPolicy::InReach(bot->getLevel(), request.level, settings.levelWindow, MIN_FINDER_LEVEL) ||
                     RoleIndexOf(LfgGetBotRoles(bot)) != role)
                     continue;
-                if (!mayFill(bot, role != ROLE_DAMAGE))
-                    continue;
                 Group* group = bot->GetGroup();
                 if (!group)
                     continue;
@@ -802,6 +801,8 @@ namespace
                     continue;
                 Player* leader = ObjectAccessor::FindPlayer(group->GetLeaderGUID());
                 if (!leader)
+                    continue;
+                if (!mayFill(bot, role != ROLE_DAMAGE))
                     continue;
                 std::string const leaderName = leader->GetName();
                 PlayerbotAI* ai = GET_PLAYERBOT_AI(bot);
@@ -869,7 +870,7 @@ namespace
                 Player* bot = sRandomPlayerbotMgr->GetPlayerBot(low);
                 if (!bot || bot->GetTeamId() != request.team || bot->GetGroup() || HealingSpecOf(bot->getClass()) == SPEC_NONE ||
                     bot->getLevel() < MIN_SWITCH_LEVEL || BotLfg()->GetState(bot->GetGUID()) != lfg::LFG_STATE_QUEUED ||
-                    RoleOfQueued(bot->GetGUID()) != ROLE_DAMAGE || !mayFill(bot, true))
+                    RoleOfQueued(bot->GetGUID()) != ROLE_DAMAGE)
                     continue;
 
                 Pooled* pooled = nullptr;
@@ -881,6 +882,9 @@ namespace
 
                 LfgDungeonSet const dungeons = DungeonsFor(bot, request, settings, anyLevel, anyLevelRequests);
                 if (dungeons.empty())
+                    continue;
+
+                if (!mayFill(bot, true))
                     continue;
 
                 BotLfg()->LeaveLfg(bot->GetGUID());
@@ -1338,8 +1342,29 @@ void LfgFill::Update()
             continue;
 
         lfg::LfgDungeonSet const& selected = BotLfg()->GetSelectedDungeons(bot->GetGUID());
-        if (!selected.empty())
-            pool.push_back({ bot->GetGUID(), bot->GetTeamId(), RoleOfQueued(bot->GetGUID()), selected, true });
+        if (selected.empty())
+            continue;
+
+        // ADR 0037 point 4: a casual tank or healer already in the queue (the five bots of a bot-only run queue one by one) is not
+        // a slot a player's group may count on, and the core matches queued bots with whoever waits for the same dungeon. It is
+        // left out of the pool, and when a player is waiting for one of its dungeons it leaves the queue (the bot-only run keeps
+        // the composition it was queued with unless a player needs the dungeon: the player comes first).
+        int const queuedRole = RoleOfQueued(bot->GetGUID());
+        if (!BotSkill::MayFillGroupRole(bot, queuedRole != ROLE_DAMAGE))
+        {
+            for (Request const& request : requests)
+                if (request.team == bot->GetTeamId() && Intersects(request.dungeons, selected))
+                {
+                    SF_LOG_INFO("playerbots", "[LFGFILL] %s leaves the finder queue (a casual %s is not taken for %s's group)",
+                                bot->GetName().c_str(), RoleName(queuedRole), request.player->GetName().c_str());
+                    BotLfg()->LeaveLfg(bot->GetGUID());
+                    filledAt.erase(bot->GetGUIDLow());
+                    break;
+                }
+            continue;
+        }
+
+        pool.push_back({ bot->GetGUID(), bot->GetTeamId(), queuedRole, selected, true });
     }
 
     ManageParties(settings, now);

@@ -26,7 +26,8 @@ constexpr char const* KEY_CHECK = "skill_check";    // value: unix seconds of th
 constexpr char const* KEY_CLEARS = "skill_clears";  // value: dungeon runs this bot finished (the module counts them)
 constexpr char const* KEY_PROMO = "skill_promo";    // value: CodeOf(new tier) while the bot still has to tell a human group
 
-// A saved value of this module outlives the eight hours SetValue keeps one: ten years, which fits the column (INT).
+// A saved value of this module outlives the eight hours SetValue keeps one: ten years, which fits the column (INT). After the ten
+// years a stored tier lapses and the bot is back at its seeded tier; no bot of this server lives that long between promotions.
 constexpr std::uint32_t STORED_LIFETIME_SECONDS = 10u * 365u * 24u * 3600u;
 
 constexpr std::uint32_t CODE_NONE = 0;
@@ -255,6 +256,13 @@ private:
     std::map<std::uint64_t, std::uint64_t> _best;
 };
 
+// A finished dungeon run counts once per instance: the same group that runs a second dungeon counts again, and a bot that stands
+// outside an instance (id 0) counts nothing.
+constexpr bool CountsRun(std::uint32_t instanceId, std::uint32_t lastCountedInstance)
+{
+    return instanceId != 0 && instanceId != lastCountedInstance;
+}
+
 // What the weekly check does for a bot now (ADR 0037: once a week; the first check only takes the snapshot).
 enum class Step : std::uint8_t
 {
@@ -340,10 +348,11 @@ inline bool NeverGrows(std::uint32_t guidLow, std::uint32_t percent)
     return BotSkillMath::Mix(guidLow ^ SALT) % 100 < std::min(100u, percent);
 }
 
-// Room for one more expert: the experts among the bots counted (the online random bots) stay under the share plus the margin.
+// Room for one more expert: with this promotion the experts among the bots counted (the online random bots) stay at or under
+// the share plus the margin, so a small population cannot overshoot by one (4 bots, a cap of 25 percent: one expert, not two).
 inline bool ExpertRoom(std::uint32_t experts, std::uint32_t counted, std::uint32_t sharePercent, std::uint32_t marginPercent)
 {
-    return std::uint64_t(experts) * 100 < std::uint64_t(counted) * (std::uint64_t(sharePercent) + marginPercent);
+    return (std::uint64_t(experts) + 1) * 100 <= std::uint64_t(counted) * (std::uint64_t(sharePercent) + marginPercent);
 }
 
 enum class Outcome : std::uint8_t

@@ -84,8 +84,10 @@ namespace
     constexpr uint32 RUN_GAP_MS = 5000;
     constexpr size_t ASK_PER_RUN = 3;
     constexpr size_t MAX_IN_FLIGHT = 6;
-    // A read that has not answered by now is dropped; the next scan asks again.
+    // A read that has not answered by now is reported once; it keeps counting as in flight (cancelling a future does not cancel the
+    // database work, so more reads on top of it would only pile up) until it answers or, at the hard limit, is given up on.
     constexpr uint32 ANSWER_WAIT_SECONDS = 120;
+    constexpr uint32 ANSWER_GIVE_UP_SECONDS = 1800;
     // The summary stamp sits in the bot table under bot 0 (like the bot count of the manager).
     constexpr char const* KEY_SUMMARY = "skill_summary";
 
@@ -93,6 +95,7 @@ namespace
     {
         uint32 guid = 0;
         uint32 askedAt = 0;
+        bool lateReported = false;
         QueryResultFuture rows;
     };
 
@@ -184,7 +187,10 @@ namespace
         }
     }
 
-    // What the core counted for the bot, from the rows of its criteria progress, and the dungeon runs the module counted.
+    // What the core counted for the bot, from the rows of its criteria progress, and the dungeon runs the module counted. The rows
+    // are what the core last saved (at the bot's login they are what it holds in memory, and its periodic save is minutes behind a
+    // bot that has been online), so the snapshot and the later reading lag alike and the error is a one-off of a few minutes of
+    // play.
     SkillTierPolicy::Stats Gather(QueryResult const& rows, Player* bot)
     {
         SkillTierPolicy::Gatherer gatherer;
@@ -288,19 +294,31 @@ namespace
         Save(bot, nowSeconds, snapshot);
     }
 
-    // The answers that came back; reads that never do are dropped (the next scan asks again).
+    // The answers that came back. A read that is late stays in flight (and its bot stays queued, so it is not asked for twice); one
+    // that never answers is given up on after ANSWER_GIVE_UP_SECONDS and the next scan asks again.
     void TakeAnswers(uint32 now)
     {
         for (auto itr = inFlight.begin(); itr != inFlight.end();)
         {
             bool const answered = itr->rows.ready();
-            if (!answered && now < itr->askedAt + ANSWER_WAIT_SECONDS)
+            if (!answered)
             {
-                ++itr;
-                continue;
-            }
+                if (now < itr->askedAt + ANSWER_GIVE_UP_SECONDS)
+                {
+                    if (!itr->lateReported && now >= itr->askedAt + ANSWER_WAIT_SECONDS)
+                    {
+                        itr->lateReported = true;
+                        SF_LOG_WARN("playerbots", "[TIER] the criteria read of bot %u has not answered in %u s, still waiting",
+                                    itr->guid, ANSWER_WAIT_SECONDS);
+                    }
 
-            if (answered)
+                    ++itr;
+                    continue;
+                }
+
+                SF_LOG_WARN("playerbots", "[TIER] the criteria read of bot %u never answered, given up", itr->guid);
+            }
+            else
             {
                 QueryResult rows;
                 itr->rows.get(rows);
@@ -308,8 +326,6 @@ namespace
                 if (bot && bot->IsInWorld() && BotSkill::HasTier(bot))
                     Check(bot, Gather(rows, bot), now);
             }
-            else
-                itr->rows.cancel();
 
             queued.erase(itr->guid);
             itr = inFlight.erase(itr);

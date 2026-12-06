@@ -26,6 +26,13 @@ namespace BotSkill
     // never held back. The finder fill (LfgFill.cpp) and the groups the bots form by hand (BotLfm.cpp) ask it.
     bool MayFillGroupRole(Player* bot, bool tankOrHealer);
 
+    // The three questions of the other places that apply the rule (OwnerGroupRolePolicy.h with the switch and the bot's tier):
+    // does this bot turn down a player's invite from inside a dungeon, may it be recruited by a party that a player is in or has
+    // been asked to, must it step aside now that a player is in its party.
+    bool TurnsDownInvite(Player* bot, bool inviterInDungeon, bool tankOrHealer);
+    bool MayBeRecruited(Player* bot, bool playerServed, bool tankOrHealer);
+    bool StepsAsideForPlayer(Player* bot, bool isLeader, bool tankOrHealer);
+
     // True when this bot has a tier at all: a random bot outside an arena, with the tiers on. An alt bot has none.
     bool HasTier(Player* bot);
 

@@ -10,7 +10,8 @@
 // The hidden tier hints in natural chat (ADR 0037 point 3): the pools a random bot draws from when it joins a group with a
 // human, accepts, wins or loses a duel against a human, and when it mentions a promotion. They are the same lines as the text
 // table rows of sql/playerbots/updates/db_playerbots/2026_12_06_00.sql (`tier_<moment>_<tier>`), kept here as the fallback
-// when the table has none. A casual bot types the way a casual player does, so a typo in its pool is deliberate. Free of game
+// when the table has none (DECLINE_ROLE is the pool `tier_decline_role`: what a bot says when it turns down a tank or healer
+// role it is not ready for, in a player's dungeon group). A casual bot types the way a casual player does, so a typo in its pool is deliberate. Free of game
 // types, so tests/ can check the pools.
 namespace TierLinesText
 {
@@ -215,6 +216,17 @@ constexpr char const* PROMO_EXPERT[] = {
     "hey, all that practice is starting to pay off"
 };
 
+constexpr char const* DECLINE_ROLE[] = {
+    "sorry, not confident tanking yet, ask someone else?",
+    "hmm, I don't think I'm the right one for that, sorry",
+    "I'd rather not tank this one, I'm still getting the hang of it",
+    "sorry, healing a dungeon is a bit much for me right now",
+    "maybe ask someone else for that role? I'd mess it up, sorry",
+    "I'm not ready to hold that role in a dungeon yet, sorry!",
+    "better find someone steadier for that, I'm still learning it",
+    "sorry, I'd only slow you down in that role, ask another bot?"
+};
+
 constexpr Pool JOIN_CASUAL_POOL = { JOIN_CASUAL, sizeof(JOIN_CASUAL) / sizeof(JOIN_CASUAL[0]) };
 constexpr Pool JOIN_GOOD_POOL = { JOIN_GOOD, sizeof(JOIN_GOOD) / sizeof(JOIN_GOOD[0]) };
 constexpr Pool JOIN_EXPERT_POOL = { JOIN_EXPERT, sizeof(JOIN_EXPERT) / sizeof(JOIN_EXPERT[0]) };
@@ -228,6 +240,7 @@ constexpr Pool LOSS_GOOD_POOL = { LOSS_GOOD, sizeof(LOSS_GOOD) / sizeof(LOSS_GOO
 constexpr Pool LOSS_EXPERT_POOL = { LOSS_EXPERT, sizeof(LOSS_EXPERT) / sizeof(LOSS_EXPERT[0]) };
 constexpr Pool PROMO_GOOD_POOL = { PROMO_GOOD, sizeof(PROMO_GOOD) / sizeof(PROMO_GOOD[0]) };
 constexpr Pool PROMO_EXPERT_POOL = { PROMO_EXPERT, sizeof(PROMO_EXPERT) / sizeof(PROMO_EXPERT[0]) };
+constexpr Pool DECLINE_ROLE_POOL = { DECLINE_ROLE, sizeof(DECLINE_ROLE) / sizeof(DECLINE_ROLE[0]) };
 }  // namespace TierLinesText
 
 #endif

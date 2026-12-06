@@ -110,6 +110,15 @@ inline std::string LineOf(TierLinesText::Pool const& pool, std::uint32_t pick)
 {
     return pool.count ? std::string(pool.lines[pick % pool.count]) : std::string();
 }
+
+// The text table name and the lines in code of the decline a bot says when it turns down a tank or healer role for a player's
+// dungeon group (OwnerGroupRoles): no word of the tier in them.
+constexpr char const* DECLINE_ROLE_KEY = "tier_decline_role";
+
+inline std::string DeclineRoleLine(std::uint32_t pick)
+{
+    return LineOf(TierLinesText::DECLINE_ROLE_POOL, pick);
+}
 }  // namespace TierLinesPolicy
 
 #endif

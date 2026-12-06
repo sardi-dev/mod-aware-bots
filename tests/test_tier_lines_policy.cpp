@@ -140,6 +140,22 @@ TEST(tier_lines_the_pools_are_clean_and_distinct)
 
     // 11 pools of 12 and 2 promotion pools of 12: 156 lines, none shared between pools.
     CHECK(seen.size() == 12u * 13u);
+
+    // The role decline pool: no tier words, no dashes, short, none shared with the pools above.
+    TierLinesText::Pool const decline = TierLinesText::DECLINE_ROLE_POOL;
+    CHECK(decline.count == 8);
+    for (std::size_t i = 0; i < decline.count; ++i)
+    {
+        std::string const line = decline.lines[i];
+        CHECK(!line.empty() && line.size() <= 120);
+        CHECK(seen.insert(line).second);
+        CHECK(line.find("casual") == std::string::npos);
+        CHECK(line.find("expert") == std::string::npos);
+        CHECK(line.find("tier") == std::string::npos);
+        CHECK(line.find("\xE2\x80\x94") == std::string::npos);
+        CHECK(line.find("\xE2\x80\x93") == std::string::npos);
+        CHECK(line.find('"') == std::string::npos && line.find('\\') == std::string::npos);
+    }
 }
 
 TEST(tier_lines_a_line_is_taken_from_the_pool_by_pick_and_wraps)
@@ -196,10 +212,28 @@ TEST(tier_lines_the_text_table_rows_are_the_lines_in_code)
             }
         }
 
+    TierLinesText::Pool const decline = TierLinesText::DECLINE_ROLE_POOL;
+    for (std::size_t i = 0; i < decline.count; ++i)
+    {
+        std::string escaped;
+        for (char c : std::string(decline.lines[i]))
+            escaped += c == '\'' ? std::string("''") : std::string(1, c);
+        CHECK(sql.find("('" + std::string(TierLinesPolicy::DECLINE_ROLE_KEY) + "', '" + escaped + "', 0, 0,") != std::string::npos);
+        ++expected;
+    }
+
     std::size_t rows = 0;
     for (std::size_t at = sql.find("\n('tier_"); at != std::string::npos; at = sql.find("\n('tier_", at + 1))
         ++rows;
     CHECK(rows == expected);
     CHECK(sql.find("\xE2\x80\x94") == std::string::npos);
     CHECK(sql.find("\xE2\x80\x93") == std::string::npos);
+}
+
+TEST(tier_lines_the_role_decline_line_wraps_over_its_pool)
+{
+    CHECK(!TierLinesPolicy::DeclineRoleLine(0).empty());
+    CHECK(TierLinesPolicy::DeclineRoleLine(0) == TierLinesPolicy::DeclineRoleLine(8));
+    CHECK(TierLinesPolicy::DeclineRoleLine(3) == TierLinesPolicy::DeclineRoleLine(11));
+    CHECK(TierLinesPolicy::DeclineRoleLine(0) != TierLinesPolicy::DeclineRoleLine(1));
 }

@@ -6,6 +6,7 @@
 
 #include "BotSkill.h"
 #include "BotVoice.h"
+#include "TierLinesPolicy.h"
 #include "Config.h"
 #include "DBCStores.h"
 #include "Group.h"
@@ -391,6 +392,10 @@ namespace
             uint32(std::abs(int32(level) - int32(leader->getLevel()))) > Cfg().levelWindow)
             return false;
 
+        // ADR 0037 point 4: a player is not taken into a party led by a casual tank or healer (the leader cannot step aside).
+        if (!BotSkill::MayFillGroupRole(leader, RoleOfMask(LfgGetBotRoles(leader)) != ROLE_DAMAGE))
+            return false;
+
         auto const asked = party.humansAsked.find(player->GetGUID());
         return asked == party.humansAsked.end() || now - asked->second >= HUMAN_RETRY;
     }
@@ -451,9 +456,73 @@ namespace
         return text.find("inv") == 0 || text.find(" inv") != std::string::npos || text.find("invite") != std::string::npos;
     }
 
+    // A player is in the party's group or was invited to it a moment ago.
+    bool HumanServed(Party const& party, Player* leader, time_t now)
+    {
+        if (Group* group = GroupOf(leader))
+            for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+                if (IsHuman(ref->GetSource()))
+                    return true;
+
+        for (auto const& asked : party.humansAsked)
+            if (now - asked.second < INVITE_EXPIRES)
+                return true;
+        return false;
+    }
+
+    // ADR 0037 point 4, a player is in the party: a bot member (not the leader) that is a casual tank or healer steps aside with a
+    // line of its own. Chosen over keeping it in a damage role because a bot cannot change its role in the group, and over leaving
+    // it in place because the player was promised dependable tanks and healers; the recruiting fills the slot again from the
+    // good and expert bots.
+    void ReleaseCasualRoles(Player* leader)
+    {
+        Group* group = GroupOf(leader);
+        if (!group)
+            return;
+
+        bool human = false;
+        std::vector<Player*> casual;
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        {
+            Player* member = ref->GetSource();
+            if (!member)
+                continue;
+
+            if (IsHuman(member))
+                human = true;
+            else if (sRandomPlayerbotMgr->IsRandomBot(member) &&
+                     BotSkill::StepsAsideForPlayer(member, member == leader, RoleOfMask(LfgGetBotRoles(member)) != ROLE_DAMAGE))
+                casual.push_back(member);
+        }
+
+        if (!human)
+            return;
+
+        for (Player* bot : casual)
+        {
+            PlayerbotAI* ai = GET_PLAYERBOT_AI(bot);
+            if (!ai)
+                continue;
+
+            Say(bot, TierLinesPolicy::DECLINE_ROLE_KEY, TierLinesPolicy::DeclineRoleLine(urand(0, 1000)), {}, BotVoice::Channel::PARTY);
+            bot->RemoveFromGroup();
+            if (bot->GetGroup())
+                continue;
+
+            ai->SetMaster(nullptr);
+            ai->ResetStrategies();
+            ai->Reset();
+            members.erase(bot->GetGUIDLow());
+            SF_LOG_INFO("playerbots", "[BOTLFM] %s steps out of %s's party for a player: a casual %s is not taken for a player's group",
+                        bot->GetName().c_str(), leader->GetName().c_str(), RoleName(RoleOfMask(LfgGetBotRoles(bot))));
+        }
+    }
+
     void Recruit(Party& party, Player* leader, lfg::LFGDungeonData const& dungeon, time_t now)
     {
         Settings const& settings = Cfg();
+        ReleaseCasualRoles(leader);
+        bool const humanServed = HumanServed(party, leader, now);
         uint32 const joined = CountMembers(leader);
 
         // Invites that did not turn into members expire.
@@ -527,9 +596,9 @@ namespace
                 if (missing >= 0 && RoleOfMask(LfgGetBotRoles(bot)) != missing)
                     continue;
 
-                // ADR 0037 point 4: a player can join a party while it recruits, so its tank and healer come from the good
-                // and expert bots.
-                if (!BotSkill::MayFillGroupRole(bot, RoleOfMask(LfgGetBotRoles(bot)) != ROLE_DAMAGE))
+                // ADR 0037 point 4: once a player is in the party or being invited, its tank and healer come from the good and
+                // expert bots. A party of bots only is left as it was.
+                if (!BotSkill::MayBeRecruited(bot, humanServed, RoleOfMask(LfgGetBotRoles(bot)) != ROLE_DAMAGE))
                     continue;
 
                 candidates.push_back(bot);
@@ -586,14 +655,8 @@ namespace
         // attempts take one, the later ones anyone.
         std::vector<Player*> tanks;
         for (Player* bot : pool)
-            if (RoleOfMask(LfgGetBotRoles(bot)) == ROLE_TANK && BotSkill::MayFillGroupRole(bot, true))
+            if (RoleOfMask(LfgGetBotRoles(bot)) == ROLE_TANK)
                 tanks.push_back(bot);
-
-        // ADR 0037 point 4: a casual tank or healer does not lead (a player may join the party later), whatever the attempt.
-        pool.erase(std::remove_if(pool.begin(), pool.end(), [](Player* bot)
-            { return !BotSkill::MayFillGroupRole(bot, RoleOfMask(LfgGetBotRoles(bot)) != ROLE_DAMAGE); }), pool.end());
-        if (pool.empty())
-            return;
 
         // A few leaders are tried so one without a dungeon in its band does not block the start.
         for (uint32 attempt = 0; attempt < 6; ++attempt)

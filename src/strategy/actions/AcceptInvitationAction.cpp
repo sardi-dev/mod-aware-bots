@@ -1,6 +1,9 @@
 #include "AcceptInvitationAction.h"
 
+#include "BotSkill.h"
 #include "BotTierLines.h"
+#include "LfgActions.h"
+#include "TierLinesPolicy.h"
 #include "BotVoice.h"
 #include "Config.h"
 #include "Event.h"
@@ -99,7 +102,8 @@ namespace
         DEAD,
         QUEUED,
         DUNGEON,
-        BATTLEGROUND
+        BATTLEGROUND,
+        ROLE
     };
 
     struct Verdict
@@ -122,14 +126,16 @@ namespace
             case DeclineReason::QUEUED: return "invite_decline_queued";
             case DeclineReason::DUNGEON: return "invite_decline_dungeon";
             case DeclineReason::BATTLEGROUND: return "invite_decline_battleground";
+            case DeclineReason::ROLE: return TierLinesPolicy::DECLINE_ROLE_KEY;
             default: return "invite_decline_generic";
         }
     }
 
-    char const* ReasonDefault(DeclineReason reason)
+    std::string ReasonDefault(DeclineReason reason)
     {
         switch (reason)
         {
+            case DeclineReason::ROLE: return TierLinesPolicy::DeclineRoleLine(urand(0, 1000));
             case DeclineReason::QUEST: return "Sorry, almost done with this quest chain";
             case DeclineReason::NEW_TASK: return "Just got going, ask me again later";
             case DeclineReason::LOW_LEVEL: return "Too low for that, I'm %level";
@@ -161,6 +167,16 @@ namespace
         }
 
         return count ? total / count : inviter->getLevel();
+    }
+
+    // ADR 0037 point 4: a player in a dungeon or raid asks a bot for a tank or healer role the bot is not ready to hold (a casual bot,
+    // while AiPlayerbot.SkillTiers.OwnerGroupRoles.Enable is on). An invite in the open world has no dungeon in mind and stays
+    // as it is.
+    bool TurnsDownRole(Player* bot, Player* inviter)
+    {
+        Map* map = inviter->GetMap();
+        bool const tankOrHealer = (LfgGetBotRoles(bot) & (lfg::PLAYER_ROLE_TANK | lfg::PLAYER_ROLE_HEALER)) != 0;
+        return BotSkill::TurnsDownInvite(bot, map && map->IsDungeon(), tankOrHealer);
     }
 
     // The hard "no" cases: the bot cannot or will not leave what it is doing at all.
@@ -342,6 +358,13 @@ bool AcceptInvitationAction::AnswerInvite()
     PlayerbotAI* inviterAI = GET_PLAYERBOT_AI(inviter);
     bool const inviterIsPlayer = !inviterAI || inviterAI->IsRealPlayer();
     bool const joinRequested = ConsumeJoinRequest(bot);
+    // A bot is asked for a dungeon role it is not ready for, by an invite or a join request alike: it declines in character.
+    if (inviterIsPlayer && sRandomPlayerbotMgr->IsRandomBot(bot) && TurnsDownRole(bot, inviter))
+    {
+        Decline(botAI, bot, inviter, DeclineReason::ROLE, true);
+        return false;
+    }
+
     if (InviteSettings().enabled && inviterIsPlayer && !joinRequested && sRandomPlayerbotMgr->IsRandomBot(bot))
     {
         Verdict const verdict = DecideInvite(botAI, bot, inviter, grp);

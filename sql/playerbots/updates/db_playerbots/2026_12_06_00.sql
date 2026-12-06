@@ -162,4 +162,12 @@ INSERT INTO `ai_playerbot_texts` (`name`, `text`, `say_type`, `reply_type`, `tex
 ('tier_promo_expert', 'hey all, everything''s been clicking lately', 0, 0, '', '', '', '', '', '', '', ''),
 ('tier_promo_expert', 'hi! I think I''ve got my rotation down now', 0, 0, '', '', '', '', '', '', '', ''),
 ('tier_promo_expert', 'hello folks, feeling good about how things are going', 0, 0, '', '', '', '', '', '', '', ''),
-('tier_promo_expert', 'hey, all that practice is starting to pay off', 0, 0, '', '', '', '', '', '', '', '');
+('tier_promo_expert', 'hey, all that practice is starting to pay off', 0, 0, '', '', '', '', '', '', '', ''),
+('tier_decline_role', 'sorry, not confident tanking yet, ask someone else?', 0, 0, '', '', '', '', '', '', '', ''),
+('tier_decline_role', 'hmm, I don''t think I''m the right one for that, sorry', 0, 0, '', '', '', '', '', '', '', ''),
+('tier_decline_role', 'I''d rather not tank this one, I''m still getting the hang of it', 0, 0, '', '', '', '', '', '', '', ''),
+('tier_decline_role', 'sorry, healing a dungeon is a bit much for me right now', 0, 0, '', '', '', '', '', '', '', ''),
+('tier_decline_role', 'maybe ask someone else for that role? I''d mess it up, sorry', 0, 0, '', '', '', '', '', '', '', ''),
+('tier_decline_role', 'I''m not ready to hold that role in a dungeon yet, sorry!', 0, 0, '', '', '', '', '', '', '', ''),
+('tier_decline_role', 'better find someone steadier for that, I''m still learning it', 0, 0, '', '', '', '', '', '', '', ''),
+('tier_decline_role', 'sorry, I''d only slow you down in that role, ask another bot?', 0, 0, '', '', '', '', '', '', '', '');

@@ -7,6 +7,7 @@
 #include "BotSkill.h"
 #include "BotVoice.h"
 #include "Config.h"
+#include "Group.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
 #include "Playerbots.h"
@@ -49,6 +50,19 @@ namespace
     bool InMatch(Player* bot)
     {
         return bot->InBattleground() || bot->InArena();
+    }
+
+    // A player is in the bot's group: the promotion is for a human to hear, so the note is neither chosen nor cleared before.
+    bool GroupHasHuman(Player* bot)
+    {
+        Group* group = bot->GetGroup();
+        if (!group)
+            return false;
+
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+            if (IsHuman(ref->GetSource()))
+                return true;
+        return false;
     }
 
     std::vector<std::string> PoolOf(Kind kind, Tier tier)
@@ -121,7 +135,8 @@ namespace BotTierLines
     bool PromotionPending(Player* bot)
     {
         Tier promotedTo;
-        return Enabled() && BotVoice::Enabled() && TieredBotAI(bot) && !InMatch(bot) && PendingPromotion(bot, promotedTo);
+        return Enabled() && BotVoice::Enabled() && TieredBotAI(bot) && !InMatch(bot) && GroupHasHuman(bot) &&
+               PendingPromotion(bot, promotedTo);
     }
 
     bool GreetingFor(PlayerbotAI* botAI, bool rolledAlready, Greeting& greeting)
@@ -131,7 +146,7 @@ namespace BotTierLines
             return false;
 
         Tier promotedTo;
-        if (PendingPromotion(bot, promotedTo))
+        if (GroupHasHuman(bot) && PendingPromotion(bot, promotedTo))
         {
             greeting.key = TierLinesPolicy::KeyOf(Kind::Promotion, promotedTo);
             greeting.fallback = TierLinesPolicy::LineOf(TierLinesPolicy::FallbackPool(Kind::Promotion, promotedTo), urand(0, 1000));
@@ -153,8 +168,10 @@ namespace BotTierLines
         if (!botAI || greeting.key.empty())
             return false;
 
+        // A promotion is said without a roll but not past the voice's gaps: when it cannot be said now the note stays and the
+        // caller tries again (the finder manners) or the next human group hears it.
         bool const said = BotVoice::Say(botAI, greeting.key, greeting.fallback, {}, BotVoice::Channel::PARTY,
-            greeting.promotion ? BotVoice::Priority::NOTICE : BotVoice::Priority::CHATTER, greeting.chancePercent);
+            greeting.promotion ? BotVoice::Priority::STATED : BotVoice::Priority::CHATTER, greeting.chancePercent);
         if (said && greeting.promotion)
             sRandomPlayerbotMgr->ClearValue(botAI->GetBot(), SkillTierPolicy::KEY_PROMO);
 

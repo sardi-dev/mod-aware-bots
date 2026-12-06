@@ -19,6 +19,7 @@
 #include "LfgFill.h"
 #include "BotSkillPromotion.h"
 #include "BotTierLines.h"
+#include "SkillTierPolicy.h"
 #include "LfgLeavePolicy.h"
 #include "BotVoice.h"
 #include "Playerbots.h"
@@ -92,6 +93,7 @@ namespace
         bool willQuest = false, questDone = false;
         bool willReady = false, readyDone = false;
         bool finished = false;
+        uint32 clearedInstance = 0;  // the instance whose finished run was counted for the promotion check (ADR 0037)
         bool willThank = false, thanksDone = false;
         bool orphan = false;
         uint32 seenAt = 0;  // when this run of the bot in this group was first seen
@@ -280,11 +282,17 @@ namespace
 
         if (finishedRun)
         {
+            // ADR 0037: a finished run is experience for the weekly promotion check, with a human or without. Counted once per
+            // instance, so a second run of the same group counts again (st.finished only guards the goodbye of the first).
+            if (inDungeon && SkillTierPolicy::CountsRun(map->GetInstanceId(), st.clearedInstance))
+            {
+                st.clearedInstance = map->GetInstanceId();
+                BotSkillPromotion::OnRunFinished(bot);
+            }
+
             if (!st.finished)
             {
                 st.finished = true;
-                // ADR 0037: a finished run is experience for the weekly promotion check, with a human or without.
-                BotSkillPromotion::OnRunFinished(bot);
                 // Design decision 0031: a run finished together goes to the AI layer's memory (it sends only to humans).
                 if (human)
                 {
@@ -422,7 +430,8 @@ namespace
     // One line to the party through the bot voice (personality variants "<name>_<personality>", then the text table row
     // "<name>", then a variant from the code). The goodbye is a notice (always said), the rest is chatter that a quiet
     // personality holds back more often.
-    void Say(PlayerbotAI* botAI, Step step)
+    // True when a line was said (a hello the voice holds back is not).
+    bool Say(PlayerbotAI* botAI, Step step)
     {
         // The hello is the finder group's greeting: with the tier lines on it comes from the pool of the bot's tier, or says the
         // promotion the bot has to mention (the hello roll was made when the step was planned).
@@ -430,16 +439,13 @@ namespace
         {
             BotTierLines::Greeting greeting;
             if (BotTierLines::GreetingFor(botAI, true, greeting))
-            {
-                BotTierLines::SayGreeting(botAI, greeting);
-                return;
-            }
+                return BotTierLines::SayGreeting(botAI, greeting);
         }
 
         std::vector<std::string> const& defaults = Defaults(step);
         bool const notice = step == Step::LeaveWithBye;
-        BotVoice::Say(botAI, TextName(step), defaults[urand(0, uint32(defaults.size() - 1))], {},
-                      BotVoice::Channel::PARTY, notice ? BotVoice::Priority::NOTICE : BotVoice::Priority::CHATTER, 100);
+        return BotVoice::Say(botAI, TextName(step), defaults[urand(0, uint32(defaults.size() - 1))], {},
+                             BotVoice::Channel::PARTY, notice ? BotVoice::Priority::NOTICE : BotVoice::Priority::CHATTER, 100);
     }
 
     // Out of the group: the core takes the bot out of the dungeon (LFGGroupScript::OnRemoveMember), the bot goes back to
@@ -528,6 +534,17 @@ bool LfgMannersAction::Execute(Event /*event*/)
             LeaveGroup(bot, step, group);
             return true;
         default:
+            // A hello that carries a promotion is marked done only once it was said: the voice may hold it back (its gaps), and the
+            // note stays until a player hears it, while the group lasts.
+            if (step == Step::Hello && BotTierLines::PromotionPending(bot))
+            {
+                if (!Say(botAI, step))
+                    return false;
+
+                Commit(bot, group, step);
+                return true;
+            }
+
             if (!Commit(bot, group, step))
                 return false;
 

@@ -2660,11 +2660,14 @@ AiPlayerbot.SkillTiers.GoodDelayMaxMs = 400
 AiPlayerbot.SkillTiers.CasualDelayMinMs = 400
 AiPlayerbot.SkillTiers.CasualDelayMaxMs = 900
 
-# The owner's groups (ADR 0037): when the module fills a group for a human player (the dungeon finder fill, and the parties
-# the bots form by hand while they recruit), the tank and the healer come from the good and expert bots only. Casual bots
-# stay in the pool for damage slots. A casual bot is skipped for a tank or healer slot, also when it would switch spec to
-# take it. If no good or expert bot of the level band is free, the player waits (the [LFGFILL] "no free bot fits" line
-# counts the casual bots that were held back). 0 turns it off.
+# The owner's groups (ADR 0037): when the module fills a group for a human player, the tank and the healer come from the good
+# and expert bots only; casual bots stay in the pool for damage slots. This covers the dungeon finder fill (also its spec
+# switches, and a casual tank or healer already queued by a bot-only run, which leaves the queue when a player waits for its
+# dungeon), the bots that answer a recruiting party once a player is in it or has been invited (a casual tank or healer member
+# steps out with a line, and a party led by one takes no player), and a player's own invite or join request made from inside a
+# dungeon or raid, which a casual tank or healer bot turns down in character. A party of bots only, and invites in the open
+# world, are left as they were. If no good or expert bot of the level band is free, the player waits (the [LFGFILL] "no free bot
+# fits" line counts the casual bots that were held back). 0 turns it all off.
 # Default: 1
 AiPlayerbot.SkillTiers.OwnerGroupRoles.Enable = 1
 

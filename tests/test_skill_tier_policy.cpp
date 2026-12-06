@@ -371,20 +371,39 @@ TEST(skill_promotion_never_grows_does_not_repeat_the_tier_mix_of_the_guid)
     CHECK(never > 25 && never < 75);
 }
 
-TEST(skill_promotion_expert_room_at_the_share_plus_margin)
+TEST(skill_promotion_expert_room_tests_the_count_after_the_promotion)
 {
-    // 20 percent share and a 5 point margin: of 100 counted bots 24 experts leave room, 25 do not.
+    // 20 percent share and a 5 point margin: of 100 counted bots 24 experts leave room (the 25th makes 25 percent, at the cap),
+    // 25 do not (a 26th would be 26 percent).
     CHECK(Policy::ExpertRoom(24, 100, 20, 5));
     CHECK(!Policy::ExpertRoom(25, 100, 20, 5));
     CHECK(!Policy::ExpertRoom(26, 100, 20, 5));
     CHECK(Policy::ExpertRoom(0, 100, 20, 5));
     // Nobody counted: no room (no basis to say there is).
     CHECK(!Policy::ExpertRoom(0, 0, 20, 5));
-    // No margin: the share itself is the limit.
+    // No margin: the share itself is the limit, the promoted bot included.
     CHECK(Policy::ExpertRoom(19, 100, 20, 0));
     CHECK(!Policy::ExpertRoom(20, 100, 20, 0));
     // Big numbers do not overflow.
-    CHECK(Policy::ExpertRoom(0xFFFFFFF0u / 100, 0xFFFFFFF0u, 20, 5));
+    CHECK(Policy::ExpertRoom(0, 0xFFFFFFF0u, 20, 5));
+    CHECK(!Policy::ExpertRoom(0xFFFFFFFFu, 0xFFFFFFFFu, 20, 5));
+}
+
+TEST(skill_promotion_expert_room_in_a_small_population_never_overshoots_the_cap)
+{
+    // Cap 25 percent (20 + 5): 1 of 4 is allowed, 2 of 4 is not; 1 of 5 (20 percent) is allowed, 2 of 5 (40) is not.
+    CHECK(Policy::ExpertRoom(0, 4, 20, 5));
+    CHECK(!Policy::ExpertRoom(1, 4, 20, 5));
+    CHECK(Policy::ExpertRoom(0, 5, 20, 5));
+    CHECK(!Policy::ExpertRoom(1, 5, 20, 5));
+    // One bot online: it alone would be 100 percent of the population, so no promotion.
+    CHECK(!Policy::ExpertRoom(0, 1, 20, 5));
+    CHECK(!Policy::ExpertRoom(0, 3, 20, 5));
+    // The count after the promotion never exceeds the cap, for every small population.
+    for (std::uint32_t counted = 1; counted <= 60; ++counted)
+        for (std::uint32_t experts = 0; experts <= counted; ++experts)
+            if (Policy::ExpertRoom(experts, counted, 20, 5))
+                CHECK((experts + 1) * 100 <= counted * 25);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -423,4 +442,55 @@ TEST(owner_group_roles_enough_bots_remain_for_the_two_roles)
     for (std::uint32_t guid = 1; guid <= 10000; ++guid)
         allowed += OwnerGroupRolePolicy::MayFill(true, true, BotSkillMath::TierOf(guid, shares)) ? 1 : 0;
     CHECK_NEAR(allowed / 100.0, 80.0, 2.0);
+}
+
+TEST(owner_group_roles_a_casual_tank_declines_a_dungeon_invite_only)
+{
+    using OwnerGroupRolePolicy::TurnsDownInvite;
+    // Inside a dungeon a casual tank or healer is turned down in character; good and expert bots and damage dealers accept.
+    CHECK(TurnsDownInvite(true, true, true, Tier::CASUAL));
+    CHECK(!TurnsDownInvite(true, true, true, Tier::GOOD));
+    CHECK(!TurnsDownInvite(true, true, true, Tier::EXPERT));
+    CHECK(!TurnsDownInvite(true, true, false, Tier::CASUAL));
+    // An invite in the open world has no dungeon role in mind, and the switch off is the old behaviour.
+    for (Tier tier : { Tier::EXPERT, Tier::GOOD, Tier::CASUAL })
+    {
+        CHECK(!TurnsDownInvite(true, false, true, tier));
+        CHECK(!TurnsDownInvite(false, true, true, tier));
+    }
+}
+
+TEST(owner_group_roles_a_party_of_bots_only_recruits_as_before)
+{
+    using OwnerGroupRolePolicy::MayRecruit;
+    for (Tier tier : { Tier::EXPERT, Tier::GOOD, Tier::CASUAL })
+    {
+        CHECK(MayRecruit(true, false, true, tier));
+        CHECK(MayRecruit(true, false, false, tier));
+    }
+    // Once a player is in the party or being invited the tank and healer recruits follow the rule.
+    CHECK(!MayRecruit(true, true, true, Tier::CASUAL));
+    CHECK(MayRecruit(true, true, true, Tier::GOOD));
+    CHECK(MayRecruit(true, true, false, Tier::CASUAL));
+    CHECK(MayRecruit(false, true, true, Tier::CASUAL));
+}
+
+TEST(owner_group_roles_a_casual_member_steps_aside_for_a_player_but_a_leader_stays)
+{
+    using OwnerGroupRolePolicy::StepsAside;
+    CHECK(StepsAside(true, true, false, true, Tier::CASUAL));
+    CHECK(!StepsAside(true, false, false, true, Tier::CASUAL));  // no player in the party
+    CHECK(!StepsAside(true, true, true, true, Tier::CASUAL));    // the leader cannot
+    CHECK(!StepsAside(true, true, false, false, Tier::CASUAL));  // a damage dealer stays
+    CHECK(!StepsAside(true, true, false, true, Tier::GOOD));
+    CHECK(!StepsAside(false, true, false, true, Tier::CASUAL));  // switch off
+}
+
+TEST(skill_promotion_a_finished_run_counts_once_per_instance)
+{
+    CHECK(Policy::CountsRun(41, 0));
+    CHECK(!Policy::CountsRun(41, 41));   // the same run seen again on the next tick
+    CHECK(Policy::CountsRun(57, 41));    // a second run of the same group, a new instance
+    CHECK(!Policy::CountsRun(0, 41));    // outside an instance: nothing to count
+    CHECK(!Policy::CountsRun(0, 0));
 }

@@ -126,6 +126,21 @@ namespace BotSkill
         return OwnerGroupRolePolicy::MayFill(Cfg().ownerGroupRoles, tankOrHealer, TierOf(bot));
     }
 
+    bool TurnsDownInvite(Player* bot, bool inviterInDungeon, bool tankOrHealer)
+    {
+        return OwnerGroupRolePolicy::TurnsDownInvite(Cfg().ownerGroupRoles, inviterInDungeon, tankOrHealer, TierOf(bot));
+    }
+
+    bool MayBeRecruited(Player* bot, bool playerServed, bool tankOrHealer)
+    {
+        return OwnerGroupRolePolicy::MayRecruit(Cfg().ownerGroupRoles, playerServed, tankOrHealer, TierOf(bot));
+    }
+
+    bool StepsAsideForPlayer(Player* bot, bool isLeader, bool tankOrHealer)
+    {
+        return OwnerGroupRolePolicy::StepsAside(Cfg().ownerGroupRoles, true, isLeader, tankOrHealer, TierOf(bot));
+    }
+
     bool HasTier(Player* bot)
     {
         BotSkillMath::Tier tier;

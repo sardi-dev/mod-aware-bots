@@ -384,13 +384,13 @@ namespace BotVoice
         if (!settings.enabled)
         {
             // The old behaviour: plain default lines for what the bot has to tell, nothing else.
-            if (priority == Priority::CHATTER)
+            if (priority == Priority::CHATTER || priority == Priority::STATED)
                 return false;
 
             return Send(botAI, bot, FreshTextFor(bot, key, fallback, placeholders, false, false), channel, whisperTo);
         }
 
-        if (priority == Priority::CHATTER)
+        if (priority == Priority::CHATTER || priority == Priority::STATED)
         {
             if (!MayChatter(botAI, bot))
                 return false;
@@ -407,7 +407,7 @@ namespace BotVoice
                     return false;
             }
 
-            if (urand(1, MAX_PERCENT) > percent)
+            if (priority == Priority::CHATTER && urand(1, MAX_PERCENT) > percent)
                 return false;
         }
 
