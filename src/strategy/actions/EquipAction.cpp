@@ -45,6 +45,7 @@
 #include "ItemUsageValue.h"
 #include "Playerbots.h"
 #include "PlayerbotAIConfig.h"
+#include "RangedEquipPolicy.h"
 #include "StatsWeightCalculator.h"
 
 #include <cctype>
@@ -188,14 +189,40 @@ void EquipAction::EquipItem(Item* item)
     // If we didn't equip as a bag, try to equip as gear
     if (!equippedBag)
     {
-        // Ranged weapons aren't handled by the rest of the weapon equip logic
-        // Handle them early here to avoid issues.
+        // Ranged weapons aren't handled by the rest of the weapon equip logic. 5.4.8 has no ranged slot (the old
+        // index 17 made every swap fail while the bot still announced it), so they go to the main hand.
         if (invType == INVTYPE_RANGED || invType == INVTYPE_THROWN || invType == INVTYPE_RANGEDRIGHT)
         {
-            EquipToSlot(bot, item, EQUIPMENT_SLOT_RANGED);
+            Item* mainHandItem = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_MAINHAND);
+            float newItemScore = 0.0f;
+            float mainHandScore = 0.0f;
+            float newItemDps = 0.0f;
+            float mainHandDps = 0.0f;
+            if (mainHandItem)
+            {
+                StatsWeightCalculator calculator(bot);
+                calculator.SetItemSetBonus(false);
+                calculator.SetOverflowPenalty(false);
+                ItemTemplate const* mainHandProto = mainHandItem->GetTemplate();
+                newItemScore = calculator.CalculateItem(itemId, item->GetItemRandomPropertyId());
+                mainHandScore = calculator.CalculateItem(mainHandProto->ItemId, mainHandItem->GetItemRandomPropertyId());
+                // Same damage reading as the "item upgrade" value (ItemUsageValue.cpp) for items without a score.
+                if (itemProto->Delay && mainHandProto->Delay)
+                {
+                    newItemDps = (itemProto->DamageMin + itemProto->DamageMax) / itemProto->Delay;
+                    mainHandDps = (mainHandProto->DamageMin + mainHandProto->DamageMax) / mainHandProto->Delay;
+                }
+            }
+            if (!RangedEquipPolicy::ShouldReplaceMainHand(mainHandItem != nullptr, newItemScore, mainHandScore, newItemDps,
+                                                          mainHandDps))
+                return;
+
+            EquipToSlot(bot, item, EQUIPMENT_SLOT_MAINHAND);
+            if (bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_MAINHAND) != item)
+                return;
 
             std::ostringstream out;
-            out << "Equipping " << itemProto->Name1 << " in ranged slot";
+            out << "Equipping " << itemProto->Name1 << " in main hand";
             botAI->TellMaster(out);
             return;
         }
