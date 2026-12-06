@@ -4,6 +4,7 @@
 
 #include "BotLfm.h"
 
+#include "BotLfmPolicy.h"
 #include "BotSkill.h"
 #include "BotVoice.h"
 #include "TierLinesPolicy.h"
@@ -396,8 +397,10 @@ namespace
         if (!BotSkill::MayFillGroupRole(leader, RoleOfMask(LfgGetBotRoles(leader)) != ROLE_DAMAGE))
             return false;
 
+        // Judged against the previous request of this player: AnswerHuman writes the new one down only after this check.
         auto const asked = party.humansAsked.find(player->GetGUID());
-        return asked == party.humansAsked.end() || now - asked->second >= HUMAN_RETRY;
+        return BotLfmPolicy::RetryOpen(asked != party.humansAsked.end(), asked != party.humansAsked.end() ? asked->second : 0, now,
+                                       HUMAN_RETRY);
     }
 
     // A player asks to join: invited when it fits, answered either way with a whisper.
@@ -408,15 +411,19 @@ namespace
         if (!leader || !dungeon || party.phase != BotLfm::Phase::RECRUIT || !IsHuman(player))
             return false;
 
-        party.humansAsked[player->GetGUID()] = now;
         auto placeholders = Placeholders(*dungeon, -1);
         if (CountMembers(leader) + party.invitedBots.size() >= GROUP_SIZE)
         {
+            party.humansAsked[player->GetGUID()] = now;
             Say(leader, "voice_lfm_full", "Sorry, the group is full", placeholders, BotVoice::Channel::WHISPER, player);
             return true;
         }
 
-        if (!HumanFits(party, leader, player, *dungeon, now) || !InvitePlayer(leader, player))
+        // The retry interval is read before this request is written down: written first, every request found itself 0 seconds old
+        // and was refused, so no player could ever join a recruiting bot party.
+        bool const fits = HumanFits(party, leader, player, *dungeon, now);
+        party.humansAsked[player->GetGUID()] = now;
+        if (!fits || !InvitePlayer(leader, player))
         {
             Say(leader, "voice_lfm_refuse", "Sorry, I can't take you for this one", placeholders, BotVoice::Channel::WHISPER,
                 player);

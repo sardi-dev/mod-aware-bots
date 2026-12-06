@@ -397,6 +397,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **A player's request to join a recruiting bot party was always refused (BotLfm)** (2026-12-06)
+  - Summary: `AnswerHuman` wrote the time of the request into the party's list of handled players before `HumanFits` checked the five-minute retry interval against it, so every request found itself 0 seconds old and got "Sorry, I can't take you for this one". The interval is now judged against the previous request and the new one is written down after the check (`BotLfmPolicy::RetryOpen`, tests in `tests/test_bot_lfm_policy.cpp`, including the regression).
+  - Why: Found in the review of the tier work: no player could join a party that bots formed in the LookingForGroup channel since the feature went in.
+
 - **A ghost that cannot get into its corpse's instance takes the spirit healer (B-0534)** (2026-12-05)
   - Summary: a ghost outside the dungeon or raid its corpse lies in walks to the entrance and steps in; after 4 refused
     entries (`DungeonCorpseRunPolicy::MAX_ENTRANCE_TRIES`), or 90 s with no entrance or path at all (`NO_ROUTE_SECONDS`),
