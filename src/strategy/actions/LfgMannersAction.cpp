@@ -93,7 +93,7 @@ namespace
         bool willQuest = false, questDone = false;
         bool willReady = false, readyDone = false;
         bool finished = false;
-        uint32 clearedInstance = 0;  // the instance whose finished run was counted for the promotion check (ADR 0037)
+        uint32 runInstance = 0;  // the instance this state belongs to: a new one starts the manners of a new run
         bool willThank = false, thanksDone = false;
         bool orphan = false;
         uint32 seenAt = 0;  // when this run of the bot in this group was first seen
@@ -112,6 +112,10 @@ namespace
 
     std::mutex stateLock;
     std::unordered_map<uint32, BotState> botStates;
+    // The last instance whose finished run was counted for each bot's promotion check (ADR 0037). Kept apart from botStates: a
+    // group change forgets the manners state, and must not make the same instance count twice. An instance id is never reused,
+    // so a stale entry never matches a later run; one small entry per random bot.
+    std::unordered_map<uint32, uint32> countedInstance;
     std::unordered_map<uint64, GroupState> groupStates;
     std::atomic<uint32> tracked{ 0 };
 
@@ -233,6 +237,20 @@ namespace
             st.seenAt = now;
         }
 
+        // The same group in another instance is a new run: the finished flag, the goodbye time and the planned lines belong to the
+        // old one, or the bots of the second run would say goodbye at once.
+        if (inDungeon && map->GetInstanceId() && map->GetInstanceId() != st.runInstance)
+        {
+            if (LfgLeavePolicy::StartsNewRun(st.runInstance, map->GetInstanceId()))
+            {
+                uint64 const groupGuid = st.groupGuid;
+                st = BotState();
+                st.groupGuid = groupGuid;
+                st.seenAt = now;
+            }
+            st.runInstance = map->GetInstanceId();
+        }
+
         GroupState& gs = groupStates[group->GetGUID()];
         gs.touchedAt = now;
         if (groupStates.size() > 64)
@@ -284,9 +302,9 @@ namespace
         {
             // ADR 0037: a finished run is experience for the weekly promotion check, with a human or without. Counted once per
             // instance, so a second run of the same group counts again (st.finished only guards the goodbye of the first).
-            if (inDungeon && SkillTierPolicy::CountsRun(map->GetInstanceId(), st.clearedInstance))
+            if (inDungeon && SkillTierPolicy::CountsRun(map->GetInstanceId(), countedInstance[low]))
             {
-                st.clearedInstance = map->GetInstanceId();
+                countedInstance[low] = map->GetInstanceId();
                 BotSkillPromotion::OnRunFinished(bot);
             }
 

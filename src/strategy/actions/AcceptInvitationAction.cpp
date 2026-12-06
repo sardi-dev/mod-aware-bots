@@ -9,6 +9,7 @@
 #include "Event.h"
 #include "Group.h"
 #include "GroupCalls.h"
+#include "GroupInvitePolicy.h"
 #include "LikingStore.h"
 #include "LFGMgr.h"
 #include "BotLfg.h"
@@ -313,37 +314,56 @@ void AcceptInvitationAction::NoteJoinRequest(Player* bot)
     joinRequests[bot->GetGUIDLow()] = time(nullptr);
 }
 
-bool AcceptInvitationAction::Execute(Event /*event*/)
+bool AcceptInvitationAction::Execute(Event event)
 {
-    if (!bot->GetGroupInvite())
+    Group* pendingGroup = bot->GetGroupInvite();
+    if (!pendingGroup)
         return false;
+
+    // The core does not keep who sent the invite, and the group's leader is not always the one (an assistant may invite): the
+    // invite packet that raised this action names the inviter. Without it (the action run again, or by hand) the leader is it.
+    uint64 inviterGuid = pendingGroup->GetLeaderGUID();
+    WorldPacket& packet = event.getPacket();
+    if (!packet.empty())
+    {
+        std::vector<GroupInvitePolicy::Candidate> candidates;
+        if (Player* leader = ObjectAccessor::FindPlayer(pendingGroup->GetLeaderGUID()))
+            candidates.push_back({ leader->GetGUID(), leader->GetName() });
+        for (Group::MemberSlot const& slot : pendingGroup->GetMemberSlots())
+            if ((slot.flags & uint8(MEMBER_FLAG_ASSISTANT)) && !slot.name.empty())
+                candidates.push_back({ slot.guid, slot.name });
+        inviterGuid = GroupInvitePolicy::PickInviter(
+            std::string(reinterpret_cast<char const*>(packet.contents()), packet.size()), candidates, inviterGuid);
+    }
 
     // BT-871: the answer to an invite adds the bot to the inviter's group (or ends the invite), so on a map thread it is
     // given on the world thread (GroupCalls.h); the goal check, the join, the bot's reset and its greeting all follow
     // there in the same order. Run at once, the answer is the action's own; queued, the action reports the invite handled.
     auto joined = std::make_shared<bool>(false);
     GroupCalls::Outcome const outcome = GroupCalls::Submit(bot, GroupCallPolicy::Kind::Accept, "accept invitation", 0,
-        [joined](Player* invited)
+        [joined, inviterGuid](Player* invited)
         {
             if (PlayerbotAI* invitedAI = GET_PLAYERBOT_AI(invited))
             {
                 AcceptInvitationAction action(invitedAI);
-                *joined = action.AnswerInvite();
+                *joined = action.AnswerInvite(inviterGuid);
             }
         });
     return outcome == GroupCalls::Outcome::RanNow ? *joined : outcome != GroupCalls::Outcome::Lost;
 }
 
-bool AcceptInvitationAction::AnswerInvite()
+bool AcceptInvitationAction::AnswerInvite(uint64 inviterGuid)
 {
     Group* grp = bot->GetGroupInvite();
     if (!grp)
         return false;
 
-    // #161 AC parity (AC AcceptInvitationAction.cpp:26): the inviter is the pending invite's group leader.
-    // The old code parsed the 5.4.8 invite packet with a hard-coded read_skip(27) and silently refused the
-    // invite whenever the name came out wrong.
-    Player* inviter = ObjectAccessor::FindPlayer(grp->GetLeaderGUID());
+    // #161 AC parity (AC AcceptInvitationAction.cpp:26): the inviter is the pending invite's group leader, unless the invite
+    // packet showed an assistant sent it (Execute, GroupInvitePolicy.h). The old code parsed the 5.4.8 invite packet with a
+    // hard-coded read_skip(27) and silently refused the invite whenever the name came out wrong; the name is only looked for now.
+    Player* inviter = ObjectAccessor::FindPlayer(inviterGuid ? inviterGuid : grp->GetLeaderGUID());
+    if (!inviter)
+        inviter = ObjectAccessor::FindPlayer(grp->GetLeaderGUID());
     if (!inviter)
         return false;
 
@@ -401,7 +421,11 @@ bool AcceptInvitationAction::AnswerInvite()
     if (!(BotVoice::Enabled() && sRandomPlayerbotMgr->IsRandomBot(bot)))
         botAI->TellMaster(PlayerbotTextMgr::instance().GetBotTextOrDefault("hello", "Hello", {}));
     else if (BotTierLines::Greeting greeting; BotTierLines::GreetingFor(botAI, false, greeting))
-        BotTierLines::SayGreeting(botAI, greeting);
+    {
+        // A promotion the voice's gaps held back is tried again for a while; the note stays until it is said.
+        if (!BotTierLines::SayGreeting(botAI, greeting) && greeting.promotion)
+            BotTierLines::RetryGreeting(botAI);
+    }
     else
         BotVoice::Say(botAI, BotVoice::Moment::JOIN_GROUP);
 

@@ -54,6 +54,11 @@ namespace BotTierLines
     // sure and keep trying until it is said).
     bool PromotionPending(Player* bot);
 
+    // A promotion greeting that could not be said at once (the voice's gaps) is tried again for a while, on the world thread
+    // (RandomPlayerbotMgr::UpdateAIInternal calls Update); the note stays pending until it is actually said.
+    void RetryGreeting(PlayerbotAI* botAI);
+    void Update();
+
     // The bot accepted `challenger`'s duel (AcceptDuelAction). True when the tier lines own the duel chat of this event, said
     // or deliberately silent, so the AI layer stays out; false leaves it as it was.
     bool OnDuelAnswered(Player* bot, Player* challenger, bool accepted);

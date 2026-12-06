@@ -43,3 +43,11 @@ TEST(lfg_combat_leave_only_from_a_group_without_a_player)
     CHECK(!LfgLeavePolicy::MayLeaveFromCombat(true, true));
     CHECK(!LfgLeavePolicy::MayLeaveFromCombat(true, false));
 }
+
+TEST(lfg_leave_a_new_instance_of_the_same_group_is_a_new_run)
+{
+    CHECK(!LfgLeavePolicy::StartsNewRun(0, 41));   // the first instance the bot is seen in
+    CHECK(!LfgLeavePolicy::StartsNewRun(41, 41));  // the same run, tick after tick
+    CHECK(LfgLeavePolicy::StartsNewRun(41, 57));   // the same group, another dungeon: a fresh goodbye clock
+    CHECK(!LfgLeavePolicy::StartsNewRun(41, 0));   // outside an instance
+}

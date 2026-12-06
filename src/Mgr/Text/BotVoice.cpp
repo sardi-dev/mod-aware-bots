@@ -126,6 +126,23 @@ namespace
         return sRandomPlayerbotMgr->IsRandomBot(bot);
     }
 
+    // A STATED line (a promotion to mention) needs no real-player master: it needs a player in the bot's group, who is the one to
+    // hear it. The bot may be led by another bot, as in a finder group.
+    bool MayState(Player* bot)
+    {
+        Group* group = bot->GetGroup();
+        if (!group || bot->InBattleground() || !sRandomPlayerbotMgr->IsRandomBot(bot))
+            return false;
+
+        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+        {
+            Player* member = ref->GetSource();
+            if (member && member->GetSession() && !member->GetSession()->IsBot())
+                return true;
+        }
+        return false;
+    }
+
     // Looks up "<key>_<personality>", then "<key>", then the default.
     std::string TextFor(Player* bot, std::string const& key, std::string const& fallback,
                         std::map<std::string, std::string> const& placeholders, bool personal, bool blend)
@@ -392,7 +409,7 @@ namespace BotVoice
 
         if (priority == Priority::CHATTER || priority == Priority::STATED)
         {
-            if (!MayChatter(botAI, bot))
+            if (priority == Priority::STATED ? !MayState(bot) : !MayChatter(botAI, bot))
                 return false;
 
             uint32 const percent = std::min(MAX_PERCENT, chancePct * CHATTINESS_PERCENT[uint32(PersonalityOf(bot))] / MAX_PERCENT);

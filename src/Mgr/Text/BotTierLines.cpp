@@ -139,6 +139,62 @@ namespace BotTierLines
                PendingPromotion(bot, promotedTo);
     }
 
+    namespace
+    {
+        // Bots whose promotion line has to be tried again (the invite path has no plan that retries, as the finder manners do).
+        constexpr uint32 RETRY_GAP_MS = 3000;
+        constexpr uint32 RETRY_FOR_MS = 10 * 60 * 1000;
+        std::mutex retryLock;
+        std::unordered_map<uint32, uint32> retrySince;  // bot guid -> when the first try failed
+        uint32 lastRetryMs = 0;
+    }
+
+    void RetryGreeting(PlayerbotAI* botAI)
+    {
+        if (!botAI || !botAI->GetBot())
+            return;
+
+        std::lock_guard<std::mutex> guard(retryLock);
+        retrySince.emplace(botAI->GetBot()->GetGUIDLow(), getMSTime());
+    }
+
+    void Update()
+    {
+        {
+            std::lock_guard<std::mutex> guard(retryLock);
+            if (retrySince.empty())
+                return;
+        }
+
+        uint32 const now = getMSTime();
+        if (lastRetryMs && getMSTimeDiff(lastRetryMs, now) < RETRY_GAP_MS)
+            return;
+
+        lastRetryMs = now;
+        std::vector<std::pair<uint32, uint32>> due;
+        {
+            std::lock_guard<std::mutex> guard(retryLock);
+            due.assign(retrySince.begin(), retrySince.end());
+        }
+
+        for (auto const& entry : due)
+        {
+            Player* bot = sRandomPlayerbotMgr->GetPlayerBot(entry.first);
+            PlayerbotAI* botAI = bot ? GET_PLAYERBOT_AI(bot) : nullptr;
+            Greeting greeting;
+            bool done = !botAI || getMSTimeDiff(entry.second, now) > RETRY_FOR_MS || !GreetingFor(botAI, true, greeting) ||
+                        !greeting.promotion;
+            if (!done)
+                done = SayGreeting(botAI, greeting);
+
+            if (done)
+            {
+                std::lock_guard<std::mutex> guard(retryLock);
+                retrySince.erase(entry.first);
+            }
+        }
+    }
+
     bool GreetingFor(PlayerbotAI* botAI, bool rolledAlready, Greeting& greeting)
     {
         Player* bot = botAI ? botAI->GetBot() : nullptr;

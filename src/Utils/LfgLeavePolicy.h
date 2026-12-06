@@ -48,6 +48,13 @@ constexpr bool MayLeaveFromCombat(bool humanInGroup, bool fightIsOver)
 {
     return !humanInGroup && fightIsOver;
 }
+
+// The same group walks into another instance: a new run, whose manners (the finished flag, the goodbye time, the planned lines)
+// start again. The first instance a bot is seen in (run instance 0) is no change, and an instance id of 0 (not inside one) never is.
+constexpr bool StartsNewRun(std::uint32_t runInstance, std::uint32_t instanceId)
+{
+    return runInstance != 0 && instanceId != 0 && instanceId != runInstance;
+}
 }
 
 #endif

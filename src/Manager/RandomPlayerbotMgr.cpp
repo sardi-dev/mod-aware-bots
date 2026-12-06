@@ -66,6 +66,7 @@
 #include "WorldThreadPolicy.h"
 #include "BotGuilds.h"
 #include "BotSkillPromotion.h"
+#include "BotTierLines.h"
 #include "LikingStore.h"
 #include "SocialOffers.h"
 #include "GatherLog.h"  // BT-779
@@ -230,6 +231,9 @@ void RandomPlayerbotMgr::UpdateAIInternal(uint32 elapsed, bool /*minimal*/)
 
     // The weekly check that promotes a bot's skill tier by its real experience (BotSkillPromotion.h; off by default).
     BotSkillPromotion::Update();
+
+    // A promotion line the voice's gaps held back is tried again (BotTierLines.h).
+    BotTierLines::Update();
 
     // Shared-quest group offers to humans (SocialOffers.h; off by default).
     SocialOffers::Update();

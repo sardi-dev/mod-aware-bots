@@ -60,8 +60,8 @@ namespace BotVoice
         REPLY,    // an answer to someone: always said, no roll, no cooldown
         NOTICE,   // information the group needs (where the bot is): always said, counts for the cooldowns
         CHATTER,  // small talk: rolled, and held back by the per-bot and the group cooldown
-        STATED    // a line the bot means to say (a promotion it has to mention): no roll, but the per-bot and the group cooldown hold it
-                  // back and the caller tries again later
+        STATED    // a line the bot means to say (a promotion it has to mention): no roll and no real-player master needed (a player in the
+                  // group is enough), but the per-bot and the group cooldown hold it back and the caller tries again later
     };
 
     enum class Moment

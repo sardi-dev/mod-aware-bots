@@ -173,7 +173,8 @@ namespace
         uint32 lastWaitPostMs = 0;
         std::vector<std::pair<uint32, time_t>> invitedBots;  // invited, not yet seen in the group
         std::vector<Answer> answers;                          // bots that whispered, to be invited
-        std::unordered_map<uint64, time_t> humansAsked;       // players handled, with the time
+        std::unordered_map<uint64, time_t> humansAsked;       // players handled (invited, refused or told the group is full), with the time
+        std::unordered_map<uint64, time_t> humansInvited;     // players an invite was sent to, with the time; only these involve a player
     };
 
     std::recursive_mutex lock;
@@ -430,6 +431,7 @@ namespace
             return true;
         }
 
+        party.humansInvited[player->GetGUID()] = now;
         Say(leader, "voice_lfm_invited", "Inviting you, we meet at the %dungeon entrance", placeholders,
             BotVoice::Channel::WHISPER, player);
         SF_LOG_INFO("playerbots", "[BOTLFM] %s invites player %s for %s", leader->GetName().c_str(), player->GetName().c_str(),
@@ -463,52 +465,69 @@ namespace
         return text.find("inv") == 0 || text.find(" inv") != std::string::npos || text.find("invite") != std::string::npos;
     }
 
-    // A player is in the party's group or was invited to it a moment ago.
-    bool HumanServed(Party const& party, Player* leader, time_t now)
+    // A player is a member of the party's group.
+    bool PlayerInGroup(Player* leader)
     {
         if (Group* group = GroupOf(leader))
             for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
                 if (IsHuman(ref->GetSource()))
                     return true;
-
-        for (auto const& asked : party.humansAsked)
-            if (now - asked.second < INVITE_EXPIRES)
-                return true;
         return false;
     }
 
-    // ADR 0037 point 4, a player is in the party: a bot member (not the leader) that is a casual tank or healer steps aside with a
-    // line of its own. Chosen over keeping it in a damage role because a bot cannot change its role in the group, and over leaving
-    // it in place because the player was promised dependable tanks and healers; the recruiting fills the slot again from the
-    // good and expert bots.
+    // The players that hold an invite of the party sent a moment ago and are not members yet. A request that was refused or found
+    // the party full is not one of them.
+    std::vector<Player*> InvitedPlayers(Party const& party, Player* leader, time_t now)
+    {
+        std::vector<Player*> players;
+        Group* const group = GroupOf(leader);
+        for (auto const& invited : party.humansInvited)
+        {
+            Player* player = ObjectAccessor::FindPlayer(invited.first);
+            if (player && IsHuman(player) && (!group || player->GetGroup() != group) &&
+                BotLfmPolicy::PlayerInvolved(false, true, invited.second, now, INVITE_EXPIRES))
+                players.push_back(player);
+        }
+        return players;
+    }
+
+    // A player is in the party or holds a fresh invite of it: the recruits then follow the owner-group rule (ADR 0037 point 4).
+    bool PlayerInvolved(Party const& party, Player* leader, time_t now)
+    {
+        return PlayerInGroup(leader) || !InvitedPlayers(party, leader, now).empty();
+    }
+
+    // The bots of the group (not the leader) that are casual tanks or healers.
+    std::vector<Player*> CasualRoleMembers(Player* leader)
+    {
+        std::vector<Player*> casual;
+        if (Group* group = GroupOf(leader))
+            for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
+            {
+                Player* member = ref->GetSource();
+                if (member && !IsHuman(member) && sRandomPlayerbotMgr->IsRandomBot(member) &&
+                    BotSkill::StepsAsideForPlayer(member, member == leader, RoleOfMask(LfgGetBotRoles(member)) != ROLE_DAMAGE))
+                    casual.push_back(member);
+            }
+        return casual;
+    }
+
+    // ADR 0037 point 4, a player is in the party while it recruits: a bot member (not the leader) that is a casual tank or healer
+    // steps aside with a line of its own, as long as it stands where the party gathers (the leader's map, outside an instance, out
+    // of combat); otherwise it stays and is tried again on the next pass. Chosen over keeping it in a damage role because a bot cannot
+    // change its role in the group, and over leaving it in place because the player was promised dependable tanks and healers; the
+    // recruiting fills the slot again from the good and expert bots. Nobody is ever taken out mid-run: the end of the recruiting
+    // (FinishRecruit) holds the party back while a casual role is still in it, and a party that is on its way takes no player.
     void ReleaseCasualRoles(Player* leader)
     {
-        Group* group = GroupOf(leader);
-        if (!group)
+        if (!PlayerInGroup(leader))
             return;
 
-        bool human = false;
-        std::vector<Player*> casual;
-        for (GroupReference* ref = group->GetFirstMember(); ref; ref = ref->next())
-        {
-            Player* member = ref->GetSource();
-            if (!member)
-                continue;
-
-            if (IsHuman(member))
-                human = true;
-            else if (sRandomPlayerbotMgr->IsRandomBot(member) &&
-                     BotSkill::StepsAsideForPlayer(member, member == leader, RoleOfMask(LfgGetBotRoles(member)) != ROLE_DAMAGE))
-                casual.push_back(member);
-        }
-
-        if (!human)
-            return;
-
-        for (Player* bot : casual)
+        for (Player* bot : CasualRoleMembers(leader))
         {
             PlayerbotAI* ai = GET_PLAYERBOT_AI(bot);
-            if (!ai)
+            Map* map = bot->GetMap();
+            if (!ai || !BotLfmPolicy::MayStepOut(!map || map->Instanceable(), bot->IsInCombat(), bot->GetMapId() == leader->GetMapId()))
                 continue;
 
             Say(bot, TierLinesPolicy::DECLINE_ROLE_KEY, TierLinesPolicy::DeclineRoleLine(urand(0, 1000)), {}, BotVoice::Channel::PARTY);
@@ -525,11 +544,44 @@ namespace
         }
     }
 
+    // A player is involved: the bots that answered the post and the bots invited but not yet in the group were chosen before, when
+    // anyone fit, so they are judged again; a casual tank or healer among them is dropped (its invite is withdrawn).
+    void RevalidatePending(Party& party)
+    {
+        for (auto itr = party.answers.begin(); itr != party.answers.end();)
+        {
+            Player* bot = sRandomPlayerbotMgr->GetPlayerBot(itr->botLow);
+            if (!bot || !BotSkill::MayBeRecruited(bot, true, RoleOfMask(LfgGetBotRoles(bot)) != ROLE_DAMAGE))
+                itr = party.answers.erase(itr);
+            else
+                ++itr;
+        }
+
+        for (auto itr = party.invitedBots.begin(); itr != party.invitedBots.end();)
+        {
+            Player* bot = sRandomPlayerbotMgr->GetPlayerBot(itr->first);
+            if (bot && !bot->GetGroup() && !BotSkill::MayBeRecruited(bot, true, RoleOfMask(LfgGetBotRoles(bot)) != ROLE_DAMAGE))
+            {
+                if (Group* pending = bot->GetGroupInvite())
+                    pending->RemoveInvite(bot);
+                members.erase(itr->first);
+                itr = party.invitedBots.erase(itr);
+            }
+            else
+                ++itr;
+        }
+    }
+
     void Recruit(Party& party, Player* leader, lfg::LFGDungeonData const& dungeon, time_t now)
     {
         Settings const& settings = Cfg();
         ReleaseCasualRoles(leader);
-        bool const humanServed = HumanServed(party, leader, now);
+        bool const humanServed = PlayerInvolved(party, leader, now);
+        if (humanServed)
+            RevalidatePending(party);
+        for (auto itr = party.humansInvited.begin(); itr != party.humansInvited.end();)
+            itr = now - itr->second >= INVITE_EXPIRES ? party.humansInvited.erase(itr) : std::next(itr);
+
         uint32 const joined = CountMembers(leader);
 
         // Invites that did not turn into members expire.
@@ -566,7 +618,9 @@ namespace
 
             Player* bot = sRandomPlayerbotMgr->GetPlayerBot(itr->botLow);
             std::unordered_set<uint32> const busy = BusyBots();
-            if (bot && FreeBot(bot, busy) && joined + party.invitedBots.size() < GROUP_SIZE && InvitePlayer(leader, bot))
+            if (bot && FreeBot(bot, busy) && joined + party.invitedBots.size() < GROUP_SIZE &&
+                BotSkill::MayBeRecruited(bot, PlayerInvolved(party, leader, now), RoleOfMask(LfgGetBotRoles(bot)) != ROLE_DAMAGE) &&
+                InvitePlayer(leader, bot))
             {
                 party.invitedBots.push_back({ itr->botLow, now });
                 members.insert(itr->botLow);
@@ -638,6 +692,30 @@ namespace
             EndParty(party, leader, "not enough members", true);
             end = true;
             return;
+        }
+
+        // The party is about to walk: nobody is taken out of it mid-run, so a casual tank or healer still in it holds the party back
+        // while a player is in the group (it is released on a coming pass), and a player who was only invited is refused politely.
+        ReleaseCasualRoles(leader);
+        if (PlayerInvolved(party, leader, now))
+            RevalidatePending(party);
+        std::vector<Player*> const invitedPlayers = InvitedPlayers(party, leader, now);
+        switch (BotLfmPolicy::AtFinish(PlayerInGroup(leader), !invitedPlayers.empty(), uint32(CasualRoleMembers(leader).size())))
+        {
+            case BotLfmPolicy::Finish::WaitForRelease:
+                return;
+            case BotLfmPolicy::Finish::RefuseInvited:
+                for (Player* player : invitedPlayers)
+                {
+                    if (Group* pending = player->GetGroupInvite())
+                        pending->RemoveInvite(player);
+                    party.humansInvited.erase(player->GetGUID());
+                    Say(leader, "voice_lfm_refuse", "Sorry, I can't take you for this one", Placeholders(dungeon, -1),
+                        BotVoice::Channel::WHISPER, player);
+                }
+                break;
+            case BotLfmPolicy::Finish::Go:
+                break;
         }
 
         party.phase = BotLfm::Phase::TRAVEL;

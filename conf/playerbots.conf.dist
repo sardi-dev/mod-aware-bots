@@ -2664,7 +2664,8 @@ AiPlayerbot.SkillTiers.CasualDelayMaxMs = 900
 # and expert bots only; casual bots stay in the pool for damage slots. This covers the dungeon finder fill (also its spec
 # switches, and a casual tank or healer already queued by a bot-only run, which leaves the queue when a player waits for its
 # dungeon), the bots that answer a recruiting party once a player is in it or has been invited (a casual tank or healer member
-# steps out with a line, and a party led by one takes no player), and a player's own invite or join request made from inside a
+# steps out with a line while it recruits and stands with the party, out of combat, and a party led by one takes no player; nobody is
+# taken out of a party that is walking or inside), and a player's own invite or join request made from inside a
 # dungeon or raid, which a casual tank or healer bot turns down in character. A party of bots only, and invites in the open
 # world, are left as they were. If no good or expert bot of the level band is free, the player waits (the [LFGFILL] "no free bot
 # fits" line counts the casual bots that were held back). 0 turns it all off.
