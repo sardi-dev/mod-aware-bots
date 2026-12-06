@@ -57,7 +57,8 @@ uint32 QuestBacklog::Stamp(Player* bot, uint32 questId)
 
 void QuestBacklog::Clear(Player* bot, uint32 questId)
 {
-    // Cleared with the switch off too: a stamp left from an earlier run must not give a new completion an old age.
-    if (RandomBot(bot))
+    // Only with the switch on: with it off no stamp is written, and a lookup on every quest event of every bot is
+    // not worth it (a stamp left from an earlier run expires within its two-week life).
+    if (Enabled() && RandomBot(bot))
         sRandomPlayerbotMgr->ClearValue(bot, KeyOf(questId));
 }

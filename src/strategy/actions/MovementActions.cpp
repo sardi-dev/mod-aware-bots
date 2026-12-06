@@ -402,6 +402,8 @@ bool MovementAction::ReachCombatTo(Unit* target, float distance)
     // costliest part of a reach (pmon 2026-12-06: one reach melee call took 886 ms).
     if (IsWaitingForLastMove(MovementPriority::MOVEMENT_COMBAT))
     {
+        // MoveTo would still have refreshed the swim, water-walk and fly flags before refusing.
+        UpdateMovementState();
         reachFailure = "waiting for the last move";
         return false;
     }

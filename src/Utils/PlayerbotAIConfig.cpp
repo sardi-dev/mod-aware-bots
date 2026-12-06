@@ -276,7 +276,7 @@ bool PlayerbotAIConfig::Initialize()
     // Clamped below the 14-day life of the completion stamps (QuestBacklog.cpp), which also keeps the products in range.
     questBacklogFlightWaitHours =
         std::clamp(sConfigMgr->GetIntDefault("AiPlayerbot.QuestBacklog.FlightWaitHours", 24), 0, 13 * 24);
-    questBacklogAbandonDays = std::clamp(sConfigMgr->GetIntDefault("AiPlayerbot.QuestBacklog.AbandonDays", 3), 1, 13);
+    questBacklogAbandonDays = std::clamp(sConfigMgr->GetIntDefault("AiPlayerbot.QuestBacklog.AbandonDays", 3), 0, 13);
 
     // #201 (#612 #614 #615 #618): duel spots (AC has no equivalent; follows AC's RpgStatusProbWeight pattern above,
     // AC PlayerbotAIConfig.cpp:737). Weight is 0 in code (off); the MoP conf.dist sets 10. SPEC section 1.
