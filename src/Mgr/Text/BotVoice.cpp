@@ -23,6 +23,7 @@
 #include <functional>
 #include <mutex>
 #include <unordered_map>
+#include <vector>
 
 namespace
 {
@@ -190,6 +191,34 @@ namespace
         return text;
     }
 
+    // The last lines each bot said outside a group (SayOpen), a few per bot.
+    size_t const RECENT_OPEN_LINES = 4;
+    std::unordered_map<uint32, std::deque<size_t>> recentOpen;
+
+    std::string FreshOpenText(Player* bot, std::string const& key, std::vector<std::string> const& fallbacks)
+    {
+        std::string text;
+        for (uint32 draw = 0; draw < FRESH_DRAWS; ++draw)
+        {
+            text = TextFor(bot, key, fallbacks.empty() ? std::string() : fallbacks[urand(0, uint32(fallbacks.size() - 1))], {},
+                           false, false);
+            size_t const hash = std::hash<std::string>()(text);
+            std::lock_guard<std::mutex> guard(recentLock);
+            if (recentOpen.size() > RECENT_GROUPS_MAX)
+                recentOpen.clear();
+
+            std::deque<size_t>& recent = recentOpen[bot->GetGUIDLow()];
+            if (draw + 1 < FRESH_DRAWS && std::find(recent.begin(), recent.end(), hash) != recent.end())
+                continue;
+
+            recent.push_back(hash);
+            if (recent.size() > RECENT_OPEN_LINES)
+                recent.pop_front();
+            return text;
+        }
+        return text;
+    }
+
     // How a line that passed every check goes out: by default straight to its channel.
     using Sender = std::function<bool(PlayerbotAI*, Player*, std::string const&)>;
 
@@ -267,6 +296,38 @@ namespace BotVoice
         }
 
         return "friendly";
+    }
+
+    bool SayOpen(PlayerbotAI* botAI, std::string const& key, std::vector<std::string> const& fallbacks)
+    {
+        if (!botAI)
+            return false;
+
+        Player* bot = botAI->GetBot();
+        VoiceSettings const& settings = Settings();
+        if (!settings.enabled || !bot || !bot->IsInWorld() || bot->InBattleground() || bot->InArena() ||
+            !sRandomPlayerbotMgr->IsRandomBot(bot))
+            return false;
+
+        uint32 const now = getMSTime();
+        {
+            std::lock_guard<std::mutex> guard(stateLock);
+            auto const mine = botLastSay.find(bot->GetGUIDLow());
+            if (mine != botLastSay.end() && getMSTimeDiff(mine->second, now) < settings.botCooldownMs)
+                return false;
+        }
+
+        if (!Send(botAI, bot, FreshOpenText(bot, key, fallbacks), Channel::SAY, nullptr))
+            return false;
+
+        {
+            std::lock_guard<std::mutex> guard(stateLock);
+            botLastSay[bot->GetGUIDLow()] = now;
+            Trim(botLastSay, settings.botCooldownMs);
+        }
+
+        SF_LOG_DEBUG("playerbots", "[VOICE] %s says %s in /say", bot->GetName().c_str(), key.c_str());
+        return true;
     }
 
     // Say() with the way out chosen by the caller (the moments hand theirs to the AI layer).

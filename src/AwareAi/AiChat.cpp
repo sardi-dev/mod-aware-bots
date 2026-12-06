@@ -1279,7 +1279,7 @@ namespace AiChat
         Send(ask);
     }
 
-    void OnDuelEnd(Player* winner, Player* loser, bool decided, bool fled)
+    void OnDuelEnd(Player* winner, Player* loser, bool decided, bool fled, bool lineOwned)
     {
         if (!decided || !ChatOn() || !winner || !loser)
             return;
@@ -1305,6 +1305,11 @@ namespace AiChat
 
         SendMemory(ask.bot, ask.human, ask.kind == Kind::DUEL_WIN ? AiChatPolicy::MemoryEvent::DUEL_WON
                                                                   : AiChatPolicy::MemoryEvent::DUEL_LOST);
+        // The tier lines (BotTierLines.h) own the duel chat of a bot that has a tier: the memory above still counts, but a duel
+        // never produces two lines.
+        if (lineOwned)
+            return;
+
         ask.message = DuelMoment(ask.kind, ask.human->GetName(), fled);
         Send(ask);
     }

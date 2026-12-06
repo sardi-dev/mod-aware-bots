@@ -18,6 +18,7 @@
 #include "LfgCrawlAction.h"
 #include "LfgFill.h"
 #include "BotSkillPromotion.h"
+#include "BotTierLines.h"
 #include "LfgLeavePolicy.h"
 #include "BotVoice.h"
 #include "Playerbots.h"
@@ -319,7 +320,8 @@ namespace
         if (!st.entered)
         {
             st.entered = true;
-            st.willHello = Roll(s.helloChance);
+            // A bot with a promotion to mention always greets (BotTierLines.h).
+            st.willHello = Roll(s.helloChance) || BotTierLines::PromotionPending(bot);
             st.helloAt = now + urand(HELLO_MIN_MS, HELLO_MAX_MS);
             st.willQuest = Roll(s.questChance);
             st.questAt = now + urand(QUEST_MIN_MS, QUEST_MAX_MS);
@@ -422,6 +424,18 @@ namespace
     // personality holds back more often.
     void Say(PlayerbotAI* botAI, Step step)
     {
+        // The hello is the finder group's greeting: with the tier lines on it comes from the pool of the bot's tier, or says the
+        // promotion the bot has to mention (the hello roll was made when the step was planned).
+        if (step == Step::Hello)
+        {
+            BotTierLines::Greeting greeting;
+            if (BotTierLines::GreetingFor(botAI, true, greeting))
+            {
+                BotTierLines::SayGreeting(botAI, greeting);
+                return;
+            }
+        }
+
         std::vector<std::string> const& defaults = Defaults(step);
         bool const notice = step == Step::LeaveWithBye;
         BotVoice::Say(botAI, TextName(step), defaults[urand(0, uint32(defaults.size() - 1))], {},

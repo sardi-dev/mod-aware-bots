@@ -1,6 +1,7 @@
 #include "AcceptDuelAction.h"
 
 #include "AiChat.h"
+#include "BotTierLines.h"
 #include "Event.h"
 #include "Player.h"
 #include "Playerbots.h"
@@ -58,7 +59,9 @@ bool AcceptDuelAction::Execute([[maybe_unused]] Event event)
     }
 
     SendDuelResponse(bot, opponentGuid, true);
-    AiChat::OnDuelAnswered(bot, requester, true);
+    // The tier lines own the duel chat of a bot that has a tier (ADR 0037); otherwise the AI layer's canned line stays.
+    if (!BotTierLines::OnDuelAnswered(bot, requester, true))
+        AiChat::OnDuelAnswered(bot, requester, true);
 
     botAI->ResetStrategies();
     return true;

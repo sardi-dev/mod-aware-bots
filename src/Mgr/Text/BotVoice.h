@@ -23,6 +23,7 @@
 
 #include <map>
 #include <string>
+#include <vector>
 
 class Player;
 class PlayerbotAI;
@@ -85,6 +86,12 @@ namespace BotVoice
              std::map<std::string, std::string> const& placeholders = {}, Channel channel = Channel::PARTY,
              Priority priority = Priority::CHATTER, uint32 chancePct = 60, Player* whisperTo = nullptr,
              bool blendPools = false);
+
+    // A line in /say outside any group, for the duel hints of the skill tiers (BotTierLines.cpp): no group and no player master
+    // needed, the text comes from the table (key, then one of the defaults), the bot's own last lines are not repeated and the
+    // per-bot gap applies (AiPlayerbot.Voice.CooldownSeconds). False when the voice is off, the bot is not a random bot, is in a
+    // battleground or arena, spoke too lately, or nothing could be sent. The caller does its own roll and its own pacing.
+    bool SayOpen(PlayerbotAI* botAI, std::string const& key, std::vector<std::string> const& fallbacks);
 
     // Say() for a CHATTER line a bot shares with a human of its group (a grats on their roll win): when the voice
     // speaks, its words may come from the AI layer (an opener, AiChat::OnOpener described by aiMoment), with the text

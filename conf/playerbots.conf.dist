@@ -2668,6 +2668,19 @@ AiPlayerbot.SkillTiers.CasualDelayMaxMs = 900
 # Default: 1
 AiPlayerbot.SkillTiers.OwnerGroupRoles.Enable = 1
 
+# Hidden tier hints in natural chat (ADR 0037): a bot's tier shows in the way it talks, never in a command or a label. With
+# it on, a random bot that joins a group with a player greets from a pool of its tier (a casual bot says it is still
+# learning), a bot that accepts a player's duel pre-justifies a defeat (casual and good bots, in 35 percent of the cases; an
+# expert says nothing), cheers (casual, good) or gloats mildly (expert) on a win and takes a loss gracefully (casual, good) or
+# with an excuse (expert), in 40 percent of the cases, in /say; and a bot that was promoted says so in place of its greeting at
+# the next group it joins with a player. One hint per bot and opponent every 60 seconds, the voice's own gaps
+# (AiPlayerbot.Voice.*) apply, and there are no hints in battlegrounds and arenas. The greeting is the one place a bot says hello:
+# AcceptInvitationAction (a player's invite) and the finder manners (AiPlayerbot.LfgManners.*, the hello is rolled with
+# HelloChance there). While it is on, the AI layer's canned duel lines stay out for bots that have a tier. Needs
+# AiPlayerbot.Voice.Enable and the lines of sql/playerbots/updates/db_playerbots/2026_12_06_00.sql (the code holds the same).
+# Default: 0
+AiPlayerbot.SkillTiers.Lines.Enable = 0
+
 # Promotion of the skill tiers by real experience (ADR 0037). Off by default. With it on, every random bot is checked once
 # a week (IntervalHours 168; a soak test sets a few hours) by what it has done, never by its level: duels won, battlegrounds and arena matches won, the boss
 # kills the core counts for it (achievement criteria of dungeon and raid bosses), and the dungeon runs it finished. The

@@ -1,5 +1,6 @@
 #include "AcceptInvitationAction.h"
 
+#include "BotTierLines.h"
 #include "BotVoice.h"
 #include "Config.h"
 #include "Event.h"
@@ -372,9 +373,12 @@ bool AcceptInvitationAction::AnswerInvite()
     botAI->ChangeStrategy("+follow,-lfg,-bg", BOT_STATE_NON_COMBAT);
     botAI->Reset();
 
-    // A random bot greets in party chat with its own manner; alt bots keep the plain hello.
+    // A random bot greets in party chat with its own manner; alt bots keep the plain hello. With the tier lines on, the greeting
+    // comes from the pool of the bot's tier (or the promotion it still has to mention), in place of the plain one (ADR 0037).
     if (!(BotVoice::Enabled() && sRandomPlayerbotMgr->IsRandomBot(bot)))
         botAI->TellMaster(PlayerbotTextMgr::instance().GetBotTextOrDefault("hello", "Hello", {}));
+    else if (BotTierLines::Greeting greeting; BotTierLines::GreetingFor(botAI, false, greeting))
+        BotTierLines::SayGreeting(botAI, greeting);
     else
         BotVoice::Say(botAI, BotVoice::Moment::JOIN_GROUP);
 

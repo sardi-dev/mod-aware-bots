@@ -48,7 +48,7 @@ namespace AiChat
     void OnDuelAnswered(Player* bot, Player* challenger, bool accepted);
 
     // The core's duel end: decided is false for an interrupted duel, fled when the loser ran out of the duel area.
-    void OnDuelEnd(Player* winner, Player* loser, bool decided, bool fled);
+    void OnDuelEnd(Player* winner, Player* loser, bool decided, bool fled, bool lineOwned = false);
 
     // A whisper to a bot. True when it is small talk the layer took: the caller then skips the command handling. A line
     // the module reads as a command returns false and is handled as before, without a chat reply.

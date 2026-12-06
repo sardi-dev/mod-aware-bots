@@ -13,6 +13,7 @@
 #include "DungeonChat.h"
 #include "BgCalloutReader.h"
 #include "AiChat.h"
+#include "BotTierLines.h"
 #include "GatherNodeMgr.h"
 #include "Chat.h"
 #include "ChannelMgr.h"
@@ -500,7 +501,9 @@ public:
         // DuelSpotReset says. NoteDuelEnd itself checks DuelSpotEnable and IsDuelInSpot.
         sDuelSpotMgr->NoteDuelEnd(winner, loser);
         // Interrupted says nothing about who was better; the one who fled lost (Player::DuelComplete passes it as loser).
-        AiChat::OnDuelEnd(winner, loser, type != DuelCompleteType::DUEL_INTERRUPTED, type == DuelCompleteType::DUEL_FLED);
+        // The tier lines own the duel chat of a bot with a tier while they are on (ADR 0037); the AI layer then only remembers.
+        bool const tierLine = BotTierLines::OnDuelEnd(winner, loser, type != DuelCompleteType::DUEL_INTERRUPTED);
+        AiChat::OnDuelEnd(winner, loser, type != DuelCompleteType::DUEL_INTERRUPTED, type == DuelCompleteType::DUEL_FLED, tierLine);
         // A duel fought to its end (not an interrupted one) is a shared moment for the liking score (random bot and human only).
         if (type != DuelCompleteType::DUEL_INTERRUPTED)
             LikingStore::OnDuelEnded(winner, loser);
