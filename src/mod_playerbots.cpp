@@ -21,6 +21,7 @@
 #include "Group.h"
 #include "LikingStore.h"
 #include "MemoryTrim.h"
+#include "QuestBacklog.h"
 #include "Log.h"
 #include "Player.h"
 #include "ScriptMgr.h"
@@ -340,6 +341,20 @@ public:
 
         // Design decision 0031: a human's level-up is a moment a bot near may congratulate (AI chat opener).
         AiChat::OnLevelUp(player, oldLevel);
+    }
+
+    // Gear audit 2026-12-06: the "complete since" stamp of a quest goes when the quest is taken anew or handed in, so a
+    // repeatable quest never inherits the stamp of its last turn (QuestBacklog.h).
+    void OnQuestAdd(Player* player, Quest const* quest) override
+    {
+        if (quest && player && player->GetSession() && player->GetSession()->IsBot())
+            QuestBacklog::Clear(player, quest->GetQuestId());
+    }
+
+    void OnQuestReward(Player* player, Quest const* quest, Object* /*questGiver*/) override
+    {
+        if (quest && player && player->GetSession() && player->GetSession()->IsBot())
+            QuestBacklog::Clear(player, quest->GetQuestId());
     }
 
     void OnLogin(Player* player, bool /*firstLogin*/) override

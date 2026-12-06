@@ -147,6 +147,9 @@ public:
     std::string const GetData(uint32 bot, std::string const type);
     void SetValue(uint32 bot, std::string const type, uint32 value, std::string const data = "");
     void SetValue(Player* bot, std::string const type, uint32 value, std::string const data = "");
+    // Gear audit 2026-12-06: drops one value, its row and its cache entry, so a value that comes and goes (one per quest a bot
+    // has complete) does not leave an entry behind for every quest it ever did. True when there was a value.
+    bool ClearValue(Player* bot, std::string const type);
     // Persist a recipe count through the end of its UTC day.
     void SetRecipePurchaseCount(Player* bot, uint32 count, uint32 secondsLeft);
     void Remove(Player* bot);

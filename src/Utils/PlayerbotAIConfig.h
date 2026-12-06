@@ -221,6 +221,11 @@ public:
     bool questAbandonGoneEnderEnable = true;
     // BT-791: a far hand-in trip starts only when a flight path the bot knows covers it (default off).
     bool questFarTripsNeedFlightPath = false;
+    // Gear audit 2026-12-06 (Utils/QuestBacklogPolicy.h): a gear reward first in the hand-in pick, an end to the wait for a
+    // flight path, and the drop of a far completed quest after some days. Off by default.
+    bool questBacklogEnable = false;
+    uint32 questBacklogFlightWaitHours = 24;
+    uint32 questBacklogAbandonDays = 3;
 
     // Design decision 0033 points 14 to 16 (docs/social/social.md): the liking score of a bot for a human, and a lasting playstyle
     // per bot that leans the RpgStatusProbWeight table. Keys AiPlayerbot.Social.*. Both off: nothing reads these.

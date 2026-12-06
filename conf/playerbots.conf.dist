@@ -1830,6 +1830,24 @@ AiPlayerbot.QuestAbandonGoneEnderEnable = 1
 #    Default: 0
 AiPlayerbot.QuestFarTripsNeedFlightPath = 0
 
+# Gear audit 2026-12-06 (fork only): works down the completed quests a bot never hands in (random bots of level 30 to 49
+# carried about 11 each, mostly breadcrumbs, and a hand-in trip ended in a turn-in about a third of the time). Nothing is
+# granted: a bot still stands at an ender and turns the quest in to be paid. With the switch on:
+#   - a quest with a gear reward the bot can use counts as half the distance when the hand-in trip is picked;
+#   - the wait for a flight path (QuestFarTripsNeedFlightPath) ends FlightWaitHours after the quest was first seen complete,
+#     and the bot tries the trip (the far-trip book still closes an ender that fails three times);
+#   - a completed quest whose ender is QuestFarHandInYards or more away, or on another continent, is dropped after
+#     AbandonDays ("[QUEST] ... drops completed quest ..."), and not taken again for 24 hours; class and profession quests
+#     stay. The clock is kept per bot and quest in the bot's persisted event values, so a restart does not reset it; quests
+#     already complete when the switch goes on start counting then.
+# FlightWaitHours 0 keeps the wait unlimited, AbandonDays 0 never drops.
+#    Default: 0
+AiPlayerbot.QuestBacklog.Enable = 0
+#    Default: 24 (hours)
+AiPlayerbot.QuestBacklog.FlightWaitHours = 24
+#    Default: 3 (days)
+AiPlayerbot.QuestBacklog.AbandonDays = 3
+
 # #218 (BEYOND AC, this fork only): roaming bots take boats, zeppelins, elevators, trams and flight paths on their own,
 # over the travel-node graph (EnableTravelNodes). AC never leaves the map in NewRpg and teleports a bot that is stuck
 # for 90 s; with this on, a bot stuck for 30 s whose graph route has an elevator / tram / boat / zeppelin / flight /

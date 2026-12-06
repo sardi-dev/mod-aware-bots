@@ -269,6 +269,11 @@ bool PlayerbotAIConfig::Initialize()
     questAbandonGoneEnderEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.QuestAbandonGoneEnderEnable", true);
     // BT-791: fork-only (AC has no hand-in trips). Off until the owner decides on the build 72 numbers.
     questFarTripsNeedFlightPath = sConfigMgr->GetBoolDefault("AiPlayerbot.QuestFarTripsNeedFlightPath", false);
+    // Gear audit 2026-12-06: fork-only. Off by default (owner rule 2026-11-22: a feature stays off until the tests and an
+    // overnight soak pass).
+    questBacklogEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.QuestBacklog.Enable", false);
+    questBacklogFlightWaitHours = sConfigMgr->GetIntDefault("AiPlayerbot.QuestBacklog.FlightWaitHours", 24);
+    questBacklogAbandonDays = sConfigMgr->GetIntDefault("AiPlayerbot.QuestBacklog.AbandonDays", 3);
 
     // #201 (#612 #614 #615 #618): duel spots (AC has no equivalent; follows AC's RpgStatusProbWeight pattern above,
     // AC PlayerbotAIConfig.cpp:737). Weight is 0 in code (off); the MoP conf.dist sets 10. SPEC section 1.

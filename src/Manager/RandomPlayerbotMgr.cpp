@@ -1823,6 +1823,21 @@ void RandomPlayerbotMgr::SetValue(Player* bot, std::string const type, uint32 va
     SetValue(bot->GetGUIDLow(), type, value, data);
 }
 
+bool RandomPlayerbotMgr::ClearValue(Player* bot, std::string const type)
+{
+    uint32 const guid = bot->GetGUIDLow();
+    bool const had = GetEventValue(guid, type) != 0;
+    if (had)
+        SetEventValue(guid, type, 0, 0);
+
+    // GetEventValue and SetEventValue leave an entry for the key; this one is not needed any more.
+    std::lock_guard<std::recursive_mutex> guard(EventCacheLock());
+    auto const found = _eventCache.find(guid);
+    if (found != _eventCache.end())
+        found->second.erase(type);
+    return had;
+}
+
 // =====================================================================================================================
 // #148: random bot level management - port of AC Bot/RandomBotLevelMgr.cpp (the level brackets + level reset
 // sub-features, AC :1-1171) with its config loader AC PlayerbotAIConfig::LoadRandomBotLevelConfig

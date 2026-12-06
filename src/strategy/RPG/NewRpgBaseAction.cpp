@@ -17,6 +17,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <ctime>
 #include <mutex>  // #843 quest hub search
 #include <string>
 #include <unordered_map>
@@ -55,6 +56,10 @@
 #include "FarHandInPolicy.h"
 #include "FarTripFlightPolicy.h"
 #include "FarTripBook.h"
+#include "GearGap.h"
+#include "GearStatCounters.h"
+#include "QuestBacklog.h"
+#include "QuestBacklogPolicy.h"
 #include "TripSpotBook.h"
 #include "LoopGuardPolicy.h"
 #include "QuestHandInPolicy.h"
@@ -1381,6 +1386,7 @@ bool NewRpgBaseAction::DropQuest(uint32 questId, bool evenComplete)
         }
     }
 
+    QuestBacklog::Clear(bot, questId);
     BotDestroyQuestItems(bot, questId);
     bot->RemoveActiveQuest(questId);
     bot->RemoveTimedAchievement(ACHIEVEMENT_TIMED_TYPE_QUEST, questId);
@@ -2850,6 +2856,67 @@ uint32 NewRpgBaseAction::FailQuestWorkStoodStill()
     return questId;
 }
 
+// Gear audit 2026-12-06: the quest pays an armor piece or weapon the bot can use as an upgrade (a choice or a fixed reward).
+// Asked only for a candidate that passed the other checks; the usage value of each item is cached by the value context.
+static bool QuestPaysUsableGear(PlayerbotAI* botAI, Player* bot, Quest const* quest)
+{
+    auto usable = [&](uint32 itemId)
+    {
+        ItemTemplate const* proto = itemId ? sObjectMgr->GetItemTemplate(itemId) : nullptr;
+        return proto && GearGap::IsUsableUpgrade(botAI, bot, proto);
+    };
+    for (uint32 i = 0; i < quest->GetRewChoiceItemsCount(); ++i)
+        if (usable(quest->RewardChoiceItemId[i]))
+            return true;
+    for (uint32 i = 0; i < quest->GetRewItemsCount(); ++i)
+        if (usable(quest->RewardItemId[i]))
+            return true;
+    return false;
+}
+
+bool NewRpgBaseAction::AbandonStaleFarQuest(uint32 questId, uint32 since)
+{
+    uint32 const days = sPlayerbotAIConfig->questBacklogAbandonDays;
+    uint32 const nowSec = uint32(std::time(nullptr));
+    // The age first: the spawn lookups below run only for a quest that is old enough.
+    if (!days || QuestBacklogPolicy::Age(since, nowSec) < days * QuestBacklogPolicy::SECONDS_PER_DAY)
+        return false;
+    Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
+    if (!quest)
+        return false;
+
+    GameEventMgr::ActiveEvents const active = QuestHubSearch::ActiveEventsSnapshot();
+    float const farYards = sPlayerbotAIConfig->questFarHandInYards;
+    std::vector<QuestHandInPolicy::Spawn> const here = QuestEnderIndex::UsableSpawns(bot, questId, active);
+    int const nearest = QuestHandInPolicy::NearestSpawn(here, bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY());
+    float yards = -1.0f;
+    QuestBacklogPolicy::StaleFacts facts;
+    facts.since = since;
+    facts.now = nowSec;
+    facts.exempt = QuestEnderGonePolicy::Exempt(quest->GetRequiredClasses(), quest->GetRequiredSkill());
+    if (nearest >= 0)
+    {
+        yards = std::sqrt(QuestHandInPolicy::DistSq2d(here[nearest], bot->GetPositionX(), bot->GetPositionY()));
+        facts.enderFar = FarHandInPolicy::IsFar(yards, false, farYards);
+    }
+    else
+        // No ender on this continent: far when one stands elsewhere; with none known at all the quest is left alone.
+        facts.enderFar = !QuestEnderIndex::UsableSpawns(bot, questId, active, true).empty();
+    if (!QuestBacklogPolicy::AbandonStale(facts, days) || !DropQuest(questId, true))
+        return false;
+
+    // The retry entry holds the quest for a day, so a giver in sight does not hand it out again at once.
+    botAI->GetQuestRetries()[questId].goneAtMs = QuestEnderGonePolicy::GoneStamp(getMSTime());
+    botAI->GetRpgStatistic().questAbandoned++;
+    GearStat::Bump(GearStat::Totals().staleQuestsDropped);
+    std::string const away = yards < 0.0f ? std::string("on another continent") : std::to_string(int(yards)) + " yd away";
+    SF_LOG_INFO("playerbots", "[QUEST] %s drops completed quest %u %s: complete for %u days, its ender is %s, not taken again for %u hours",
+                bot->GetName().c_str(), questId, quest->GetTitle().c_str(),
+                QuestBacklogPolicy::Age(since, nowSec) / QuestBacklogPolicy::SECONDS_PER_DAY, away.c_str(),
+                QuestEnderGonePolicy::GONE_HOLD_MS / (60 * 60 * 1000));
+    return true;
+}
+
 bool NewRpgBaseAction::StartQuestHandInTrip()
 {
     // Off in a deterministic .botscenario (pick=nearest) so those legs keep their own picks (as the quest hub search).
@@ -2895,6 +2962,8 @@ bool NewRpgBaseAction::StartQuestHandInTrip()
     std::vector<QuestHandInPolicy::Candidate> candidates;
     std::vector<QuestHandInPolicy::Candidate> crossMapCandidates;
     bool const crossMapRoutes = RoamTransport::Enabled();
+    bool const backlog = QuestBacklog::Enabled();
+    uint32 const nowSec = uint32(std::time(nullptr));
     // BT-786: a far hand-in waits while the log holds other quest work in reach. The log is walked at most once per
     // call, and only for a far candidate.
     uint32 questsInLog = 0;
@@ -2932,6 +3001,14 @@ bool NewRpgBaseAction::StartQuestHandInTrip()
     auto flightPathMissing = [&](uint32 questId, Quest const* quest, QuestHandInPolicy::Spawn const& spawn, float dist,
                                  bool crossMap)
     {
+        // Gear audit 2026-12-06: the quest had its day to meet a flight master; the far-trip book guards the ender from here on.
+        if (backlog && sPlayerbotAIConfig->questFarTripsNeedFlightPath &&
+            QuestBacklogPolicy::FlightWaitOver(QuestBacklog::SinceOf(bot, questId), nowSec,
+                                               sPlayerbotAIConfig->questBacklogFlightWaitHours))
+        {
+            GearStat::Bump(GearStat::Totals().flightWaitCappedPicks);
+            return false;
+        }
         bool const waits = FarTripFlightPolicy::WaitsForFlightPath(
             sPlayerbotAIConfig->questFarTripsNeedFlightPath, dist, crossMap, questsInLog, sPlayerbotAIConfig->questFarHandInYards,
             [&] { return FlightNetwork::Covers(bot, botAI, spawn, crossMap, now); });
@@ -2952,7 +3029,12 @@ bool NewRpgBaseAction::StartQuestHandInTrip()
     for (uint16 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
     {
         uint32 const questId = bot->GetQuestSlotQuestId(slot);
-        if (!questId || bot->GetQuestStatus(questId) != QUEST_STATUS_COMPLETE || QuestRetryWaiting(questId))
+        if (!questId || bot->GetQuestStatus(questId) != QUEST_STATUS_COMPLETE)
+            continue;
+        // Gear audit 2026-12-06: note since when the quest is complete, and drop one whose far ender had its days.
+        if (backlog && AbandonStaleFarQuest(questId, QuestBacklog::Stamp(bot, questId)))
+            continue;
+        if (QuestRetryWaiting(questId))
             continue;
         Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
         if (!quest || !CanRewardQuestAC(bot, quest))
@@ -3017,6 +3099,7 @@ bool NewRpgBaseAction::StartQuestHandInTrip()
         if (farHandInWaits(questId, quest, candidate.spawn, candidate.dist, false) ||
             flightPathMissing(questId, quest, candidate.spawn, candidate.dist, false))
             continue;
+        candidate.gearReward = backlog && QuestPaysUsableGear(botAI, bot, quest);
         candidates.push_back(candidate);
     }
 
@@ -3040,6 +3123,8 @@ bool NewRpgBaseAction::StartQuestHandInTrip()
     }
 
     QuestHandInPolicy::Candidate const& chosen = candidates[pick];
+    if (chosen.gearReward)
+        GearStat::Bump(GearStat::Totals().handInGearRewardPicks);
     Quest const* quest = sObjectMgr->GetQuestTemplate(chosen.questId);
     uint32 const zone = bot->GetMap()->GetZoneId(chosen.spawn.x, chosen.spawn.y, chosen.spawn.z);
     trip = QuestHandInPolicy::Start(chosen, zone, now);

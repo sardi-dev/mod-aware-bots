@@ -41,7 +41,18 @@ struct Candidate
     uint32_t questId = 0;
     Spawn spawn;
     float dist = 0.0f;
+    // The quest pays a piece of gear the bot can use (QuestBacklogPolicy.h); set only with AiPlayerbot.QuestBacklog.Enable.
+    bool gearReward = false;
 };
+
+// A usable gear reward halves the distance the pick compares, so an upgrade is worth a longer walk while a plain hand-in
+// next door still goes first.
+constexpr float GEAR_REWARD_DISTANCE_FACTOR = 0.5f;
+
+inline float PickDistance(Candidate const& candidate)
+{
+    return candidate.gearReward ? candidate.dist * GEAR_REWARD_DISTANCE_FACTOR : candidate.dist;
+}
 
 struct Trip
 {
@@ -137,15 +148,17 @@ inline int NearestOpenSpawn(std::vector<Spawn> const& spawns, uint32_t map, floa
     return best;
 }
 
-// The quest whose ender is nearest goes first; equal distances go to the lower quest id so the pick is stable.
+// The quest whose ender is nearest goes first (a usable gear reward counts as half the distance); equal distances go to
+// the lower quest id so the pick is stable.
 inline int PickCandidate(std::vector<Candidate> const& candidates)
 {
     int best = -1;
     for (std::size_t i = 0; i < candidates.size(); ++i)
     {
         Candidate const& c = candidates[i];
-        if (best < 0 || c.dist < candidates[best].dist ||
-            (c.dist == candidates[best].dist && c.questId < candidates[best].questId))
+        float const dist = PickDistance(c);
+        float const bestDist = best < 0 ? 0.0f : PickDistance(candidates[best]);
+        if (best < 0 || dist < bestDist || (dist == bestDist && c.questId < candidates[best].questId))
             best = int(i);
     }
     return best;
