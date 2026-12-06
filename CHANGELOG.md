@@ -338,6 +338,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: The purchase was silent, so nobody could tell how often bots really buy and wear vendor gear.
 
 ### Changed
+- **Skill tier shares are 20 expert, 60 good, 20 casual (ADR 0037 point 1)** (2026-12-06)
+  - Summary: `AiPlayerbot.SkillTiers.ExpertPercent` now defaults to 20 (was 10) and `GoodPercent` stays 60, so the casual share falls from 30 to 20 percent. The defaults are named constants in `BotSkillMath.h` and used by `BotSkill.cpp` and `ArenaLadder.cpp`, so the arena ladder's team tier follows the same shares. Tests in `tests/test_skill.cpp` and `tests/test_dps_sheet_policy.cpp`.
+  - Why: Owner decision of 2026-12-06: good is the standard that fills the world and expert is the premium tier; fewer bots should play slowly and badly in a group.
 - **Tables built on first use, the stance table and the battleground queue reads are safe for several map threads; one raid at a time runs bot AI** (2026-12-01)
   - Summary: For the soak with `MapUpdate.Threads` above 1 (BT-827): the reputation and dungeon tables of the suggest actions, the passive multiplier's lists and the chat prefix table are built once under `call_once` or in the static's own initialisation (two bots on two threads could both fill them); the stance choice table and the custom strategy cache sit behind a mutex; the battleground join code reads a queue's tables under the queue's own lock (the core takes it in `AddGroup` and `RemovePlayer`); bots in a raid update one raid at a time, because the raid strategies keep their encounter state in process-wide tables without locks.
   - Why: Reading every static container of the module for access from bot updates found these as the ones that no lock or thread-local guarded; the rest already had a mutex, `call_once`, `thread_local` or a world-thread-only rule.

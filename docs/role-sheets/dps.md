@@ -17,7 +17,7 @@
   unmarked mobs killed the leader; BT-155 fixed the hold, not the order) and ticket 126 (an affliction warlock low on
   health against three mobs only channelled Drain Life; owner rule: keep DoTs on every attacker, Fear one, use the
   Voidwalker or a defensive, Drain Life only below about 35 percent; the warlock edge itself is a separate fix in progress).
-- **Skill tiers (owner 2026-11-10, `AI/BotSkill.h`: 10 percent expert, 60 good, 30 casual, casual reacts 400 to 900 ms
+- **Skill tiers (owner 2026-11-10, `AI/BotSkill.h`: 20 percent expert, 60 good, 20 casual since 2026-12-06 (10 / 60 / 30 before), casual reacts 400 to 900 ms
   late):** every rule is marked **core** (all tiers), **good** (good and expert) or **expert**. PvE stays deterministic
   (design decision 0014): none of these rules rolls dice or asks a model. The shared target and threat code has no tier test today;
   only some class files use `BotSkill::Uses`.

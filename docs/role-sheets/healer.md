@@ -9,7 +9,7 @@
   every pull while mana is above 30 percent; on other members only above 60 percent mana or when they take damage;
   below 30 percent only reactive heals, and the healer asks to drink; stay near the group with sight on the tank. Same
   day: a priest raised a bot but never a player, who lay dead a minute and ran back.
-- **Skill tiers (design decision 0017, 10 percent expert, 60 good, 30 casual):** every rule below is marked **core** (all tiers),
+- **Skill tiers (design decision 0017, 20 percent expert, 60 good, 20 casual since 2026-12-06):** every rule below is marked **core** (all tiers),
   **good** (good and expert) or **expert**.
 - **Scope:** five-player dungeons first, raids brief at the end.
 

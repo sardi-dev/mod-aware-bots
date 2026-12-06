@@ -11,7 +11,8 @@
 
 namespace BotSkillMath
 {
-// How well a bot plays its class sheet. A bot keeps its tier for life: it follows from its GUID alone.
+// How well a bot plays its class sheet. A bot starts at the tier its GUID gives it; the better of that and a promoted
+// tier it earned (SkillTierPolicy.h) is the one it plays at, and a bot never falls back.
 enum class Tier : std::uint8_t
 {
     EXPERT,  // plays the whole sheet, reacts at once
@@ -24,6 +25,10 @@ struct Shares
     std::uint32_t expertPercent;
     std::uint32_t goodPercent;  // the rest is casual
 };
+
+// The shares of the population when the config does not say (owner, 2026-12-06: 20 expert, 60 good, 20 casual).
+constexpr std::uint32_t DEFAULT_EXPERT_PERCENT = 20;
+constexpr std::uint32_t DEFAULT_GOOD_PERCENT = 60;
 
 // A fixed, well spread number per GUID (the low GUIDs of bots are consecutive, so the GUID itself would put
 // neighbours into the same tier).

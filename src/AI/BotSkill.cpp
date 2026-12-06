@@ -35,8 +35,8 @@ namespace
         {
             Settings s;
             s.enabled = sConfigMgr->GetBoolDefault("AiPlayerbot.SkillTiers.Enable", true);
-            s.shares.expertPercent = std::min(100u, Value("AiPlayerbot.SkillTiers.ExpertPercent", 10));
-            s.shares.goodPercent = std::min(100u - s.shares.expertPercent, Value("AiPlayerbot.SkillTiers.GoodPercent", 60));
+            s.shares.expertPercent = std::min(100u, Value("AiPlayerbot.SkillTiers.ExpertPercent", int32(BotSkillMath::DEFAULT_EXPERT_PERCENT)));
+            s.shares.goodPercent = std::min(100u - s.shares.expertPercent, Value("AiPlayerbot.SkillTiers.GoodPercent", int32(BotSkillMath::DEFAULT_GOOD_PERCENT)));
             s.minMs[0] = Value("AiPlayerbot.SkillTiers.ExpertDelayMinMs", 0);
             s.maxMs[0] = std::max(s.minMs[0], Value("AiPlayerbot.SkillTiers.ExpertDelayMaxMs", 0));
             s.minMs[1] = Value("AiPlayerbot.SkillTiers.GoodDelayMinMs", 150);
@@ -48,7 +48,7 @@ namespace
         return settings;
     }
 
-    // BT-153 (owner, 2026-11-12): battlegrounds play the tier mix too (10 / 60 / 30), because the battleground playbooks
+    // BT-153 (owner, 2026-11-12): battlegrounds play the tier mix too (then 10 / 60 / 30, now 20 / 60 / 20), because the battleground playbooks
     // mark their rules core, good or expert. Arenas stay as they were: the arena work decides later. InArena() is the
     // test, not InBattleground(): an arena match is a battleground to the core.
     bool HasTier(Player* bot)

@@ -125,11 +125,11 @@ TEST(dps_sheet_duties_stay_with_every_tier)
 
 TEST(dps_sheet_tier_shares_match_the_owner_mix)
 {
-    // 10 percent expert, 60 good, 30 casual (owner, 2026-11-10): over many GUIDs the casual share drops a good line.
-    BotSkillMath::Shares const shares{ 10, 60 };
+    // 20 percent expert, 60 good, 20 casual (owner, 2026-12-06): over many GUIDs the casual share drops a good line.
+    BotSkillMath::Shares const shares{ BotSkillMath::DEFAULT_EXPERT_PERCENT, BotSkillMath::DEFAULT_GOOD_PERCENT };
     unsigned slams = 0;
     unsigned const bots = 10000;
     for (std::uint32_t guid = 1; guid <= bots; ++guid)
         slams += Allows(BotSkillMath::TierOf(guid, shares), WARRIOR_ARMS, "slam") ? 1 : 0;
-    CHECK(slams > bots * 66 / 100 && slams < bots * 74 / 100);
+    CHECK(slams > bots * 76 / 100 && slams < bots * 84 / 100);
 }

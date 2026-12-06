@@ -100,9 +100,9 @@ BotSkillMath::Tier NaturalTier(uint32 guidLow)
         return BotSkillMath::Tier::EXPERT;
 
     BotSkillMath::Shares shares;
-    shares.expertPercent = std::min(100u, uint32(std::max(0, sConfigMgr->GetIntDefault("AiPlayerbot.SkillTiers.ExpertPercent", 10))));
+    shares.expertPercent = std::min(100u, uint32(std::max(0, sConfigMgr->GetIntDefault("AiPlayerbot.SkillTiers.ExpertPercent", int32(BotSkillMath::DEFAULT_EXPERT_PERCENT)))));
     shares.goodPercent = std::min(100u - shares.expertPercent,
-        uint32(std::max(0, sConfigMgr->GetIntDefault("AiPlayerbot.SkillTiers.GoodPercent", 60))));
+        uint32(std::max(0, sConfigMgr->GetIntDefault("AiPlayerbot.SkillTiers.GoodPercent", int32(BotSkillMath::DEFAULT_GOOD_PERCENT)))));
     return BotSkillMath::TierOf(guidLow, shares);
 }
 
