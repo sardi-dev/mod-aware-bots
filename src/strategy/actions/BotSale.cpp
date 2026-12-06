@@ -6,9 +6,14 @@
 #include "BotSale.h"
 #include "BotCrafting.h"
 
+#include "AuctionHouseMgr.h"
+#include "BotAuction.h"
 #include "BotAuctionPolicy.h"
 #include "BotGuid.h"
+#include "GearAuctionPolicy.h"
 #include "GearEarnPolicy.h"
+#include "GearGap.h"
+#include "GearStatCounters.h"
 #include "BotSalePolicy.h"
 #include "BotToolPolicy.h"
 #include "Creature.h"
@@ -19,7 +24,9 @@
 #include "ObjectMgr.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
+#include "PlayerbotAIConfig.h"
 #include "Playerbots.h"
+#include "PriceTable.h"
 #include "QuestDef.h"
 #include "RandomItemManager.h"
 #include "StatsWeightCalculator.h"
@@ -28,6 +35,7 @@
 #include "Timer.h"
 
 #include <algorithm>
+#include <ctime>
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -735,6 +743,49 @@ namespace
     }
 }
 
+namespace
+{
+    // When each gear piece was first held back for the auction house (GearAuctionPolicy.h); under sLock.
+    GearAuctionPolicy::HoldBook sGearHolds;
+
+    // Gear audit 2026-12-06: a bind-on-equip armor piece or weapon the bot cannot use stays in the bags for the auction
+    // house instead of going to the vendor (AiPlayerbot.Auction.GearHold.Enable). `held` counts the pieces held so far in
+    // this pass; the piece's guid joins `heldGuids` when it is held.
+    bool HoldForAuction(Player* bot, Item* item, ItemTemplate const* proto, uint32 bagPercent, std::vector<uint64>& heldGuids,
+                        uint32 nowSec)
+    {
+        GearAuctionPolicy::Facts facts;
+        facts.enabled = true;
+        facts.participates = true;
+        facts.gear = GearGap::IsGear(proto);
+        facts.someClassCanUse = (proto->AllowableClass & CLASSMASK_ALL_PLAYABLE) != 0;
+        facts.quality = proto->Quality;
+        facts.vendorSellPrice = proto->SellPrice;
+        facts.bagPercent = bagPercent;
+        facts.heldBefore = uint32(heldGuids.size());
+        // The cheap tests first: the core's trade check and the table lookup only for a piece that could be held.
+        if (!facts.gear || facts.quality < GearAuctionPolicy::MIN_HOLD_QUALITY)
+            return false;
+        facts.tradable = sAuctionMgr->CanAuctionItem(item, item->GetCount());
+        facts.hasRange = PriceTable::Find(proto->ItemId, facts.range);
+        if (!GearAuctionPolicy::Hold(facts))
+            return false;
+
+        bool isNew = false;
+        {
+            std::lock_guard<std::mutex> guard(sLock);
+            facts.heldSeconds = sGearHolds.Age(bot->GetGUIDLow(), item->GetGUID(), nowSec, isNew);
+        }
+        if (!GearAuctionPolicy::Hold(facts))
+            return false;
+
+        if (isNew)
+            GearStat::Bump(GearStat::Totals().auctionGearHeldBack);
+        heldGuids.push_back(item->GetGUID());
+        return true;
+    }
+}
+
 bool BotSale::IsJunk(PlayerbotAI* ai, Player* bot, Item* item)
 {
     ItemTemplate const* proto = item->GetTemplate();
@@ -809,6 +860,12 @@ std::vector<Item*> BotSale::SelectItemsToSell(PlayerbotAI* botAI, Player* bot)
     // How many of an entry the bot already keeps in this pass, for the caps on materials and food.
     std::unordered_map<uint32, uint32> keptByEntry;
     std::vector<Item*> toSell;
+    // Gear audit 2026-12-06: bind-on-equip gear a participant of the auction house can list waits for it (HoldForAuction).
+    bool const holdForAuction = sPlayerbotAIConfig->auctionGearHoldEnable && sPlayerbotAIConfig->auctionEnable &&
+                                BotAuction::Participates(bot);
+    uint32 const bagPercent = holdForAuction ? botAI->GetAiObjectContext()->GetValue<uint8>("bag space")->Get() : 0;
+    uint32 const nowSec = uint32(std::time(nullptr));
+    std::vector<uint64> heldGuids;
 
     ForEachBagItem(bot, [&](Item* item)
     {
@@ -835,8 +892,17 @@ std::vector<Item*> BotSale::SelectItemsToSell(PlayerbotAI* botAI, Player* bot)
             FutureGear(botAI, bot, item) || !ShouldSell(facts) || UsageKeeps(botAI, proto, item))
             return;
 
+        if (holdForAuction && HoldForAuction(bot, item, proto, bagPercent, heldGuids, nowSec))
+            return;
+
         toSell.push_back(item);
     });
+
+    if (holdForAuction)
+    {
+        std::lock_guard<std::mutex> guard(sLock);
+        sGearHolds.Keep(bot->GetGUIDLow(), heldGuids);
+    }
 
     std::stable_partition(toSell.begin(), toSell.end(), [botAI, bot](Item* item)
     {

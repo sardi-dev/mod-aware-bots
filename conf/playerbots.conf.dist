@@ -4525,6 +4525,16 @@ AiPlayerbot.Auction.TripMaxYards = 1500
 AiPlayerbot.Auction.FlightTrip.Enable = 0
 AiPlayerbot.Auction.FlightTrip.MaxConcurrent = 3
 
+# Gear audit 2026-12-06 (fork only): the auction house held no gear, because every green or blue armor piece or weapon a
+# bot could not use went to the vendor first. With 1 a participant keeps such a piece back from the vendor trip and lists
+# it at its next visit, at the price range of the price table (vendor price plus 10 percent at the least), and when it
+# buys it counts a piece for an empty equipment slot as an upgrade, where only "equip" and "replace" counted before. Only
+# bind-on-equip pieces another class can use, of uncommon quality or better, whose range minimum still beats the vendor
+# after the deposit and the house's cut; soulbound (bind-on-pickup) pieces and junk keep going to the vendor. A bot holds
+# at most 6 pieces, none with its bags 70 percent full, none for longer than 48 hours. Needs Auction.Enable.
+# Default: 0
+AiPlayerbot.Auction.GearHold.Enable = 0
+
 # 0 stops the purchases and leaves the selling and the mail (the soak's kill switch for buying).
 # Default: 1
 AiPlayerbot.Auction.Buy.Enable = 1

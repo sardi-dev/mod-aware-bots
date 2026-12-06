@@ -17,6 +17,8 @@
 #include "BotSalePolicy.h"
 #include "BotShopping.h"
 #include "Creature.h"
+#include "GearGap.h"
+#include "GearStatCounters.h"
 #include "Config.h"
 #include "DatabaseEnv.h"
 #include "DBCStores.h"
@@ -601,6 +603,8 @@ namespace
             own.own = true;
             visit.snapshot.push_back(own);
             ++visit.plan.activeListings;
+            if (GearGap::IsGear(sObjectMgr->GetItemTemplate(stack.entry)))
+                GearStat::Bump(GearStat::Totals().auctionGearListed);
             SF_LOG_INFO("playerbots",
                         "[AUCTION] %s list %s unit %s buyout %s start %s min %s max %s class %u hours %u deposit %s (listing %u) ok",
                         visit.name.c_str(), label.c_str(), Money(quote.unit).c_str(), Money(quote.buyout).c_str(),
@@ -648,7 +652,10 @@ namespace
             bot->CanUseItem(proto) == EQUIP_ERR_OK)
         {
             ItemUsage const usage = botAI->GetAiObjectContext()->GetValue<ItemUsage>("item usage", std::to_string(entry))->Get();
-            bool const upgrade = usage == ITEM_USAGE_EQUIP || usage == ITEM_USAGE_REPLACE;
+            // Gear audit 2026-12-06: with GearHold on, a piece for an empty slot is an upgrade too (GearGap.h).
+            bool const upgrade = (proto->Class != ITEM_CLASS_CONTAINER && sPlayerbotAIConfig->auctionGearHoldEnable)
+                                     ? GearGap::IsUpgrade(botAI, bot, proto)
+                                     : (usage == ITEM_USAGE_EQUIP || usage == ITEM_USAGE_REPLACE);
             bag = upgrade && proto->Class == ITEM_CLASS_CONTAINER;
             gear = upgrade && !bag;
         }
@@ -843,6 +850,8 @@ namespace
             ++visit.result.purchases;
             ++sFlow.purchases;
             visit.result.purchasedCopper += outcome.paid;
+            if (planned.need == PricePolicy::BuyNeed::GearUpgrade && outcome.boughtOut)
+                GearStat::Bump(GearStat::Totals().auctionGearBought);
             SF_LOG_INFO("playerbots", "[AUCTION] %s buy %s paid %s cap %s need %s from %s (listing %u)%s", visit.name.c_str(),
                         label.c_str(), Money(outcome.paid).c_str(), Money(uint64(planned.capUnit) * planned.count).c_str(),
                         NeedName(planned.need), ownerIsBot ? "bot" : "human", planned.id,

@@ -20,6 +20,11 @@ struct Counters
     std::atomic<uint64_t> handInGearRewardPicks{0};   // the picked hand-in trip pays a gear reward the bot can use
     std::atomic<uint64_t> flightWaitCappedPicks{0};   // a far hand-in no longer waits for a flight path (cap reached)
     std::atomic<uint64_t> staleQuestsDropped{0};      // completed quests with a far ender dropped after the days limit
+
+    // Auction house (GearAuctionPolicy.h). Pieces, not passes: a piece counts once when it is first held back.
+    std::atomic<uint64_t> auctionGearHeldBack{0};     // gear pieces kept from the vendor for the auction house
+    std::atomic<uint64_t> auctionGearListed{0};       // armor or weapon listings the bots put on the house
+    std::atomic<uint64_t> auctionGearBought{0};       // gear upgrades the bots bought out on the house
 };
 
 inline Counters& Totals()

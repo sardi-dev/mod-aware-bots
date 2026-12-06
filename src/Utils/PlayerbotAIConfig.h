@@ -286,6 +286,9 @@ public:
     // Named participants take precedence; otherwise the stable share and minimum level select participants.
     std::vector<std::string> auctionOnlyBots;
     uint32 auctionParticipantPercent = 0, auctionMinLevel = 10;
+    // Gear audit 2026-12-06 (Utils/GearAuctionPolicy.h): a participant keeps bind-on-equip gear it cannot use for the house,
+    // and counts a piece for an empty slot as an upgrade when it buys. Off by default.
+    bool auctionGearHoldEnable = false;
 
     // #201 (#612 #614 #615): duel spots. Keys AiPlayerbot.DuelSpot*; per-spot keys AiPlayerbot.DuelSpot.<Name>.*.
     bool duelSpotEnable = false;
