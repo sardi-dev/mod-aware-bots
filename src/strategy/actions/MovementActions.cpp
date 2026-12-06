@@ -398,6 +398,14 @@ bool MovementAction::ReachCombatTo(Unit* target, float distance)
             break;
     }
 
+    // MoveTo refuses this move anyway while the previous combat move is pending: skip the path to the target, the
+    // costliest part of a reach (pmon 2026-12-06: one reach melee call took 886 ms).
+    if (IsWaitingForLastMove(MovementPriority::MOVEMENT_COMBAT))
+    {
+        reachFailure = "waiting for the last move";
+        return false;
+    }
+
     PathGenerator path(bot);
     path.CalculatePath(tx, ty, tz, false);
     PathType type = path.GetPathType();
