@@ -365,23 +365,7 @@ Value<Unit*>* BuffOnPartyAction::GetTargetValue()
 
 CastShootAction::CastShootAction(PlayerbotAI* botAI) : CastSpellAction(botAI, "shoot")
 {
-    if (Item* const pItem = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_RANGED))
-    {
-        spell = "shoot";
-
-        switch (pItem->GetTemplate()->SubClass)
-        {
-        case ITEM_SUBCLASS_WEAPON_GUN:
-            spell += " gun";
-            break;
-        case ITEM_SUBCLASS_WEAPON_BOW:
-            spell += " bow";
-            break;
-        case ITEM_SUBCLASS_WEAPON_CROSSBOW:
-            spell += " crossbow";
-            break;
-        }
-    }
+    // 5.4.8 has no ranged slot and no per-weapon shoot spells: Shoot is the wand spell.
 }
 
 NextAction** CastSpellAction::getPrerequisites()

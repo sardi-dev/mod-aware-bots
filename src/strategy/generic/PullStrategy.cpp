@@ -93,35 +93,12 @@ std::string PullStrategy::GetPullActionName() const { return action; }
 
 std::string PullStrategy::GetSpellName() const
 {
-    Player* bot = botAI->GetBot();
     std::string spellName = GetPullActionName();
     // BT-124: the warrior action is named differently from the spell used to determine pull range.
     if (spellName == "taunt pull")
         return "taunt";
-    if (!bot || spellName != "shoot")
-        return spellName;
-
-    Item* equippedWeapon = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_RANGED);
-    if (!equippedWeapon)
-        return spellName;
-
-    ItemTemplate const* itemTemplate = equippedWeapon->GetTemplate();
-    if (!itemTemplate)
-        return spellName;
-
-    switch (itemTemplate->SubClass)
-    {
-        case ITEM_SUBCLASS_WEAPON_THROWN:
-            return "throw";
-        case ITEM_SUBCLASS_WEAPON_GUN:
-            return "shoot gun";
-        case ITEM_SUBCLASS_WEAPON_BOW:
-            return "shoot bow";
-        case ITEM_SUBCLASS_WEAPON_CROSSBOW:
-            return "shoot crossbow";
-        default:
-            return spellName;
-    }
+    // 5.4.8 has no ranged slot and no per-weapon shoot spells: Shoot (wands) keeps its own name.
+    return spellName;
 }
 
 float PullStrategy::GetRange() const
@@ -154,10 +131,12 @@ bool PullStrategy::CanDoPullAction(Unit* target)
     // GetPullActionName) only switch from "shoot" to Heroic Throw / Provoke once the pull target is set - which
     // PullRequestAction does AFTER this check - so a warrior or monk tank was refused every pull request.
     if (bot->getClass() != CLASS_DRUID && bot->getClass() != CLASS_PALADIN && bot->getClass() != CLASS_WARRIOR &&
-        bot->getClass() != CLASS_MONK &&
-        GetPullActionName() == "shoot" && !bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_RANGED))
+        bot->getClass() != CLASS_MONK && GetPullActionName() == "shoot")
     {
-        return false;
+        // BT-936: the wand sits in the main hand in 5.4.8; the old slot 17 read refused every Shoot pull.
+        Item* equippedWeapon = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_MAINHAND);
+        if (!equippedWeapon || !equippedWeapon->GetTemplate() || !equippedWeapon->GetTemplate()->IsRangedInventoryType())
+            return false;
     }
 
     std::string const spellName = GetSpellName();
