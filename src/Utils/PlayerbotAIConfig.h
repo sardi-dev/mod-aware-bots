@@ -292,6 +292,9 @@ public:
     // Gear audit 2026-12-06 (Utils/GearGapPolicy.h): a bot with 3 or more empty or very poor slots shops in town, and a piece
     // for an empty slot counts as an upgrade at a vendor. Off by default.
     bool gearErrandEnable = false;
+    // The "[GEARSTAT]" summary (Manager/GearStat.cpp): on by default, it only reads.
+    bool gearStatEnable = true;
+    uint32 gearStatMinutes = 30;
 
     // #201 (#612 #614 #615): duel spots. Keys AiPlayerbot.DuelSpot*; per-spot keys AiPlayerbot.DuelSpot.<Name>.*.
     bool duelSpotEnable = false;

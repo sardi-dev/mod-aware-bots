@@ -18,6 +18,7 @@
 #include "ChannelMgr.h"
 #include "Config.h"
 #include "cs_playerbots.h"
+#include "GearStat.h"
 #include "Group.h"
 #include "LikingStore.h"
 #include "MemoryTrim.h"
@@ -206,6 +207,8 @@ public:
         ArenaNpcSpawn::OnUpdate(diff);
         // Design decision 0033: the bots' auction visits work here for the same reason (strategy/actions/BotAuction.h).
         BotAuction::OnUpdate(diff);
+        // Gear audit 2026-12-06: the "[GEARSTAT]" summary reads the bots here, after the map threads have finished.
+        GearStat::Update(diff);
         PlayerbotHolder::PollAbandonedLogins();
         // Freed grid memory goes back to the system once the startup wave is over, then from time to time (MemoryTrim.h).
         MemoryTrim::Update(diff);
@@ -222,6 +225,7 @@ public:
     {
         sRandomPlayerbotMgr->LogoutAllBots();
         BotAuction::LogSummary("shutdown");
+        GearStat::LogNow("shutdown");
         LikingStore::Shutdown();
     }
 };

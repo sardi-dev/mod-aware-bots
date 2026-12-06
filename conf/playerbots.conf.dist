@@ -1830,6 +1830,29 @@ AiPlayerbot.QuestAbandonGoneEnderEnable = 1
 #    Default: 0
 AiPlayerbot.GearErrand.Enable = 0
 
+# Gear audit 2026-12-06 (fork only): the "[GEARSTAT]" summary. Every Minutes the world thread reads the online random bots
+# and logs, per level band of 10, "bots", "filledSlots" (average worn pieces of the 16 slots without shirt and tabard),
+# "avgLevelGap" (average bot level minus the required level of its worn pieces), "gapSlots" (average empty or very poor
+# slots, a piece 15 levels or more below the bot) and "completedQuests" (average quests complete in the log, not handed
+# in); then the counters of the gear sources, as the change since the last line and as the total since the start:
+#   handInGearPicks, flightWaitCappedPicks, staleQuestsDropped      quest backlog (QuestBacklog.Enable); a "pick" is one idle
+#                                                                    decision of a bot, so a bot is counted once per decision
+#   ahGearHeldBack, ahGearListed, ahGearBought                      auction house (Auction.GearHold.Enable): pieces
+#   errandScans, errandNoVendor, errandStarted, errandBought, errandEmptyHanded   the gear errand (GearErrand.Enable)
+#   vendorVisits, vendorNoUpgrade, vendorBuyActions, vendorSpent    BotShopping::BuyUpgradesAt, one per call (the sale and
+#                                                                    repair trips and the gear errand): calls, calls where the
+#                                                                    check found no upgrade (the buy action did not run), calls
+#                                                                    where it ran, and where the bot's money went down
+#   checkOffered, checkNotUpgrade, checkStock, checkReputation, checkExtendedCost, checkMoney, checkAffordable
+#                                                                    the check's reading of each armor or weapon item of the
+#                                                                    vendors it looked at, the first reason that applies
+#   buyNotUpgrade, buyWornIsBetter, buySlotDone, buyBudget, buyRefused, buyBought
+#                                                                    the buy action's reading of each armor or weapon item of
+#                                                                    every vendor in range (it scans them all), first reason
+#   Default: 1, 30
+AiPlayerbot.GearStat.Enable = 1
+AiPlayerbot.GearStat.Minutes = 30
+
 # BT-791 (fork only): a far hand-in trip (AiPlayerbot.QuestFarHandInYards or more, or to another continent) starts only
 # when a flight path the bot already knows covers it: a known taxi node within 400 yd of the ender, a known node it can
 # start from (within 1,500 yd of the bot, or up to 2,000 yd away on the straight way to the ender) and known nodes joining
