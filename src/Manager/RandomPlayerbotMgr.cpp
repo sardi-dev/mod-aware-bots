@@ -19,6 +19,7 @@
 #include "TradeChatter.h"
 #include "CheckMountStateAction.h"
 #include "ReputationMgr.h"
+#include "SpreadCensus.h"
 #include "SpreadWeightPolicy.h"
 #include "StartAreaPolicy.h"
 
@@ -197,6 +198,9 @@ void RandomPlayerbotMgr::UpdateAIInternal(uint32 elapsed, bool /*minimal*/)
                 bfBots.push_back(itr.second);
         BattlefieldBots::Update(bfBots);
     }
+
+    // BT-824: where the players stand, for the weighted travel picks (nothing while the switches are off).
+    SpreadCensus::Update();
 
     // Refresh the specialization census even when finder queueing is disabled.
     LfgFill::Update();
@@ -963,25 +967,16 @@ std::vector<StartAreaPolicy::StartPoint> const& RaceStartPoints()
     return starts;
 }
 
-// Leaning mildly toward grids other bots already use (Utils/SpreadWeightPolicy.h). The settings are read once; AiPlayerbot.SpreadWeighting.*.
+// Leaning mildly toward grids other bots already use (Utils/SpreadWeightPolicy.h, Manager/SpreadCensus.h). The settings are
+// read once; AiPlayerbot.SpreadWeighting.*.
 SpreadWeight::Settings const& SpreadSettings()
 {
-    static SpreadWeight::Settings const settings = []
-    {
-        SpreadWeight::Settings value;
-        value.enabled = sConfigMgr->GetBoolDefault("AiPlayerbot.SpreadWeighting.Enable", true);
-        value.occupiedBonus = double(sConfigMgr->GetIntDefault("AiPlayerbot.SpreadWeighting.OccupiedBonusPercent", 100)) / 100.0;
-        value.protectMinLevel = uint32(sConfigMgr->GetIntDefault("AiPlayerbot.SpreadWeighting.ProtectMinLevel", 55));
-        value.protectMaxLevel = uint32(sConfigMgr->GetIntDefault("AiPlayerbot.SpreadWeighting.ProtectMaxLevel", 65));
-        return value;
-    }();
-    return settings;
+    return SpreadCensus::Settings();
 }
 
 uint64 SpreadGridKey(uint32 mapId, float x, float y)
 {
-    GridCoord const grid = Skyfire::ComputeGridCoord(x, y);
-    return (uint64(mapId) << 32) | (uint64(grid.x_coord) << 16) | uint64(grid.y_coord);
+    return SpreadCensus::GridKey(mapId, x, y);
 }
 
 // Puts the destinations in the order to try them: a weighted draw in which a destination in a grid that holds bots weighs more.
@@ -1055,7 +1050,7 @@ bool RandomTeleportToLocs(Player* bot, std::vector<WorldLocation> const& locs, b
     }
 
     std::mt19937 rnd(urand(0, 0x7FFFFFFF));
-    if (tlocs.size() > 1 && SpreadWeight::Applies(SpreadSettings(), bot->getLevel(), hearth))
+    if (tlocs.size() > 1 && SpreadWeight::Applies(SpreadSettings(), bot->getLevel(), hearth, SpreadCensus::HumanLevels()))
         OrderBySpread(bot, tlocs, SpreadSettings(), rnd);
     else
         std::shuffle(tlocs.begin(), tlocs.end(), rnd);

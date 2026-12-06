@@ -2509,6 +2509,28 @@ AiPlayerbot.SpreadWeighting.OccupiedBonusPercent = 100
 AiPlayerbot.SpreadWeighting.ProtectMinLevel = 55
 AiPlayerbot.SpreadWeighting.ProtectMaxLevel = 65
 
+# BT-824 (ADR 0036): the same mild lean for the destinations a random bot picks while it plays and not only when it is placed:
+# the grind spot and the camp (inn or flight master) of the rpg travel, and the zone a flight goes to. A destination in a grid
+# (a flight zone: a zone) that other players already stand in weighs more, so the same number of bots loads fewer grids
+# (about 10 MiB each) and keeps fewer player cells active. No hard cap: an empty grid keeps a real chance. Never applied to a
+# city or bank draw, to a bot or zone in the owner's level band (ProtectMinLevel and ProtectMaxLevel above), or to a level an
+# online human is near (ProtectHumanLevels below). Quest, hand-in, gathering and dungeon targets are not touched. The census
+# of where the players stand is rebuilt at most every 5 seconds on the world thread; with this off nothing is built or read
+# and every pick is drawn as before.
+# Default: 0
+AiPlayerbot.SpreadWeighting.Travel.Enable = 0
+
+# Extra weight of a destination in a grid or zone holding three players or more, in percent, for those picks (0 switches the
+# lean off). 50 weighs a busy grid 1.5 against 1 for an empty one; the placement above uses OccupiedBonusPercent.
+# Default: 50
+AiPlayerbot.SpreadWeighting.Travel.BonusPercent = 50
+
+# A bot whose level (a flight zone whose level range) is within this many levels of an online human's level is drawn as before,
+# so the zones a player is in never empty out. Applies to the travel picks above and to the placement draw. 0 does not look at
+# the humans online (the old behaviour); 5 is recommended when Travel.Enable is 1.
+# Default: 0
+AiPlayerbot.SpreadWeighting.ProtectHumanLevels = 0
+
 # Random bots learn their professions like a player (BT-197): the factory only picks the pair; when a trainer of one of
 # those professions (or of a secondary skill) is within AltBotTrainerRange yards, they walk to it and pay for each rank
 # they can afford. Their skill rises only by gathering and crafting. With 0 random bots never learn a profession.

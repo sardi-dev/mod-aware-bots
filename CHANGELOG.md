@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Random bots lean toward busy grids when they pick a grind spot, a camp or a flight zone; online humans' levels stay as before (BT-824, ADR 0036)** (2026-12-06)
+  - Summary: new `src/Manager/SpreadCensus.h/.cpp` and the rules in `src/Utils/SpreadWeightPolicy.h` (tests in `tests/test_spread_weight_policy.cpp`). `SelectRandomGrindPos` and `SelectRandomCampPos` (`NewRpgBaseAction.cpp`) draw their spot, and `TravelMgr::GetOptimalFlightDestinations` its zone, with a weight of `1 + TravelBonus * min(players, 3) / 3` for the grid (zone) the destination is in, from a census of where the players stand that the world thread rebuilds at most every 5 seconds (only while a switch needs it). Capital draws, zones and levels in the owner band, and levels within `ProtectHumanLevels` of an online human are drawn as before. `RandomTeleportToLocs` also honours `ProtectHumanLevels`. Switches `AiPlayerbot.SpreadWeighting.Travel.Enable` (default 0), `.Travel.BonusPercent` (50) and `.ProtectHumanLevels` (0); with the defaults nothing changes.
+  - Why: 196 of 242 occupied grids held two bots or fewer (heaptrack, 2026-12-01) and every grid costs about 10 MiB; the world also updates the cells around each bot, which is most of the map update time behind the ticks of 100 ms or more. The placement lean (BT-828) only acts when a bot is placed, while bots re-pick their destination all day.
 - **Party chat answers every line in a dungeon or raid** (2026-12-04)
   - Summary: new `AwareAi.Chat.PartyChance.Instance` (default 100) replaces `AwareAi.Chat.PartyChance` (30) while the
     human is in a dungeon or raid; open-world party lines keep the base chance.

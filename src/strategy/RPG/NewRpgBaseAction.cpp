@@ -38,6 +38,7 @@
 #include "NewRpgDuelSpot.h"  // #201 (#612): sDuelSpotMgr
 #include "NewRpgRoamTransport.h"  // #218 (beyond AC)
 #include "QuestGiverDetourPolicy.h"
+#include "SpreadCensus.h"  // BT-824: grind and camp picks lean toward grids other players stand in
 #include "StaleMovePolicy.h"
 #include "NewRpgSpawnIndex.h"
 #include "Map.h"
@@ -1989,9 +1990,9 @@ WorldPosition NewRpgBaseAction::SelectRandomGrindPos(Player* bot)
                 dest = loc;
     }
     else if (urand(1, 100) <= 50 && !hi_prepared_locs.empty())
-        dest = hi_prepared_locs[urand(0, hi_prepared_locs.size() - 1)];
+        dest = hi_prepared_locs[SpreadCensus::PickLocation(bot, hi_prepared_locs)];
     else if (!lo_prepared_locs.empty())
-        dest = lo_prepared_locs[urand(0, lo_prepared_locs.size() - 1)];
+        dest = lo_prepared_locs[SpreadCensus::PickLocation(bot, lo_prepared_locs)];
 
     SF_LOG_DEBUG("playerbots", "[New RPG] Bot %s select random grind pos Map:%u X:%f Y:%f Z:%f (%u+%u available in %u)",
                  bot->GetName().c_str(), dest.GetMapId(), dest.GetPositionX(), dest.GetPositionY(), dest.GetPositionZ(),
@@ -2068,7 +2069,7 @@ WorldPosition NewRpgBaseAction::SelectRandomCampPos(Player* bot)
                 dest = loc;
     }
     else if (!prepared_locs.empty())
-        dest = prepared_locs[urand(0, prepared_locs.size() - 1)];
+        dest = prepared_locs[SpreadCensus::PickLocation(bot, prepared_locs)];
 
     SF_LOG_DEBUG("playerbots", "[New RPG] Bot %s select random inn keeper pos Map:%u X:%f Y:%f Z:%f (%u available in %u)",
                  bot->GetName().c_str(), dest.GetMapId(), dest.GetPositionX(), dest.GetPositionY(), dest.GetPositionZ(),

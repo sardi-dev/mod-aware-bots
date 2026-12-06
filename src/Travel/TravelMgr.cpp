@@ -17,6 +17,7 @@
 #include "DBCStores.h"
 #include "DBCStructure.h"
 #include "DestinationAreaPolicy.h"
+#include "SpreadCensus.h"
 #include "Field.h"
 #include "IVMapManager.h"
 #include "GameObjectData.h"
@@ -1247,9 +1248,12 @@ std::vector<std::vector<uint32>> TravelMgr::GetOptimalFlightDestinations(Player*
     uint32 const botTeam = bot->GetTeam();
 
     std::vector<uint32> candidateZones;
+    // BT-824: the capital draw is a city draw and stays unweighted; the zone draw below leans toward zones other players are in.
+    bool capitalDraw = false;
     // urand(0, 100), not (0, 99): AC TravelMgr.cpp:4431 rolls the same inclusive 0-100 range.
     if (botLevel >= 10 && !botInCapital && urand(0, 100) < uint32(ProbTeleToBankers() * 100))
     {
+        capitalDraw = true;
         for (Capital const& capital : g_capitals)
         {
             if (capital.team != 0 && capital.team != botTeam)
@@ -1261,6 +1265,7 @@ std::vector<std::vector<uint32>> TravelMgr::GetOptimalFlightDestinations(Player*
 
     if (candidateZones.empty())
     {
+        capitalDraw = false;  // no capital took part: the level-bracket zones are drawn
         for (auto const& itr : zone2LevelBracket)
         {
             if (!itr.second.InsideBracket(botLevel))
@@ -1275,7 +1280,22 @@ std::vector<std::vector<uint32>> TravelMgr::GetOptimalFlightDestinations(Player*
 
     while (!candidateZones.empty())
     {
-        uint32 const zoneIndex = urand(0, candidateZones.size() - 1);
+        // The level range of each candidate zone, so a zone an online human's level is near keeps its plain chance. Only built
+        // when the switch is on; the capital draw is not weighted.
+        bool const weighted = !capitalDraw && SpreadCensus::Settings().travelEnabled;
+        std::vector<std::pair<uint32, uint32>> brackets;
+        if (weighted)
+        {
+            brackets.reserve(candidateZones.size());
+            for (uint32 const zone : candidateZones)
+            {
+                auto const bracket = zone2LevelBracket.find(zone);
+                brackets.emplace_back(bracket != zone2LevelBracket.end() ? bracket->second.low : 0,
+                                      bracket != zone2LevelBracket.end() ? bracket->second.high : 0);
+            }
+        }
+        uint32 const zoneIndex = weighted ? uint32(SpreadCensus::PickZone(bot, candidateZones, brackets, false))
+                                          : urand(0, candidateZones.size() - 1);
         uint32 const pickedZone = candidateZones[zoneIndex];
 
         std::vector<uint32> usableNodes = GetFlightNodesInZone(pickedZone, botTeam, fromNode);
