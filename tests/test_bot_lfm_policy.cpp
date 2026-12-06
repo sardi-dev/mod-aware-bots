@@ -35,15 +35,12 @@ TEST(bot_lfm_a_clock_that_went_back_holds_a_retry_until_the_interval_passes_agai
     CHECK(!BotLfmPolicy::RetryOpen(true, 1000, 900, 300));
 }
 
-TEST(bot_lfm_a_player_is_involved_as_a_member_or_with_a_fresh_invite_only)
+TEST(bot_lfm_a_player_is_involved_as_a_member_or_with_the_partys_own_pending_invite)
 {
-    CHECK(BotLfmPolicy::PlayerInvolved(true, false, 0, 1000, 60));
-    CHECK(BotLfmPolicy::PlayerInvolved(false, true, 990, 1000, 60));
-    CHECK(BotLfmPolicy::PlayerInvolved(false, true, 941, 1000, 60));
-    CHECK(!BotLfmPolicy::PlayerInvolved(false, true, 940, 1000, 60));  // the invite expired
-    CHECK(!BotLfmPolicy::PlayerInvolved(false, true, 1100, 1000, 60)); // a stamp from the future
-    // A refused or full request holds no invite: nobody is involved.
-    CHECK(!BotLfmPolicy::PlayerInvolved(false, false, 0, 1000, 60));
+    CHECK(BotLfmPolicy::PlayerInvolved(true, false));
+    CHECK(BotLfmPolicy::PlayerInvolved(false, true));
+    // A refused or full request, a declined invite, or the invite of another group: nobody is involved.
+    CHECK(!BotLfmPolicy::PlayerInvolved(false, false));
 }
 
 TEST(bot_lfm_a_member_steps_out_only_where_the_party_gathers_and_out_of_a_fight)

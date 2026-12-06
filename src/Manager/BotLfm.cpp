@@ -174,7 +174,7 @@ namespace
         std::vector<std::pair<uint32, time_t>> invitedBots;  // invited, not yet seen in the group
         std::vector<Answer> answers;                          // bots that whispered, to be invited
         std::unordered_map<uint64, time_t> humansAsked;       // players handled (invited, refused or told the group is full), with the time
-        std::unordered_map<uint64, time_t> humansInvited;     // players an invite was sent to, with the time; only these involve a player
+        std::unordered_map<uint64, time_t> humansInvited;     // players an invite was sent to (the time is only a note); kept while their pending invite is this party's
     };
 
     std::recursive_mutex lock;
@@ -475,26 +475,43 @@ namespace
         return false;
     }
 
-    // The players that hold an invite of the party sent a moment ago and are not members yet. A request that was refused or found
-    // the party full is not one of them.
-    std::vector<Player*> InvitedPlayers(Party const& party, Player* leader, time_t now)
+    // The group the party's invites go to: the leader's group, or the pending group the leader holds before anyone has joined.
+    Group* PartyGroup(Player* leader)
+    {
+        if (!leader)
+            return nullptr;
+
+        Group* group = leader->GetGroup();
+        return group ? group : leader->GetGroupInvite();
+    }
+
+    // The players that hold an invite of this party that is still pending: their pending invite is the party's own group. A record
+    // is kept as long as that holds, however long the invite stands, and dropped once the player joined (it is then a member),
+    // declined, or holds the invite of another group, so a withdrawal never touches an invite that is not this party's. A request
+    // that was refused or found the party full has no record.
+    std::vector<Player*> InvitedPlayers(Party& party, Player* leader)
     {
         std::vector<Player*> players;
-        Group* const group = GroupOf(leader);
-        for (auto const& invited : party.humansInvited)
+        Group* const group = PartyGroup(leader);
+        for (auto itr = party.humansInvited.begin(); itr != party.humansInvited.end();)
         {
-            Player* player = ObjectAccessor::FindPlayer(invited.first);
-            if (player && IsHuman(player) && (!group || player->GetGroup() != group) &&
-                BotLfmPolicy::PlayerInvolved(false, true, invited.second, now, INVITE_EXPIRES))
+            Player* player = ObjectAccessor::FindPlayer(itr->first);
+            bool const pending = player && IsHuman(player) && group && player->GetGroup() == nullptr && player->GetGroupInvite() == group;
+            if (pending)
+            {
                 players.push_back(player);
+                ++itr;
+            }
+            else
+                itr = party.humansInvited.erase(itr);
         }
         return players;
     }
 
-    // A player is in the party or holds a fresh invite of it: the recruits then follow the owner-group rule (ADR 0037 point 4).
-    bool PlayerInvolved(Party const& party, Player* leader, time_t now)
+    // A player is in the party or holds a pending invite of it: the recruits then follow the owner-group rule (ADR 0037 point 4).
+    bool PlayerInvolved(Party& party, Player* leader)
     {
-        return PlayerInGroup(leader) || !InvitedPlayers(party, leader, now).empty();
+        return BotLfmPolicy::PlayerInvolved(PlayerInGroup(leader), !InvitedPlayers(party, leader).empty());
     }
 
     // The bots of the group (not the leader) that are casual tanks or healers.
@@ -576,12 +593,9 @@ namespace
     {
         Settings const& settings = Cfg();
         ReleaseCasualRoles(leader);
-        bool const humanServed = PlayerInvolved(party, leader, now);
+        bool const humanServed = PlayerInvolved(party, leader);
         if (humanServed)
             RevalidatePending(party);
-        for (auto itr = party.humansInvited.begin(); itr != party.humansInvited.end();)
-            itr = now - itr->second >= INVITE_EXPIRES ? party.humansInvited.erase(itr) : std::next(itr);
-
         uint32 const joined = CountMembers(leader);
 
         // Invites that did not turn into members expire.
@@ -619,7 +633,7 @@ namespace
             Player* bot = sRandomPlayerbotMgr->GetPlayerBot(itr->botLow);
             std::unordered_set<uint32> const busy = BusyBots();
             if (bot && FreeBot(bot, busy) && joined + party.invitedBots.size() < GROUP_SIZE &&
-                BotSkill::MayBeRecruited(bot, PlayerInvolved(party, leader, now), RoleOfMask(LfgGetBotRoles(bot)) != ROLE_DAMAGE) &&
+                BotSkill::MayBeRecruited(bot, PlayerInvolved(party, leader), RoleOfMask(LfgGetBotRoles(bot)) != ROLE_DAMAGE) &&
                 InvitePlayer(leader, bot))
             {
                 party.invitedBots.push_back({ itr->botLow, now });
@@ -697,9 +711,9 @@ namespace
         // The party is about to walk: nobody is taken out of it mid-run, so a casual tank or healer still in it holds the party back
         // while a player is in the group (it is released on a coming pass), and a player who was only invited is refused politely.
         ReleaseCasualRoles(leader);
-        if (PlayerInvolved(party, leader, now))
+        if (PlayerInvolved(party, leader))
             RevalidatePending(party);
-        std::vector<Player*> const invitedPlayers = InvitedPlayers(party, leader, now);
+        std::vector<Player*> const invitedPlayers = InvitedPlayers(party, leader);
         switch (BotLfmPolicy::AtFinish(PlayerInGroup(leader), !invitedPlayers.empty(), uint32(CasualRoleMembers(leader).size())))
         {
             case BotLfmPolicy::Finish::WaitForRelease:
@@ -707,7 +721,8 @@ namespace
             case BotLfmPolicy::Finish::RefuseInvited:
                 for (Player* player : invitedPlayers)
                 {
-                    if (Group* pending = player->GetGroupInvite())
+                    // Only this party's own invite is withdrawn (InvitedPlayers checked it a moment ago; asked again here).
+                    if (Group* pending = player->GetGroupInvite(); pending && pending == PartyGroup(leader))
                         pending->RemoveInvite(player);
                     party.humansInvited.erase(player->GetGUID());
                     Say(leader, "voice_lfm_refuse", "Sorry, I can't take you for this one", Placeholders(dungeon, -1),

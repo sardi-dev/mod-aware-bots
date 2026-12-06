@@ -126,6 +126,11 @@ namespace BotSkill
         return OwnerGroupRolePolicy::MayFill(Cfg().ownerGroupRoles, tankOrHealer, TierOf(bot));
     }
 
+    bool OwnerGroupRolesEnabled()
+    {
+        return Cfg().enabled && Cfg().ownerGroupRoles;
+    }
+
     bool TurnsDownInvite(Player* bot, bool inviterInDungeon, bool tankOrHealer)
     {
         return OwnerGroupRolePolicy::TurnsDownInvite(Cfg().ownerGroupRoles, inviterInDungeon, tankOrHealer, TierOf(bot));

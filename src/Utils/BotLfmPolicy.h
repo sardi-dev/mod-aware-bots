@@ -18,12 +18,12 @@ constexpr bool RetryOpen(bool askedBefore, std::int64_t previousAt, std::int64_t
     return !askedBefore || now - previousAt >= retrySeconds;
 }
 
-// A player counts as involved in a party (and its recruits follow the owner-group rule) only when it is a member or holds an invite
-// that was sent a moment ago. A request that was refused or found the party full involves nobody.
-constexpr bool PlayerInvolved(bool memberOfGroup, bool inviteHeld, std::int64_t invitedAt, std::int64_t now,
-                              std::int64_t inviteWindowSeconds)
+// A player counts as involved in a party (and its recruits follow the owner-group rule) only when it is a member of the party's
+// group or the invite it holds is the party's own and still pending. A request that was refused or found the party full involves
+// nobody, and neither does an invite that was declined or replaced by another group's.
+constexpr bool PlayerInvolved(bool memberOfGroup, bool ownInvitePending)
 {
-    return memberOfGroup || (inviteHeld && now >= invitedAt && now - invitedAt < inviteWindowSeconds);
+    return memberOfGroup || ownInvitePending;
 }
 
 // A casual tank or healer may be taken out of the party only while it recruits and stands where the party gathers: never inside an

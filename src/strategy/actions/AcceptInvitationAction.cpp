@@ -321,10 +321,12 @@ bool AcceptInvitationAction::Execute(Event event)
         return false;
 
     // The core does not keep who sent the invite, and the group's leader is not always the one (an assistant may invite): the
-    // invite packet that raised this action names the inviter. Without it (the action run again, or by hand) the leader is it.
+    // invite packet that raised this action names the inviter. Without it (the action run again, or by hand) the leader is it, and
+    // so it is with both tier switches off, where nothing of the old behaviour changes: the dungeon-role decline and the tier
+    // greeting are the only users of the real inviter.
     uint64 inviterGuid = pendingGroup->GetLeaderGUID();
     WorldPacket& packet = event.getPacket();
-    if (!packet.empty())
+    if (!packet.empty() && (BotSkill::OwnerGroupRolesEnabled() || BotTierLines::Enabled()))
     {
         std::vector<GroupInvitePolicy::Candidate> candidates;
         if (Player* leader = ObjectAccessor::FindPlayer(pendingGroup->GetLeaderGUID()))
