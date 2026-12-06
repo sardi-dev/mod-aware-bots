@@ -2622,11 +2622,14 @@ void PlayerbotAI::WatchFoodRecovery(bool recovering)
         else if (master && master != bot)
             std::snprintf(leader, sizeof(leader), "%.1f yd", bot->GetDistance(master));
         SF_LOG_INFO("playerbots", "[FOOD] %s stopped %s with %u s left at %u percent health, %u percent mana: combat=%u "
-                    "leader=%s seated=%u moving=%u casting=%u last action=%s",
+                    "leader=%s seated=%u moving=%u casting=%u motion=%u moveflags=0x%X last action=%s",
                     bot->GetName().c_str(), _foodWatch.food ? (_foodWatch.drink ? "eating and drinking" : "eating") : "drinking",
                     (_foodWatch.endsAtMs - now) / IN_MILLISECONDS, unsigned(bot->GetHealthPct()),
                     unsigned(BotGetPowerPct(bot, POWER_MANA)), unsigned(bot->IsInCombat()), leader, unsigned(bot->IsSitState()),
                     unsigned(bot->isMoving()), unsigned(bot->IsNonMeleeSpellCasted(false, false, true)),
+                    // BT-934: the motion generator names who moved a bot that stood up with no action (8 point: a
+                    // travel or RPG step, 5 chase, 14 follow, 1 random, 9 fleeing).
+                    unsigned(bot->GetMotionMaster()->GetCurrentMovementGeneratorType()), bot->GetUnitMovementFlags(),
                     _currentEngine ? _currentEngine->GetLastAction().c_str() : "none");
     }
     if (!recovering)
