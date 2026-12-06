@@ -26,6 +26,7 @@ decided, in one line:
 | 0032 | The PvP, arena and battleground system: tiers, a leader bot, playbooks per map |
 | 0033 | A living economy: the bots' auction house, the reserve fund, social life of the bots |
 | 0034 | The price model of the bots' auction house |
+| 0037 | Skill tiers: shares 20 / 60 / 20, promotion by real experience, hidden hints in chat, dependable tanks and healers for players |
 
 The decisions that shaped the code are restated where they matter: the module SQL layout in `README.md` and
 `patches/README.md`, the economy in `docs/economy/`, the social design in `docs/social/social.md`, the PvP system in
