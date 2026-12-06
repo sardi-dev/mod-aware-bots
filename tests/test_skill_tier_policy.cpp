@@ -386,3 +386,41 @@ TEST(skill_promotion_expert_room_at_the_share_plus_margin)
     // Big numbers do not overflow.
     CHECK(Policy::ExpertRoom(0xFFFFFFF0u / 100, 0xFFFFFFF0u, 20, 5));
 }
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The owner's groups: tanks and healers come from good and expert bots
+// ---------------------------------------------------------------------------------------------------------------------
+
+#include "OwnerGroupRolePolicy.h"
+
+TEST(owner_group_roles_casual_bots_do_not_tank_or_heal_for_a_human)
+{
+    CHECK(!OwnerGroupRolePolicy::MayFill(true, true, Tier::CASUAL));
+    CHECK(OwnerGroupRolePolicy::MayFill(true, true, Tier::GOOD));
+    CHECK(OwnerGroupRolePolicy::MayFill(true, true, Tier::EXPERT));
+}
+
+TEST(owner_group_roles_damage_dealers_keep_the_natural_mix)
+{
+    for (Tier tier : { Tier::EXPERT, Tier::GOOD, Tier::CASUAL })
+        CHECK(OwnerGroupRolePolicy::MayFill(true, false, tier));
+}
+
+TEST(owner_group_roles_the_switch_off_changes_nothing)
+{
+    for (Tier tier : { Tier::EXPERT, Tier::GOOD, Tier::CASUAL })
+    {
+        CHECK(OwnerGroupRolePolicy::MayFill(false, true, tier));
+        CHECK(OwnerGroupRolePolicy::MayFill(false, false, tier));
+    }
+}
+
+TEST(owner_group_roles_enough_bots_remain_for_the_two_roles)
+{
+    // With 20 / 60 / 20 shares four in five bots may tank or heal, so a level band does not run dry.
+    BotSkillMath::Shares const shares{ BotSkillMath::DEFAULT_EXPERT_PERCENT, BotSkillMath::DEFAULT_GOOD_PERCENT };
+    int allowed = 0;
+    for (std::uint32_t guid = 1; guid <= 10000; ++guid)
+        allowed += OwnerGroupRolePolicy::MayFill(true, true, BotSkillMath::TierOf(guid, shares)) ? 1 : 0;
+    CHECK_NEAR(allowed / 100.0, 80.0, 2.0);
+}

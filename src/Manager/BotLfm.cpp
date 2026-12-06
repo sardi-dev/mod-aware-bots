@@ -4,6 +4,7 @@
 
 #include "BotLfm.h"
 
+#include "BotSkill.h"
 #include "BotVoice.h"
 #include "Config.h"
 #include "DBCStores.h"
@@ -526,6 +527,11 @@ namespace
                 if (missing >= 0 && RoleOfMask(LfgGetBotRoles(bot)) != missing)
                     continue;
 
+                // ADR 0037 point 4: a player can join a party while it recruits, so its tank and healer come from the good
+                // and expert bots.
+                if (!BotSkill::MayFillGroupRole(bot, RoleOfMask(LfgGetBotRoles(bot)) != ROLE_DAMAGE))
+                    continue;
+
                 candidates.push_back(bot);
             }
 
@@ -580,8 +586,14 @@ namespace
         // attempts take one, the later ones anyone.
         std::vector<Player*> tanks;
         for (Player* bot : pool)
-            if (RoleOfMask(LfgGetBotRoles(bot)) == ROLE_TANK)
+            if (RoleOfMask(LfgGetBotRoles(bot)) == ROLE_TANK && BotSkill::MayFillGroupRole(bot, true))
                 tanks.push_back(bot);
+
+        // ADR 0037 point 4: a casual tank or healer does not lead (a player may join the party later), whatever the attempt.
+        pool.erase(std::remove_if(pool.begin(), pool.end(), [](Player* bot)
+            { return !BotSkill::MayFillGroupRole(bot, RoleOfMask(LfgGetBotRoles(bot)) != ROLE_DAMAGE); }), pool.end());
+        if (pool.empty())
+            return;
 
         // A few leaders are tried so one without a dungeon in its band does not block the start.
         for (uint32 attempt = 0; attempt < 6; ++attempt)

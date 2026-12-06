@@ -2660,6 +2660,14 @@ AiPlayerbot.SkillTiers.GoodDelayMaxMs = 400
 AiPlayerbot.SkillTiers.CasualDelayMinMs = 400
 AiPlayerbot.SkillTiers.CasualDelayMaxMs = 900
 
+# The owner's groups (ADR 0037): when the module fills a group for a human player (the dungeon finder fill, and the parties
+# the bots form by hand while they recruit), the tank and the healer come from the good and expert bots only. Casual bots
+# stay in the pool for damage slots. A casual bot is skipped for a tank or healer slot, also when it would switch spec to
+# take it. If no good or expert bot of the level band is free, the player waits (the [LFGFILL] "no free bot fits" line
+# counts the casual bots that were held back). 0 turns it off.
+# Default: 1
+AiPlayerbot.SkillTiers.OwnerGroupRoles.Enable = 1
+
 # Promotion of the skill tiers by real experience (ADR 0037). Off by default. With it on, every random bot is checked once
 # a week (IntervalHours 168; a soak test sets a few hours) by what it has done, never by its level: duels won, battlegrounds and arena matches won, the boss
 # kills the core counts for it (achievement criteria of dungeon and raid bosses), and the dungeon runs it finished. The

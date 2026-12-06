@@ -11,6 +11,7 @@
 #include "Playerbots.h"
 #include "Random.h"
 #include "RandomPlayerbotMgr.h"
+#include "OwnerGroupRolePolicy.h"
 #include "SkillTierPolicy.h"
 
 #include <algorithm>
@@ -20,6 +21,7 @@ namespace
     struct Settings
     {
         bool enabled;
+        bool ownerGroupRoles;
         BotSkillMath::Shares shares;
         uint32 minMs[3];
         uint32 maxMs[3];
@@ -37,6 +39,7 @@ namespace
         {
             Settings s;
             s.enabled = sConfigMgr->GetBoolDefault("AiPlayerbot.SkillTiers.Enable", true);
+            s.ownerGroupRoles = sConfigMgr->GetBoolDefault("AiPlayerbot.SkillTiers.OwnerGroupRoles.Enable", true);
             s.shares.expertPercent = std::min(100u, Value("AiPlayerbot.SkillTiers.ExpertPercent", int32(BotSkillMath::DEFAULT_EXPERT_PERCENT)));
             s.shares.goodPercent = std::min(100u - s.shares.expertPercent, Value("AiPlayerbot.SkillTiers.GoodPercent", int32(BotSkillMath::DEFAULT_GOOD_PERCENT)));
             s.minMs[0] = Value("AiPlayerbot.SkillTiers.ExpertDelayMinMs", 0);
@@ -116,6 +119,11 @@ namespace BotSkill
             return tier;
 
         return Resolve(bot, tier) ? tier : BotSkillMath::Tier::EXPERT;
+    }
+
+    bool MayFillGroupRole(Player* bot, bool tankOrHealer)
+    {
+        return OwnerGroupRolePolicy::MayFill(Cfg().ownerGroupRoles, tankOrHealer, TierOf(bot));
     }
 
     bool HasTier(Player* bot)

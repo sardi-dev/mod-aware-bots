@@ -11,6 +11,7 @@
 #include "LfgStallPolicy.h"
 
 #include "BotFactory.h"
+#include "BotSkill.h"
 #include "BotSale.h"
 #include "BotVoice.h"
 #include "Config.h"
@@ -620,6 +621,16 @@ namespace
 
         uint32 queued = 0;
         std::string queuedNames;
+        // ADR 0037 point 4: casual bots do not take a tank or healer slot of a player's group; counted for the log line.
+        std::set<uint32> heldBackCasual;
+        auto mayFill = [&](Player* bot, bool tankOrHealer)
+        {
+            if (BotSkill::MayFillGroupRole(bot, tankOrHealer))
+                return true;
+
+            heldBackCasual.insert(bot->GetGUIDLow());
+            return false;
+        };
 
         // What a queued bot changes: the role slot it takes, the pass budget, the pool and the log line.
         auto recordQueued = [&](Player* bot, int role, LfgDungeonSet const& dungeons, char const* note)
@@ -651,6 +662,9 @@ namespace
                 uint32 const roleMask = LfgGetBotRoles(bot);
                 int const role = RoleIndexOf(roleMask);
                 if (role < 0 || !missing[role] || (onlyRole >= 0 && role != onlyRole))
+                    continue;
+
+                if (!mayFill(bot, role != ROLE_DAMAGE))
                     continue;
 
                 LfgDungeonSet const dungeons = DungeonsFor(bot, request, settings, anyLevel, anyLevelRequests, role);
@@ -690,6 +704,9 @@ namespace
                     if (currentRole == ROLE_TANK && missing[ROLE_TANK])
                         continue;
 
+                    if (!mayFill(bot, true))
+                        continue;
+
                     LfgDungeonSet const dungeons = DungeonsFor(bot, request, settings, anyLevel, anyLevelRequests);
                     if (dungeons.empty())
                         continue;
@@ -724,6 +741,9 @@ namespace
                     RoleIndexOf(LfgGetBotRoles(bot)) != ROLE_DAMAGE)
                     continue;
 
+                if (!mayFill(bot, true))
+                    continue;
+
                 LfgDungeonSet const dungeons = DungeonsFor(bot, request, settings, anyLevel, anyLevelRequests, ROLE_TANK);
                 if (dungeons.empty())
                     continue;
@@ -746,7 +766,7 @@ namespace
             for (Player* bot : freeBots)
                 if (bot && bot->GetTeamId() == request.team && BotLfg()->GetState(bot->GetGUID()) == lfg::LFG_STATE_NONE &&
                     LfgFillPolicy::InReach(bot->getLevel(), request.level, settings.levelWindow, MIN_FINDER_LEVEL) &&
-                    RoleIndexOf(LfgGetBotRoles(bot)) == role)
+                    RoleIndexOf(LfgGetBotRoles(bot)) == role && BotSkill::MayFillGroupRole(bot, role != ROLE_DAMAGE))
                     ++freeInBand;
             if (!joinsLeft || !LfgFillPolicy::RoleShortage(role, missing[role], freeInBand))
                 return;
@@ -756,6 +776,8 @@ namespace
                 if (!FinderBot(bot) || bot->GetTeamId() != request.team ||
                     !LfgFillPolicy::InReach(bot->getLevel(), request.level, settings.levelWindow, MIN_FINDER_LEVEL) ||
                     RoleIndexOf(LfgGetBotRoles(bot)) != role)
+                    continue;
+                if (!mayFill(bot, role != ROLE_DAMAGE))
                     continue;
                 Group* group = bot->GetGroup();
                 if (!group)
@@ -847,7 +869,7 @@ namespace
                 Player* bot = sRandomPlayerbotMgr->GetPlayerBot(low);
                 if (!bot || bot->GetTeamId() != request.team || bot->GetGroup() || HealingSpecOf(bot->getClass()) == SPEC_NONE ||
                     bot->getLevel() < MIN_SWITCH_LEVEL || BotLfg()->GetState(bot->GetGUID()) != lfg::LFG_STATE_QUEUED ||
-                    RoleOfQueued(bot->GetGUID()) != ROLE_DAMAGE)
+                    RoleOfQueued(bot->GetGUID()) != ROLE_DAMAGE || !mayFill(bot, true))
                     continue;
 
                 Pooled* pooled = nullptr;
@@ -896,9 +918,10 @@ namespace
         if (joinsLeft && now >= lastLog + NO_BOT_LOG_GAP)
         {
             lastLog = now;
-            SF_LOG_INFO("playerbots", "[LFGFILL] %s (level %u) waits for %s: no free bot fits. Missing: %u tank, %u healer, %u dps",
+            SF_LOG_INFO("playerbots", "[LFGFILL] %s (level %u) waits for %s: no free bot fits. Missing: %u tank, %u healer, %u dps; "
+                        "%u casual bot(s) held back from a tank or healer slot",
                         request.player->GetName().c_str(), request.level, DungeonNames(request.dungeons).c_str(),
-                        missing[ROLE_TANK], missing[ROLE_HEALER], missing[ROLE_DAMAGE]);
+                        missing[ROLE_TANK], missing[ROLE_HEALER], missing[ROLE_DAMAGE], uint32(heldBackCasual.size()));
             SF_LOG_INFO("playerbots", "[LFGFILL] %s (level %u) sees %s", request.player->GetName().c_str(), request.level,
                         CensusOf(request.player, request.level, request.team, bots, settings, now).c_str());
         }

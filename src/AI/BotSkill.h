@@ -21,6 +21,11 @@ namespace BotSkill
 {
     BotSkillMath::Tier TierOf(Player* bot);
 
+    // ADR 0037 point 4: false for a casual bot asked to fill a tank or healer role (its own, or the spec it would switch to)
+    // in a group made for a human, while AiPlayerbot.SkillTiers.OwnerGroupRoles.Enable is on (default). Damage dealers are
+    // never held back. The finder fill (LfgFill.cpp) and the groups the bots form by hand (BotLfm.cpp) ask it.
+    bool MayFillGroupRole(Player* bot, bool tankOrHealer);
+
     // True when this bot has a tier at all: a random bot outside an arena, with the tiers on. An alt bot has none.
     bool HasTier(Player* bot);
 
