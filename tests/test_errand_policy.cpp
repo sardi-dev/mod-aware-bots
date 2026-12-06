@@ -135,3 +135,37 @@ TEST(errand_policy_profession_follows_the_class_trainer_and_comes_before_mail)
     CHECK(ErrandPolicy::DwellMs(Errand::Repair, 99) == 20000 && ErrandPolicy::DwellMs(Errand::Repair, 0) == 10000);
     CHECK(!ErrandPolicy::SitsThere(Errand::Profession));
 }
+
+TEST(errand_policy_gear_errand_comes_after_the_needs_and_before_mail)
+{
+    ErrandPolicy::Town town = BigCity();
+    town.needsGear = town.gearVendor = town.hasMail = true;
+    CHECK(ErrandPolicy::Choose(town, 50) == Errand::Gear);
+    town.needsTraining = true;
+    CHECK(ErrandPolicy::Choose(town, 50) == Errand::Trainer);
+    town.needsTraining = false;
+    town.needsVendor = true;
+    CHECK(ErrandPolicy::Choose(town, 50) == Errand::Vendor);
+    town.needsVendor = false;
+    town.needsRepair = true;
+    CHECK(ErrandPolicy::Choose(town, 50) == Errand::Repair);
+}
+
+TEST(errand_policy_gear_errand_needs_a_vendor_with_an_upgrade)
+{
+    ErrandPolicy::Town town = BigCity();
+    town.needsGear = true;
+    town.gearVendor = false;
+    CHECK(ErrandPolicy::Choose(town, 50) != Errand::Gear);
+    town.needsGear = false;
+    town.gearVendor = true;
+    CHECK(ErrandPolicy::Choose(town, 50) != Errand::Gear);
+}
+
+TEST(errand_policy_gear_errand_is_quick_like_the_vendor_errand)
+{
+    CHECK(ErrandPolicy::DwellMs(Errand::Gear, 0) == 10000);
+    CHECK(ErrandPolicy::DwellMs(Errand::Gear, 99) == 20000);
+    CHECK(std::string(ErrandPolicy::Name(Errand::Gear)) == "gear");
+    CHECK(!ErrandPolicy::SitsThere(Errand::Gear));
+}

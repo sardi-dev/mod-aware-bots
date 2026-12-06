@@ -5,6 +5,7 @@
 #include "GearGap.h"
 
 #include "GearGapPolicy.h"
+#include "Item.h"
 #include "ItemVisitors.h"
 #include "ObjectMgr.h"
 #include "Player.h"
@@ -89,4 +90,54 @@ bool GearGap::IsUpgrade(PlayerbotAI* botAI, Player* bot, ItemTemplate const* pro
 bool GearGap::IsUsableUpgrade(PlayerbotAI* botAI, Player* bot, ItemTemplate const* proto)
 {
     return IsGear(proto) && bot->CanUseItem(proto) == EQUIP_ERR_OK && IsUpgrade(botAI, bot, proto);
+}
+
+namespace
+{
+    // The audit slots in the core's order; the first thirteen are the core slots of the errand.
+    constexpr uint8 AUDIT_SLOT_LIST[GearGap::AUDIT_SLOTS] = {
+        EQUIPMENT_SLOT_HEAD, EQUIPMENT_SLOT_NECK, EQUIPMENT_SLOT_SHOULDERS, EQUIPMENT_SLOT_CHEST, EQUIPMENT_SLOT_WAIST,
+        EQUIPMENT_SLOT_LEGS, EQUIPMENT_SLOT_FEET, EQUIPMENT_SLOT_WRISTS, EQUIPMENT_SLOT_HANDS, EQUIPMENT_SLOT_BACK,
+        EQUIPMENT_SLOT_FINGER1, EQUIPMENT_SLOT_FINGER2, EQUIPMENT_SLOT_MAINHAND,
+        EQUIPMENT_SLOT_OFFHAND, EQUIPMENT_SLOT_TRINKET1, EQUIPMENT_SLOT_TRINKET2 };
+    constexpr uint32 CORE_SLOTS = 13;
+
+    GearGapPolicy::SlotReading Read(Player* bot, uint8 slot)
+    {
+        GearGapPolicy::SlotReading reading;
+        if (Item* item = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
+        {
+            reading.filled = true;
+            reading.requiredLevel = item->GetTemplate()->RequiredLevel;
+        }
+        return reading;
+    }
+}
+
+GearGap::Summary GearGap::Summarize(Player* bot)
+{
+    Summary summary;
+    uint32 const level = bot->getLevel();
+    for (uint8 slot : AUDIT_SLOT_LIST)
+    {
+        GearGapPolicy::SlotReading const reading = Read(bot, slot);
+        if (reading.filled)
+        {
+            ++summary.filled;
+            summary.levelGapSum += int64(level) - int64(reading.requiredLevel ? reading.requiredLevel : 1);
+        }
+    }
+    GearGapPolicy::SlotReading readings[AUDIT_SLOTS];
+    for (uint32 i = 0; i < AUDIT_SLOTS; ++i)
+        readings[i] = Read(bot, AUDIT_SLOT_LIST[i]);
+    summary.gapSlots = GearGapPolicy::GapSlots(readings, AUDIT_SLOTS, level);
+    return summary;
+}
+
+uint32 GearGap::ErrandGapSlots(Player* bot)
+{
+    GearGapPolicy::SlotReading readings[CORE_SLOTS];
+    for (uint32 i = 0; i < CORE_SLOTS; ++i)
+        readings[i] = Read(bot, AUDIT_SLOT_LIST[i]);
+    return GearGapPolicy::GapSlots(readings, CORE_SLOTS, bot->getLevel());
 }

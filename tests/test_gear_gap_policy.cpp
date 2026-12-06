@@ -25,3 +25,44 @@ TEST(gear_gap_shirt_tabard_and_non_equip_are_no_gear)
     CHECK(IsGearSlotType(13));
     CHECK(IsGearSlotType(26));
 }
+
+TEST(gear_gap_a_piece_is_very_poor_from_fifteen_levels_below_the_bot)
+{
+    CHECK(!IsPoorItem(30, 16));
+    CHECK(IsPoorItem(30, 15));
+    CHECK(IsPoorItem(30, 1));
+    // No required level counts as level 1.
+    CHECK(IsPoorItem(16, 0));
+    CHECK(!IsPoorItem(15, 0));
+}
+
+TEST(gear_gap_counts_empty_and_very_poor_slots)
+{
+    SlotReading slots[5];
+    slots[0] = { true, 28 };   // a good piece for level 32
+    slots[1] = { false, 0 };   // empty
+    slots[2] = { true, 1 };    // level 1 boots on a level 32 bot
+    slots[3] = { true, 17 };   // exactly 15 levels below
+    slots[4] = { true, 18 };
+    CHECK(GapSlots(slots, 5, 32) == 3);
+    CHECK(GapSlots(slots, 0, 32) == 0);
+}
+
+TEST(gear_gap_errand_needs_three_gaps_and_level_ten)
+{
+    CHECK(!ErrandWanted(true, 40, 2));
+    CHECK(ErrandWanted(true, 40, 3));
+    CHECK(!ErrandWanted(true, 9, 8));
+    CHECK(ErrandWanted(true, 10, 3));
+    CHECK(!ErrandWanted(false, 40, 8));
+}
+
+TEST(gear_gap_cooldowns_run_on_wrapping_milliseconds)
+{
+    CHECK(CooldownOver(0, 5, SCAN_COOLDOWN_MS));
+    CHECK(!CooldownOver(1000, 1000 + SCAN_COOLDOWN_MS - 1, SCAN_COOLDOWN_MS));
+    CHECK(CooldownOver(1000, 1000 + SCAN_COOLDOWN_MS, SCAN_COOLDOWN_MS));
+    // The millisecond clock wraps at 2^32.
+    CHECK(!CooldownOver(4294967000u, 100, SCAN_COOLDOWN_MS));
+    CHECK(CooldownOver(4294967000u, 4294967000u + SCAN_COOLDOWN_MS, SCAN_COOLDOWN_MS));
+}

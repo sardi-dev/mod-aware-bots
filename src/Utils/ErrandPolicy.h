@@ -25,6 +25,9 @@ enum class Errand : uint8_t
     Inn,
     Craft,
     Profession,
+    // Gear audit 2026-12-06: a vendor of the town sells an upgrade the bot can pay for, and the bot has 3 or more empty or
+    // very poor equipment slots (GearGapPolicy.h).
+    Gear,
 };
 
 // What the bot needs and which errand targets stand within reach.
@@ -40,6 +43,9 @@ struct Town
     // BT-778: the bot has not learned a profession of its stored pair and a trainer that teaches it first rank stands within reach.
     bool needsProfession = false;
     bool professionTrainer = false;
+    // Gear audit 2026-12-06: the bot has empty or very poor slots and gearVendor says a vendor in reach has an upgrade for it.
+    bool needsGear = false;
+    bool gearVendor = false;
     // A soak bot (AiPlayerbot.Auction.OnlyBots) whose auction visit is allowed now (BotAuction::SoakVisitDue).
     bool auctionDue = false;
     bool repairer = false;
@@ -69,6 +75,8 @@ constexpr Errand Choose(Town const& town, uint32_t roll)
         return Errand::Trainer;
     if (town.needsProfession && town.professionTrainer)
         return Errand::Profession;
+    if (town.needsGear && town.gearVendor)
+        return Errand::Gear;
     if (town.hasMail && town.mailbox)
         return Errand::Mailbox;
     // The soak must see auction visits: a named bot at an auction house goes to it before it idles anywhere else.
@@ -103,6 +111,7 @@ constexpr uint32_t DwellMs(Errand errand, uint32_t roll)
     {
         case Errand::Repair:
         case Errand::Vendor:
+        case Errand::Gear:
         case Errand::Trainer:
             low = 10000;
             high = 20000;
@@ -170,6 +179,7 @@ constexpr char const* Name(Errand errand)
         case Errand::Inn: return "inn";
         case Errand::Craft: return "craft";
         case Errand::Profession: return "profession";
+        case Errand::Gear: return "gear";
         case Errand::None: break;
     }
     return "none";

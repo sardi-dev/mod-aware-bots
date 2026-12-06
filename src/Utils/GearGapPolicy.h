@@ -29,6 +29,61 @@ constexpr bool IsGearSlotType(uint32_t inventoryType)
 {
     return inventoryType != 0 && inventoryType != INVTYPE_BODY_SHIRT && inventoryType != INVTYPE_TABARD_SLOT;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// The gear errand (AiPlayerbot.GearErrand.Enable): a bot with empty or very poor slots makes a short shopping trip to a
+// vendor of the town it stands in that sells an upgrade it can pay for with its gear budget (BotShopping::CountUpgradesAt),
+// in the style of the other town errands (ErrandPolicy.h).
+// ---------------------------------------------------------------------------------------------------------------
+
+// An item is "very poor" for a bot that is this many levels or more above the item's required level (the owner's example
+// of 2026-12-06: required level 15 or more below the bot).
+constexpr uint32_t POOR_LEVEL_GAP = 15;
+// Empty or very poor slots from which a bot goes shopping.
+constexpr uint32_t ERRAND_MIN_GAP_SLOTS = 3;
+// Under this level a bot is poor and its slots fill from quests; no errand.
+constexpr uint32_t ERRAND_MIN_LEVEL = 10;
+// The vendors of a town are looked at (their lists are not free to read) at most this often per bot, and after a shopping
+// visit the bot does not go again for this long.
+constexpr uint32_t SCAN_COOLDOWN_MS = 10 * 60 * 1000;
+constexpr uint32_t VISIT_COOLDOWN_MS = 60 * 60 * 1000;
+// Vendors read per scan, the nearest first.
+constexpr uint32_t MAX_VENDORS_PER_SCAN = 4;
+
+// A worn piece is very poor when the bot is POOR_LEVEL_GAP levels or more above its required level (0 counts as 1).
+constexpr bool IsPoorItem(uint32_t botLevel, uint32_t itemRequiredLevel)
+{
+    uint32_t const required = itemRequiredLevel ? itemRequiredLevel : 1;
+    return botLevel >= required + POOR_LEVEL_GAP;
+}
+
+// One equipment slot as read from the bot.
+struct SlotReading
+{
+    bool filled = false;
+    uint32_t requiredLevel = 0;
+};
+
+// How many of the slots are empty or hold a very poor piece.
+inline uint32_t GapSlots(SlotReading const* slots, uint32_t count, uint32_t botLevel)
+{
+    uint32_t gap = 0;
+    for (uint32_t i = 0; i < count; ++i)
+        if (!slots[i].filled || IsPoorItem(botLevel, slots[i].requiredLevel))
+            ++gap;
+    return gap;
+}
+
+constexpr bool ErrandWanted(bool enabled, uint32_t botLevel, uint32_t gapSlots)
+{
+    return enabled && botLevel >= ERRAND_MIN_LEVEL && gapSlots >= ERRAND_MIN_GAP_SLOTS;
+}
+
+// True when `thenMs` (0 = never) is at least `cooldownMs` before `nowMs`.
+constexpr bool CooldownOver(uint32_t thenMs, uint32_t nowMs, uint32_t cooldownMs)
+{
+    return !thenMs || uint32_t(nowMs - thenMs) >= cooldownMs;
+}
 }  // namespace GearGapPolicy
 
 #endif

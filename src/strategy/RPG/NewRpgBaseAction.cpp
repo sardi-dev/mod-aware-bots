@@ -56,6 +56,7 @@
 #include "FarHandInPolicy.h"
 #include "FarTripFlightPolicy.h"
 #include "FarTripBook.h"
+#include "GearErrand.h"
 #include "GearGap.h"
 #include "GearStatCounters.h"
 #include "QuestBacklog.h"
@@ -3181,6 +3182,8 @@ bool NewRpgBaseAction::RandomChangeStatus(std::vector<NewRpgStatus> candidateSta
         std::vector<uint32> foci;
         craftNeed = BotCrafting::SkillVisitWanted(botAI, bot, foci);
     }
+    // Gear audit 2026-12-06: a bot with empty or very poor slots draws the town errands a little more often (the gear errand).
+    craftNeed = craftNeed || GearErrand::Wanted(bot);
 
     std::vector<NewRpgStatus> availableStatus;
     uint32 probSum = 0;

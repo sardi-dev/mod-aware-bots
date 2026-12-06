@@ -25,6 +25,39 @@ struct Counters
     std::atomic<uint64_t> auctionGearHeldBack{0};     // gear pieces kept from the vendor for the auction house
     std::atomic<uint64_t> auctionGearListed{0};       // armor or weapon listings the bots put on the house
     std::atomic<uint64_t> auctionGearBought{0};       // gear upgrades the bots bought out on the house
+
+    // Gear errand (GearGapPolicy.h, GearErrand.h).
+    std::atomic<uint64_t> gearErrandScans{0};         // a town's vendors were read for an upgrade (rate limited per bot)
+    std::atomic<uint64_t> gearErrandNoVendor{0};      // a scan found no vendor with an upgrade the bot can pay for
+    std::atomic<uint64_t> gearErrandStarted{0};       // the bot picked the gear errand
+    std::atomic<uint64_t> gearErrandBought{0};        // the bot spent money on gear at the errand's vendor
+    std::atomic<uint64_t> gearErrandEmptyHanded{0};   // the bot reached the vendor and bought nothing
+
+    // Vendor buying, one count per bot visit to a vendor (BotShopping::BuyUpgradesAt: the sell trip, the repair trip and
+    // the gear errand call it).
+    std::atomic<uint64_t> vendorVisits{0};            // calls
+    std::atomic<uint64_t> vendorNoUpgrade{0};         // the check found no upgrade on offer, so the buy action did not run
+    std::atomic<uint64_t> vendorBuyActions{0};        // the check found one and the buy action ran
+    std::atomic<uint64_t> vendorSpent{0};             // ... and the bot's money went down
+
+    // The check's reading of the gear items (armor and weapons) of the vendors it looked at (BotShopping::CountUpgradesAt
+    // when called from BuyUpgradesAt): one count per item, the first reason that applies.
+    std::atomic<uint64_t> checkOffered{0};            // gear items read
+    std::atomic<uint64_t> checkNotUpgrade{0};         // the usage value says none or worse than what is worn
+    std::atomic<uint64_t> checkStock{0};              // the vendor has too few left
+    std::atomic<uint64_t> checkReputation{0};         // the bot's standing is too low
+    std::atomic<uint64_t> checkExtendedCost{0};       // a currency, item, rating or guild requirement the bot does not meet
+    std::atomic<uint64_t> checkMoney{0};              // more than the gear budget
+    std::atomic<uint64_t> checkAffordable{0};         // an upgrade the bot can pay for
+
+    // The buy action's reading of the gear items (BuyAction, gear only), one count per item, the first reason that applies.
+    // It scans every vendor in interaction range, so it may read items the check did not (another vendor next door).
+    std::atomic<uint64_t> buyNotUpgrade{0};           // the usage value says it is no gear need
+    std::atomic<uint64_t> buyWornIsBetter{0};         // the piece worn in its slot scores higher
+    std::atomic<uint64_t> buySlotDone{0};             // a better piece for the slot was bought a moment ago
+    std::atomic<uint64_t> buyBudget{0};               // more than the gear budget
+    std::atomic<uint64_t> buyRefused{0};              // the core refused the purchase (stock, reputation, extended cost, bags)
+    std::atomic<uint64_t> buyBought{0};               // bought
 };
 
 inline Counters& Totals()

@@ -1819,6 +1819,17 @@ AiPlayerbot.QuestSpotEscalateEnable = 1
 #    Default: 1
 AiPlayerbot.QuestAbandonGoneEnderEnable = 1
 
+# Gear audit 2026-12-06 (fork only): random bots of level 30 to 49 wore 11 of 16 slots at item level 23 to 28, and a bot
+# bought gear only on a sale or repair trip when the vendor happened to be there. With 1 a random bot of level 10 or more
+# with 3 or more empty or very poor equipment slots (a piece whose required level is 15 or more below the bot; the core
+# slots, not the off hand or the trinkets) picks the town errand "gear": it walks to a vendor in reach (200 yd) that sells an
+# upgrade it can pay for with its own gear budget (the money above its reserves), buys what the budget allows and wears it.
+# A piece for an empty slot counts as an upgrade also on the sale and repair trips. The vendors are read at most every 10
+# minutes per bot, the errand repeats at most once an hour, and a bot with the gaps draws the town errands more often.
+# Lines "[GEARERRAND] ..." and the "[GEARSTAT]" summary.
+#    Default: 0
+AiPlayerbot.GearErrand.Enable = 0
+
 # BT-791 (fork only): a far hand-in trip (AiPlayerbot.QuestFarHandInYards or more, or to another continent) starts only
 # when a flight path the bot already knows covers it: a known taxi node within 400 yd of the ender, a known node it can
 # start from (within 1,500 yd of the bot, or up to 2,000 yd away on the straight way to the ender) and known nodes joining

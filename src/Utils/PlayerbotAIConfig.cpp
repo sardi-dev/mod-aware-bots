@@ -493,6 +493,7 @@ bool PlayerbotAIConfig::Initialize()
     auctionParticipantPercent = uint32(std::min(100, std::max(0, sConfigMgr->GetIntDefault("AiPlayerbot.Auction.ParticipantPercent", 0))));
     auctionMinLevel = uint32(std::max(0, sConfigMgr->GetIntDefault("AiPlayerbot.Auction.MinLevel", 10)));
     auctionGearHoldEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.Auction.GearHold.Enable", false);
+    gearErrandEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.GearErrand.Enable", false);
     auctionOnlyBots = AuctionVisitPolicy::ParseNameList(sConfigMgr->GetStringDefault("AiPlayerbot.Auction.OnlyBots", ""));
     SF_LOG_INFO("playerbots", "[AUCTION] config: enable=%u longListingMinGold=%u reserveLookahead=%u reserveGoalShare=%u reserveRecipeShare=%u",
                 uint32(auctionEnable), auctionLongListingMinGold, auctionReserveLookaheadLevels, auctionReserveGoalSharePercent,

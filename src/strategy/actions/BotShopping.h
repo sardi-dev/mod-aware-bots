@@ -46,6 +46,8 @@ namespace BotShopping
 
     // Gear upgrades for the bot's spec that this vendor sells and the bot can pay for now.
     uint32 CountUpgradesAt(PlayerbotAI* botAI, Player* bot, Creature* vendor);
+    // The same, and with countReasons true each gear item the vendor sells is counted in GearStat (BuyUpgradesAt's check).
+    uint32 CountUpgradesAt(PlayerbotAI* botAI, Player* bot, Creature* vendor, bool countReasons);
 
     // The nearest living, friendly vendor within Range() that sells the bot an upgrade it can pay for, or nullptr.
     // The answer is kept for a few seconds per bot, since checking a vendor's list is expensive.

@@ -27,6 +27,23 @@ namespace GearGap
 
     // True when the bot can wear or wield the item now and it is an upgrade.
     bool IsUsableUpgrade(PlayerbotAI* botAI, Player* bot, ItemTemplate const* proto);
+
+    // The sixteen slots the gear audit counts: every equipment slot except the shirt and the tabard.
+    constexpr uint32 AUDIT_SLOTS = 16;
+
+    struct Summary
+    {
+        uint32 filled = 0;          // slots with a piece in them
+        int64 levelGapSum = 0;      // over the filled slots: bot level minus the piece's required level (a piece of 0 counts as 1)
+        uint32 gapSlots = 0;        // empty slots and very poor pieces (GearGapPolicy::IsPoorItem), the audit slots
+    };
+
+    // Reads the bot's equipment once.
+    Summary Summarize(Player* bot);
+
+    // Empty or very poor slots among the thirteen core slots (no off hand, no trinkets: those stay empty on purpose in many
+    // builds), the count that sends a bot shopping (GearGapPolicy::ErrandWanted).
+    uint32 ErrandGapSlots(Player* bot);
 }
 
 #endif

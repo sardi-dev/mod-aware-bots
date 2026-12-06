@@ -42,6 +42,8 @@
 #include "BotSale.h"  // BT-149
 #include "BotAuction.h"  // design decision 0033
 #include "BotCrafting.h"  // BT-776
+#include "GearErrand.h"
+#include "GearGapPolicy.h"
 #include "SkillCraftPolicy.h"  // BT-776
 #include "ProfessionTrainerPolicy.h"  // BT-778
 #include "AuctionVisitPolicy.h"
@@ -1174,7 +1176,7 @@ constexpr float ERRAND_STAND_YARDS = 2.5f;
 constexpr float CRAFT_TOWN_YARDS = 40.0f;
 
 using ErrandPolicy::Errand;
-using ErrandTargets = std::array<WorldObject*, size_t(Errand::Profession) + 1>;
+using ErrandTargets = std::array<WorldObject*, size_t(Errand::Gear) + 1>;
 
 // BT-925: an errand target the loop guard holds for this bot (it stood still short of it for the errand's time from about
 // where it stands now) is no target: the errand goes elsewhere or not at all, and a due auction visit waits.
@@ -1209,6 +1211,9 @@ ErrandTargets FindErrandTargets(PlayerbotAI* botAI, Player* bot, ErrandPolicy::T
     bool const craftNeedsStation = std::any_of(craftFoci.begin(), craftFoci.end(), [](uint32 f) { return f != 0; });
     std::map<uint32, WorldObject*> stations;  // nearest town station of each kind the recipes need
     std::vector<Creature*> townFolk;
+    // Gear audit 2026-12-06: the vendors in reach, for the gear errand (GearErrand.h).
+    bool const gearWanted = GearErrand::Wanted(bot);
+    std::vector<Creature*> vendors;
     std::list<Unit*> units;
     Skyfire::AnyUnitInObjectRangeCheck unitCheck(bot, ERRAND_RANGE);
     Skyfire::UnitListSearcher<Skyfire::AnyUnitInObjectRangeCheck> unitSearcher(bot, units, unitCheck);
@@ -1229,7 +1234,11 @@ ErrandTargets FindErrandTargets(PlayerbotAI* botAI, Player* bot, ErrandPolicy::T
         if (creature->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_REPAIR))
             Keep(targets, Errand::Repair, creature, bot);
         if (creature->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_VENDOR))
+        {
             Keep(targets, Errand::Vendor, creature, bot);
+            if (gearWanted)
+                vendors.push_back(creature);
+        }
         if (creature->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_BANKER))
             Keep(targets, Errand::Bank, creature, bot);
         if (creature->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_AUCTIONEER))
@@ -1298,6 +1307,10 @@ ErrandTargets FindErrandTargets(PlayerbotAI* botAI, Player* bot, ErrandPolicy::T
             break;
     }
 
+    if (gearWanted)
+        if (Creature* gearVendor = GearErrand::FindVendor(botAI, bot, vendors))
+            targets[size_t(Errand::Gear)] = gearVendor;
+
     town.needsRepair = BotRepair::NeedsRepair(bot);
     town.needsVendor = BotSale::TripWanted(botAI, bot);
     town.needsTraining = targets[size_t(Errand::Trainer)] != nullptr;
@@ -1311,6 +1324,8 @@ ErrandTargets FindErrandTargets(PlayerbotAI* botAI, Player* bot, ErrandPolicy::T
     town.innkeeper = targets[size_t(Errand::Inn)] != nullptr;
     town.needsProfession = professionSkill != 0;
     town.professionTrainer = targets[size_t(Errand::Profession)] != nullptr;
+    town.gearVendor = targets[size_t(Errand::Gear)] != nullptr;
+    town.needsGear = town.gearVendor;
     town.needsCraft = craftWanted;
     town.craftSpot = targets[size_t(Errand::Craft)] != nullptr;
     town.auctionDue = town.auctioneer && auctionDue;
@@ -1485,6 +1500,8 @@ bool NewRpgWanderNpcAction::Execute(Event /*event*/)
         data.errand = uint8(errand);
         if (errand == Errand::Craft)
             BotCrafting::OnVisitChosen(bot);
+        if (errand == Errand::Gear)
+            GearErrand::OnStart(bot, ObjectAccessor::GetCreature(*bot, npcOrGo));
         data.dwellMs = errand != Errand::None ? ErrandPolicy::DwellMs(errand, urand(0, 99)) : npcStayTime;
         WorldObject* s = ObjectAccessor::GetWorldObject(*bot, npcOrGo);
         LoopGuardPolicy::StartErrandStretch(data.stretch, s ? bot->GetExactDist(s) : -1.0f, botAI->GetQuestClockMs());
@@ -1545,6 +1562,9 @@ bool NewRpgWanderNpcAction::Execute(Event /*event*/)
                 BotTraining::Forget(bot);
             if (errand == Errand::Trainer)
                 BotPvpTalents::BuyDualSpec(bot, object->ToCreature());  // BT-323
+            // Gear audit 2026-12-06: the vendor of the gear errand sells what the bot came for.
+            if (errand == Errand::Gear)
+                GearErrand::OnArrival(botAI, bot, object->ToCreature());
             // Design decision 0033: at the auctioneer or a mailbox a random bot does business; the work runs on the world thread.
             if (errand == Errand::Auction || errand == Errand::Mailbox)
                 BotAuction::OnErrandArrival(botAI, bot, object, errand == Errand::Auction);

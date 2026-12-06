@@ -9,6 +9,9 @@
 #include "BotAuction.h"
 #include "RecipePurchasePolicy.h"
 #include "GearEarnPolicy.h"
+#include "GearGap.h"
+#include "GearGapPolicy.h"
+#include "GearStatCounters.h"
 #include "ReservePolicy.h"
 #include "PlayerbotAIConfig.h"
 #include "UseItemAction.h"
@@ -112,26 +115,36 @@ namespace
         return proto->Class == ITEM_CLASS_WEAPON || proto->Class == ITEM_CLASS_ARMOR;
     }
 
+    // Why a bot cannot buy an item from a vendor, in the order the checks run.
+    enum class PayVerdict
+    {
+        Ok,
+        Stock,
+        Reputation,
+        ExtendedCost,
+        Money
+    };
+
     // The checks Player::BuyItemFromVendorSlot makes, so the bot never walks to an item it cannot buy.
-    bool CanPayFor(PlayerbotAI* botAI, Player* bot, Creature* vendor, VendorItem const* vendorItem,
-                   ItemTemplate const* proto)
+    PayVerdict CanPayForVerdict(PlayerbotAI* botAI, Player* bot, Creature* vendor, VendorItem const* vendorItem,
+                                ItemTemplate const* proto)
     {
         if (vendorItem->maxcount && vendor->GetVendorItemCurrentCount(vendorItem) < proto->BuyCount)
-            return false;
+            return PayVerdict::Stock;
 
         if (proto->RequiredReputationFaction &&
             uint32(bot->GetReputationRank(proto->RequiredReputationFaction)) < proto->RequiredReputationRank)
-            return false;
+            return PayVerdict::Reputation;
 
         if (vendorItem->ExtendedCost)
         {
             ItemExtendedCostEntry const* cost = sItemExtendedCostStore.LookupEntry(vendorItem->ExtendedCost);
             if (!cost)
-                return false;
+                return PayVerdict::ExtendedCost;
 
             for (uint8 i = 0; i < MAX_ITEM_EXT_COST_ITEMS; ++i)
                 if (cost->RequiredItem[i] && !bot->HasItemCount(cost->RequiredItem[i], cost->RequiredItemCount[i]))
-                    return false;
+                    return PayVerdict::ExtendedCost;
 
             for (uint8 i = 0; i < MAX_ITEM_EXT_COST_CURRENCIES; ++i)
             {
@@ -139,29 +152,36 @@ namespace
                     continue;
                 // A season-earned requirement (conquest caps and the like) is left to the owner.
                 if (cost->RequirementFlags & (ITEM_EXT_COST_CURRENCY_REQ_IS_SEASON_EARNED_1 << i))
-                    return false;
+                    return PayVerdict::ExtendedCost;
                 if (!bot->HasCurrency(cost->RequiredCurrency[i], cost->RequiredCurrencyCount[i]))
-                    return false;
+                    return PayVerdict::ExtendedCost;
             }
 
             if (cost->RequiredPersonalArenaRating &&
                 bot->GetMaxPersonalArenaRatingRequirement(cost->RequiredArenaSlot) < cost->RequiredPersonalArenaRating)
-                return false;
+                return PayVerdict::ExtendedCost;
 
             if (cost->RequiredFactionId &&
                 uint32(bot->GetReputationRank(cost->RequiredFactionId)) < cost->RequiredFactionStanding)
-                return false;
+                return PayVerdict::ExtendedCost;
 
             if ((cost->RequirementFlags & ITEM_EXT_COST_FLAG_REQUIRE_GUILD) && !bot->GetGuildId())
-                return false;
+                return PayVerdict::ExtendedCost;
         }
 
         if (!vendorItem->IsGoldRequired(proto) || proto->BuyPrice <= 0)
-            return true;
+            return PayVerdict::Ok;
 
         // BuyAction pays only out of the gear budget, so the bot must not walk for more than that.
         uint32 const price = uint32(std::floor(proto->BuyPrice * bot->GetReputationPriceDiscount(vendor)));
-        return botAI->GetAiObjectContext()->GetValue<uint32>("free money for", uint32(NeedMoneyFor::gear))->Get() >= price;
+        return botAI->GetAiObjectContext()->GetValue<uint32>("free money for", uint32(NeedMoneyFor::gear))->Get() >= price
+                   ? PayVerdict::Ok
+                   : PayVerdict::Money;
+    }
+
+    bool CanPayFor(PlayerbotAI* botAI, Player* bot, Creature* vendor, VendorItem const* vendorItem, ItemTemplate const* proto)
+    {
+        return CanPayForVerdict(botAI, bot, vendor, vendorItem, proto) == PayVerdict::Ok;
     }
 }
 
@@ -180,9 +200,18 @@ bool BotShopping::RandomBotsEnabled()
 
 bool BotShopping::BuyUpgradesAt(PlayerbotAI* botAI, Player* bot, Creature* vendor)
 {
-    if (!RandomBotsEnabled() || !CountUpgradesAt(botAI, bot, vendor))
+    if (!RandomBotsEnabled())
         return false;
 
+    GearStat::Counters& stat = GearStat::Totals();
+    GearStat::Bump(stat.vendorVisits);
+    if (!CountUpgradesAt(botAI, bot, vendor, true))
+    {
+        GearStat::Bump(stat.vendorNoUpgrade);
+        return false;
+    }
+
+    GearStat::Bump(stat.vendorBuyActions);
     uint64 const moneyBefore = bot->GetMoney();
     botAI->DoSpecificAction("buy", Event("supply trip", "vendor gear"), true);
     Forget(bot);
@@ -190,6 +219,7 @@ bool BotShopping::BuyUpgradesAt(PlayerbotAI* botAI, Player* bot, Creature* vendo
     if (moneyAfter >= moneyBefore)
         return false;
 
+    GearStat::Bump(stat.vendorSpent);
     // One line per purchase, so a soak can count how often bots really buy and wear vendor upgrades.
     SF_LOG_INFO("playerbots", "[BUYGEAR] bot=%s level=%u vendor=%u spent=%u money=%u", bot->GetName().c_str(),
                 uint32(bot->getLevel()), vendor->GetEntry(), uint32(moneyBefore - moneyAfter), uint32(moneyAfter));
@@ -451,10 +481,18 @@ float BotShopping::Range()
 
 uint32 BotShopping::CountUpgradesAt(PlayerbotAI* botAI, Player* bot, Creature* vendor)
 {
+    return CountUpgradesAt(botAI, bot, vendor, false);
+}
+
+uint32 BotShopping::CountUpgradesAt(PlayerbotAI* botAI, Player* bot, Creature* vendor, bool countReasons)
+{
     VendorItemData const* items = vendor->GetVendorItems();
     if (!items)
         return 0;
 
+    GearStat::Counters& stat = GearStat::Totals();
+    // Gear audit 2026-12-06 (AiPlayerbot.GearErrand.Enable): a piece for an empty slot is worth buying, as for a player.
+    bool const emptySlotCounts = sPlayerbotAIConfig->gearErrandEnable;
     uint32 count = 0;
     for (VendorItem const* vendorItem : items->m_items)
     {
@@ -465,13 +503,39 @@ uint32 BotShopping::CountUpgradesAt(PlayerbotAI* botAI, Player* bot, Creature* v
         if (!proto || !IsGear(proto))
             continue;
 
+        if (countReasons)
+            GearStat::Bump(stat.checkOffered);
+
         ItemUsage const usage =
             botAI->GetAiObjectContext()->GetValue<ItemUsage>("item usage", std::to_string(proto->ItemId))->Get();
-        if (usage != ITEM_USAGE_EQUIP && usage != ITEM_USAGE_REPLACE)
+        bool const equipOrReplace = usage == ITEM_USAGE_EQUIP || usage == ITEM_USAGE_REPLACE;
+        bool const badEquip = emptySlotCounts && usage == ITEM_USAGE_BAD_EQUIP;
+        if (!GearGapPolicy::IsUpgrade(equipOrReplace, badEquip, badEquip && GearGap::SlotEmptyFor(botAI, bot, proto)))
+        {
+            if (countReasons)
+                GearStat::Bump(stat.checkNotUpgrade);
             continue;
+        }
 
-        if (CanPayFor(botAI, bot, vendor, vendorItem, proto))
+        PayVerdict const verdict = CanPayForVerdict(botAI, bot, vendor, vendorItem, proto);
+        if (verdict == PayVerdict::Ok)
+        {
             ++count;
+            if (countReasons)
+                GearStat::Bump(stat.checkAffordable);
+            continue;
+        }
+
+        if (!countReasons)
+            continue;
+        switch (verdict)
+        {
+            case PayVerdict::Stock: GearStat::Bump(stat.checkStock); break;
+            case PayVerdict::Reputation: GearStat::Bump(stat.checkReputation); break;
+            case PayVerdict::ExtendedCost: GearStat::Bump(stat.checkExtendedCost); break;
+            case PayVerdict::Money: GearStat::Bump(stat.checkMoney); break;
+            case PayVerdict::Ok: break;
+        }
     }
     return count;
 }

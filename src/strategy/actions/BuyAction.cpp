@@ -48,6 +48,8 @@
 #include "BudgetValues.h"
 #include "ChatHelper.h"
 #include "Event.h"
+#include "GearGap.h"
+#include "GearStatCounters.h"
 #include "ItemUsageValue.h"
 #include "ItemVisitors.h"
 #include "StatsWeightCalculator.h"
@@ -146,6 +148,10 @@ bool BuyAction::Execute(Event event)
                 if (!proto)
                     continue;
 
+                // Gear audit 2026-12-06: the gear-only buy of a supply trip counts why each gear item was or was not bought.
+                bool const countGear = gearOnly && GearGap::IsGear(proto);
+                GearStat::Counters& stat = GearStat::Totals();
+
                 if (proto->Class == ITEM_CLASS_CONSUMABLE || proto->Class == ITEM_CLASS_PROJECTILE)
                 {
                     maxPurchases = 10;  // Allow up to 10 purchases if it's a consumable or projectile
@@ -164,6 +170,8 @@ bool BuyAction::Execute(Event event)
                     if (bestPurchasedItemScore.find(invType) != bestPurchasedItemScore.end() &&
                         bestPurchasedItemScore[invType] > newScore)
                     {
+                        if (countGear)
+                            GearStat::Bump(stat.buySlotDone);
                         break;  // Skip lower-scoring items
                     }
 
@@ -181,7 +189,11 @@ bool BuyAction::Execute(Event event)
 
                     // Skip if the bot already has a better or equal item equipped
                     if (oldScore > newScore)
+                    {
+                        if (countGear)
+                            GearStat::Bump(stat.buyWornIsBetter);
                         break;
+                    }
 
                     uint32 price = proto->BuyPrice;
                     price = uint32(floor(price * bot->GetReputationPriceDiscount(pCreature)));
@@ -212,14 +224,29 @@ bool BuyAction::Execute(Event event)
                     }
 
                     if (needMoneyFor == NeedMoneyFor::none || (gearOnly && needMoneyFor != NeedMoneyFor::gear))
+                    {
+                        if (countGear)
+                            GearStat::Bump(stat.buyNotUpgrade);
                         break;
+                    }
 
                     // AC BuyAction.cpp:167, verbatim. The budget is real as of #332 - see the file header.
                     if (AI_VALUE2(uint32, "free money for", uint32(needMoneyFor)) < price)
+                    {
+                        if (countGear)
+                            GearStat::Bump(stat.buyBudget);
                         break;
+                    }
 
                     if (!BuyItem(tItems, vendorguid, proto))
+                    {
+                        if (countGear)
+                            GearStat::Bump(stat.buyRefused);
                         break;
+                    }
+
+                    if (countGear)
+                        GearStat::Bump(stat.buyBought);
 
                     // Store the best item score per InventoryType
                     bestPurchasedItemScore[invType] = newScore;
