@@ -103,6 +103,12 @@ Creature* GearErrand::FindVendor(PlayerbotAI* botAI, Player* bot, std::vector<Cr
 
 void GearErrand::OnStart(Player* bot, Creature* vendor)
 {
+    {
+        // The hourly limit counts from the start, so a trip that never arrives (vendor gone, no path) cannot repeat at once.
+        std::lock_guard<std::mutex> guard(sLock);
+        uint32 const now = getMSTime();
+        sStates[bot->GetGUID()].visitedMs = now ? now : 1;
+    }
     GearStat::Bump(GearStat::Totals().gearErrandStarted);
     SF_LOG_INFO("playerbots", "[GEARERRAND] %s level=%u gapSlots=%u goes to vendor %u (%.0f yd)", bot->GetName().c_str(),
                 uint32(bot->getLevel()), GearGap::ErrandGapSlots(bot), vendor ? vendor->GetEntry() : 0,

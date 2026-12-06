@@ -1823,6 +1823,11 @@ void RandomPlayerbotMgr::SetValue(Player* bot, std::string const type, uint32 va
     SetValue(bot->GetGUIDLow(), type, value, data);
 }
 
+void RandomPlayerbotMgr::SetValueFor(Player* bot, std::string const type, uint32 value, uint32 validInSeconds)
+{
+    SetEventValue(bot->GetGUIDLow(), type, value, validInSeconds);
+}
+
 bool RandomPlayerbotMgr::ClearValue(Player* bot, std::string const type)
 {
     uint32 const guid = bot->GetGUIDLow();

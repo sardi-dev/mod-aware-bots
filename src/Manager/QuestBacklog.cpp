@@ -15,6 +15,9 @@
 
 namespace
 {
+    // Two weeks: longer than any sane AbandonDays, short enough that stamps of quests the bot lost track of go away.
+    uint32 const STAMP_LIFETIME_SECONDS = 14 * 24 * 3600;
+
     std::string KeyOf(uint32 questId)
     {
         return std::string(QuestBacklogPolicy::KeyPrefix()) + std::to_string(questId);
@@ -46,13 +49,15 @@ uint32 QuestBacklog::Stamp(Player* bot, uint32 questId)
         return since;
 
     uint32 const now = uint32(std::time(nullptr));
-    sRandomPlayerbotMgr->SetValue(bot, key, now);
+    // SetValue would keep the stamp only for MaxRandomBotInWorldTime (8 h by default), so it would restart before the
+    // flight-wait cap or the stale drop ever matured: keep it as long as the stamps are meant to live.
+    sRandomPlayerbotMgr->SetValueFor(bot, key, now, STAMP_LIFETIME_SECONDS);
     return now;
 }
 
 void QuestBacklog::Clear(Player* bot, uint32 questId)
 {
-    // With the switch off nothing is stamped, so nothing is looked up on every quest event of every bot.
-    if (Enabled() && RandomBot(bot))
+    // Cleared with the switch off too: a stamp left from an earlier run must not give a new completion an old age.
+    if (RandomBot(bot))
         sRandomPlayerbotMgr->ClearValue(bot, KeyOf(questId));
 }

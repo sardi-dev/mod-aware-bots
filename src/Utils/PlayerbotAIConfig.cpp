@@ -16,6 +16,7 @@
 */
 
 #include "PlayerbotAIConfig.h"
+#include <algorithm>
 #include <cmath>
 #include <sstream>
 
@@ -272,8 +273,10 @@ bool PlayerbotAIConfig::Initialize()
     // Gear audit 2026-12-06: fork-only. Off by default (owner rule 2026-11-22: a feature stays off until the tests and an
     // overnight soak pass).
     questBacklogEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.QuestBacklog.Enable", false);
-    questBacklogFlightWaitHours = sConfigMgr->GetIntDefault("AiPlayerbot.QuestBacklog.FlightWaitHours", 24);
-    questBacklogAbandonDays = sConfigMgr->GetIntDefault("AiPlayerbot.QuestBacklog.AbandonDays", 3);
+    // Clamped below the 14-day life of the completion stamps (QuestBacklog.cpp), which also keeps the products in range.
+    questBacklogFlightWaitHours =
+        std::clamp(sConfigMgr->GetIntDefault("AiPlayerbot.QuestBacklog.FlightWaitHours", 24), 0, 13 * 24);
+    questBacklogAbandonDays = std::clamp(sConfigMgr->GetIntDefault("AiPlayerbot.QuestBacklog.AbandonDays", 3), 1, 13);
 
     // #201 (#612 #614 #615 #618): duel spots (AC has no equivalent; follows AC's RpgStatusProbWeight pattern above,
     // AC PlayerbotAIConfig.cpp:737). Weight is 0 in code (off); the MoP conf.dist sets 10. SPEC section 1.
