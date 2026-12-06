@@ -77,6 +77,10 @@ public:
         creators["lfg role check"] = &WorldPacketTriggerContext::lfg_role_check;
         creators["lfg proposal"] = &WorldPacketTriggerContext::lfg_proposal;
         creators["lfg teleport"] = &WorldPacketTriggerContext::lfg_teleport;
+        // BT-937: the boot vote (#108) and the group role poll (#225) had actions and packet handlers but no trigger, so
+        // ExternalEventHelper dropped both packets ("No trigger defined for packet").
+        creators["lfg boot vote"] = &WorldPacketTriggerContext::lfg_boot_vote;
+        creators["group role poll"] = &WorldPacketTriggerContext::group_role_poll;
         // #648 (AC WorldPacketTriggerContext.h:71): the master's CMSG_CAST_SPELL (AI/PlayerbotAI.cpp masterIncoming).
         creators["see spell"] = &WorldPacketTriggerContext::seespell;
 
@@ -149,6 +153,8 @@ private:
     static Trigger* lfg_role_check(PlayerbotAI* botAI) { return new WorldPacketTrigger(botAI, "lfg role check"); }
     static Trigger* lfg_proposal(PlayerbotAI* botAI) { return new WorldPacketTrigger(botAI, "lfg proposal"); }
     static Trigger* lfg_teleport(PlayerbotAI* botAI) { return new WorldPacketTrigger(botAI, "lfg teleport"); }
+    static Trigger* lfg_boot_vote(PlayerbotAI* botAI) { return new WorldPacketTrigger(botAI, "lfg boot vote"); }
+    static Trigger* group_role_poll(PlayerbotAI* botAI) { return new WorldPacketTrigger(botAI, "group role poll"); }
     static Trigger* seespell(PlayerbotAI* botAI) { return new WorldPacketTrigger(botAI, "see spell"); }  // #648, AC :133
 
     static Trigger* ready_check(PlayerbotAI* botAI) { return new WorldPacketTrigger(botAI, "ready check"); }
