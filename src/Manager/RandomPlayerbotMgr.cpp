@@ -65,6 +65,7 @@
 #include "PlayerbotWorldThreadProcessor.h"
 #include "WorldThreadPolicy.h"
 #include "BotGuilds.h"
+#include "BotSkillPromotion.h"
 #include "LikingStore.h"
 #include "SocialOffers.h"
 #include "GatherLog.h"  // BT-779
@@ -226,6 +227,9 @@ void RandomPlayerbotMgr::UpdateAIInternal(uint32 elapsed, bool /*minimal*/)
 
     // The liking score of the bots for humans: group and guild time, the write-behind flush (LikingStore.h; off by default).
     LikingStore::Update();
+
+    // The weekly check that promotes a bot's skill tier by its real experience (BotSkillPromotion.h; off by default).
+    BotSkillPromotion::Update();
 
     // Shared-quest group offers to humans (SocialOffers.h; off by default).
     SocialOffers::Update();
@@ -1826,6 +1830,16 @@ void RandomPlayerbotMgr::SetValue(Player* bot, std::string const type, uint32 va
 void RandomPlayerbotMgr::SetValueFor(Player* bot, std::string const type, uint32 value, uint32 validInSeconds)
 {
     SetEventValue(bot->GetGUIDLow(), type, value, validInSeconds);
+}
+
+void RandomPlayerbotMgr::SetValueFor(Player* bot, std::string const type, uint32 value, uint32 validInSeconds, std::string const data)
+{
+    SetEventValue(bot->GetGUIDLow(), type, value, validInSeconds, data);
+}
+
+void RandomPlayerbotMgr::SetValueFor(uint32 bot, std::string const type, uint32 value, uint32 validInSeconds, std::string const data)
+{
+    SetEventValue(bot, type, value, validInSeconds, data);
 }
 
 bool RandomPlayerbotMgr::ClearValue(Player* bot, std::string const type)

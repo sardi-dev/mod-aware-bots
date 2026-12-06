@@ -21,6 +21,12 @@ namespace BotSkill
 {
     BotSkillMath::Tier TierOf(Player* bot);
 
+    // True when this bot has a tier at all: a random bot outside an arena, with the tiers on. An alt bot has none.
+    bool HasTier(Player* bot);
+
+    // The configured share of experts, in percent (the promotion check keeps the experts near it).
+    uint32 ExpertSharePercent();
+
     // The tier a bot of this guid starts at, with the configured shares.
     BotSkillMath::Tier SeededTierOf(uint32 guidLow);
 

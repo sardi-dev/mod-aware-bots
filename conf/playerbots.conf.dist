@@ -2660,6 +2660,41 @@ AiPlayerbot.SkillTiers.GoodDelayMaxMs = 400
 AiPlayerbot.SkillTiers.CasualDelayMinMs = 400
 AiPlayerbot.SkillTiers.CasualDelayMaxMs = 900
 
+# Promotion of the skill tiers by real experience (ADR 0037). Off by default. With it on, every random bot is checked once
+# a week (IntervalHours 168; a soak test sets a few hours) by what it has done, never by its level: duels won, battlegrounds and arena matches won, the boss
+# kills the core counts for it (achievement criteria of dungeon and raid bosses), and the dungeon runs it finished. The
+# first check of a bot only takes a snapshot of its numbers; later checks look at the experience since the snapshot (taken
+# at the bot's last promotion), and a bot whose points reach the score of the step is raised one tier: casual to good, good
+# to expert. Nothing ever lowers a tier. The check reads the bot's saved criteria progress (the characters database) a few
+# bots at a time, so it adds nothing to a bot's tick. [TIER] lines in the server log: one per promotion and a weekly summary.
+#   Points: DungeonClearPoints per finished dungeon run, BossKillPoints per boss kill counted by the core, DuelWinPoints per
+#   duel won, BattlegroundWinPoints per battleground won, ArenaWinPoints per arena match won.
+#   CasualToGoodScore and GoodToExpertScore: the points a step needs. With the defaults a step to good is about 15 dungeon
+#   runs plus 150 duels won at a clean record, or the same weight in other wins; expert is about three times that.
+#   SourceCapPercent: one kind of experience adds at most this share of the score needed, so the score has to come from at
+#   least two kinds (dozens of dungeon runs plus PvP wins, not one alone).
+#   DuelMinDuels, GoodDuelWinPercent, ExpertDuelWinPercent: duels count only after this many decided duels since the
+#   snapshot, and only while the share of them won is at or above the percent of the step.
+#   NeverGrowPercent: this share of the casual bots (fixed per guid) never grows.
+#   ExpertMarginPercent: promotions to expert stop while the online experts are at or above ExpertPercent plus this many
+#   points of the online random bots.
+# Default: 0 / 168 / 10, 2, 1, 8, 12 / 300, 900 / 50 / 20, 55, 65 / 25 / 5
+AiPlayerbot.SkillTiers.Promotion.Enable = 0
+AiPlayerbot.SkillTiers.Promotion.IntervalHours = 168
+AiPlayerbot.SkillTiers.Promotion.DungeonClearPoints = 10
+AiPlayerbot.SkillTiers.Promotion.BossKillPoints = 2
+AiPlayerbot.SkillTiers.Promotion.DuelWinPoints = 1
+AiPlayerbot.SkillTiers.Promotion.BattlegroundWinPoints = 8
+AiPlayerbot.SkillTiers.Promotion.ArenaWinPoints = 12
+AiPlayerbot.SkillTiers.Promotion.CasualToGoodScore = 300
+AiPlayerbot.SkillTiers.Promotion.GoodToExpertScore = 900
+AiPlayerbot.SkillTiers.Promotion.SourceCapPercent = 50
+AiPlayerbot.SkillTiers.Promotion.DuelMinDuels = 20
+AiPlayerbot.SkillTiers.Promotion.GoodDuelWinPercent = 55
+AiPlayerbot.SkillTiers.Promotion.ExpertDuelWinPercent = 65
+AiPlayerbot.SkillTiers.Promotion.NeverGrowPercent = 25
+AiPlayerbot.SkillTiers.Promotion.ExpertMarginPercent = 5
+
 # Dead bots in a human-led dungeon or raid wait for a plausible resurrection for this many
 # seconds after all living group members leave combat. The second limit starts at death and
 # also applies during combat. Zero makes the corresponding limit immediate.

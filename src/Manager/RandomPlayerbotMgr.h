@@ -149,6 +149,9 @@ public:
     void SetValue(Player* bot, std::string const type, uint32 value, std::string const data = "");
     // SetValue keeps a value for MaxRandomBotInWorldTime only; this one keeps it for validInSeconds.
     void SetValueFor(Player* bot, std::string const type, uint32 value, uint32 validInSeconds);
+    // The same with a text kept next to the value (at most 255 characters), and for a bot by guid (0 for a value of the module).
+    void SetValueFor(Player* bot, std::string const type, uint32 value, uint32 validInSeconds, std::string const data);
+    void SetValueFor(uint32 bot, std::string const type, uint32 value, uint32 validInSeconds, std::string const data = "");
     // Gear audit 2026-12-06: drops one value, its row and its cache entry, so a value that comes and goes (one per quest a bot
     // has complete) does not leave an entry behind for every quest it ever did. True when there was a value.
     bool ClearValue(Player* bot, std::string const type);

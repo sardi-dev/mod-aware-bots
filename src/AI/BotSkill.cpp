@@ -118,6 +118,17 @@ namespace BotSkill
         return Resolve(bot, tier) ? tier : BotSkillMath::Tier::EXPERT;
     }
 
+    bool HasTier(Player* bot)
+    {
+        BotSkillMath::Tier tier;
+        return Resolve(bot, tier);
+    }
+
+    uint32 ExpertSharePercent()
+    {
+        return Cfg().shares.expertPercent;
+    }
+
     BotSkillMath::Tier SeededTierOf(uint32 guidLow)
     {
         return SeededTier(guidLow);

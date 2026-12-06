@@ -17,6 +17,7 @@
 #include "BotLfg.h"
 #include "LfgCrawlAction.h"
 #include "LfgFill.h"
+#include "BotSkillPromotion.h"
 #include "LfgLeavePolicy.h"
 #include "BotVoice.h"
 #include "Playerbots.h"
@@ -281,6 +282,8 @@ namespace
             if (!st.finished)
             {
                 st.finished = true;
+                // ADR 0037: a finished run is experience for the weekly promotion check, with a human or without.
+                BotSkillPromotion::OnRunFinished(bot);
                 // Design decision 0031: a run finished together goes to the AI layer's memory (it sends only to humans).
                 if (human)
                 {
