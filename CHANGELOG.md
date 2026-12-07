@@ -7,6 +7,18 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Slow core activity for bots no player can see (BT-946, scaling plan stage 2.1)** (2026-12-07)
+  - Summary: `AiPlayerbot.SlowInactiveBots.Enable` (default 0), `.IntervalMs` (500), `.Maps` (empty = all). Each full
+    activity decision (`PlayerbotAI::AllowActivity`) now sets the bot's core session activity: Full while the bot is
+    active (a rule of `AllowActive` or the rotation) or has a pet, summon, charm or vehicle; Slow when it is allowed to do
+    nothing, so the core skips the creature cells around it and runs `Player::Update` once per interval with the
+    gathered time (core fix in the same build). A Slow bot that starts a fight, gets a master or group, or arrives in an
+    instance is decided again at once; the human's wake scan makes nearby bots active as before. About once a minute
+    `[ACTIVITY]` counts full, slow and fighting bots. Rules in `src/Utils/SlowInactivePolicy.h`, test
+    `tests/test_slow_inactive_policy.cpp`.
+  - Why: the scaling plan found that bot decisions are about 8 percent of the map thread time and the world around idle
+    bots most of the rest; the core lever existed and was never set. Owner, 2026-12-07: pilot on Outland first. The build
+    review moved rotation-active bots to Full (their quest and grind areas must keep updating) and kept pets in range.
 - **Skill tier mistakes, step 1: missed interrupts (ADR 0037 phase 2, BT-945)** (2026-12-07)
   - Summary: `AiPlayerbot.SkillTiers.Mistakes.Enable` (default 0). `src/Utils/SkillMistakePolicy.h` rolls a stable miss
     per bot and cast (expert 0, good 3, casual 12 percent); `src/Utils/InterruptOccurrenceCache.h`, kept per bot on
@@ -420,6 +432,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Random bot manager timing measures the call (BT-947)** (2026-12-07)
+  - Summary: The `RandomPlayerbotMgr::UpdateAIInternal` timer now covers the function scope; the nested bot processing
+    sample has its own name.
+  - Why: The previous timer included the wait between calls, obscuring the manager's actual work.
+
 - **Equip earned gear from auction mail and fill empty hands (BT-944)** (2026-12-07)
   - Summary: Taking an equippable auction mail item requests the existing equip scan. Empty weapon slots accept items classified for equip even when their score is zero; successful new-rule equips and mail scan requests appear in `[GEARSTAT]`.
   - Why: Mail takes do not send an item push, and a strict score comparison rejected zero-score weapons for empty hands.

@@ -1669,6 +1669,15 @@ AiPlayerbot.BotActiveAloneForceWhenInGuild = 1
 #   MaxLevel - only apply scaling when level is lower or equal of max(bot)Level
 #
 AiPlayerbot.botActiveAloneSmartScale = 1
+
+# Slow core activity for random bots no rule forces active (BT-946, scaling plan 2026-12-07). A bot stays at full rate
+# while it fights or duels, is in an instance or battleground, has a human in its zone or within ForceWhenInRadius, a
+# human group or master, a queue, a transport leg or a fast walk; the others skip the creature cells around them and
+# update every IntervalMs (the core's WorldSession::BotActivity::Slow). Maps: comma list, empty = every map.
+# A once-a-minute [ACTIVITY] line counts full and slow bots. Default: 0 (off), 500, empty.
+AiPlayerbot.SlowInactiveBots.Enable = 0
+AiPlayerbot.SlowInactiveBots.IntervalMs = 500
+AiPlayerbot.SlowInactiveBots.Maps =
 AiPlayerbot.botActiveAloneSmartScaleDiffLimitfloor = 50
 AiPlayerbot.botActiveAloneSmartScaleDiffLimitCeiling = 200
 AiPlayerbot.botActiveAloneSmartScaleWhenMinLevel = 1

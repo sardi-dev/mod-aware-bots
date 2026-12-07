@@ -253,6 +253,8 @@ public:
     void UpdateAIInternal(uint32 elapsed, bool minimal = false) override;
     bool AllowActivity(ActivityType activityType = ALL_ACTIVITY, bool checkNow = false);
     bool AllowActive(ActivityType activityType);
+    // BT-946: sets this bot's core session activity from the last full activity decision (Full or Slow).
+    void ApplySessionActivity();
     void DoNextAction(bool min);
     bool DungeonRegroupDue();
     // Ticket 210: writes a [FOOD] line when a food or drink sit ended before the bot was full.

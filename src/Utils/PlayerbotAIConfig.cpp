@@ -158,6 +158,10 @@ bool PlayerbotAIConfig::Initialize()
     LoadList<std::vector<uint32>>(
         sConfigMgr->GetStringDefault("AiPlayerbot.RandomBotMaps", "0,1,530,571,646,648,654,860,870,1064"),
         randomBotMaps);
+    slowInactiveBotsEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.SlowInactiveBots.Enable", false);
+    slowInactiveBotsIntervalMs = std::max(100, sConfigMgr->GetIntDefault("AiPlayerbot.SlowInactiveBots.IntervalMs", 500));
+    slowInactiveBotsMaps.clear();
+    LoadList<std::vector<uint32>>(sConfigMgr->GetStringDefault("AiPlayerbot.SlowInactiveBots.Maps", ""), slowInactiveBotsMaps);
     randomBotTeleLowerLevel = sConfigMgr->GetIntDefault("AiPlayerbot.RandomBotTeleLowerLevel", 1);
     randomBotTeleHigherLevel = sConfigMgr->GetIntDefault("AiPlayerbot.RandomBotTeleHigherLevel", 3);
 

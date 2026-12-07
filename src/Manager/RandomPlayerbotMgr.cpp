@@ -172,13 +172,36 @@ void RandomPlayerbotMgr::ScheduleTeleport(uint32 bot, uint32 time)
 
 void RandomPlayerbotMgr::UpdateAIInternal(uint32 elapsed, bool /*minimal*/)
 {
-    if (totalPmo)
-        totalPmo->finish();
-
-    totalPmo = sPerformanceMonitor->start(PERF_MON_TOTAL, "RandomPlayerbotMgr::FullTick");
+    PerfMonitorScope totalScope(sPerformanceMonitor->acquire(PERF_MON_TOTAL, "RandomPlayerbotMgr::UpdateAIInternal"));
 
     if (!sPlayerbotAIConfig->randomBotAutologin || !sPlayerbotAIConfig->enabled)
         return;
+
+    // BT-946: once a minute, how many bots run at full rate and how many Slow (the scaling plan's measure).
+    if (sPlayerbotAIConfig->slowInactiveBotsEnable)
+    {
+        static uint32 lastActivityLine = 0;
+        uint32 const now = getMSTime();
+        if (!lastActivityLine || getMSTimeDiff(lastActivityLine, now) >= MINUTE * IN_MILLISECONDS)
+        {
+            lastActivityLine = now ? now : 1;
+            uint32 full = 0, slow = 0, fighting = 0;
+            for (auto const& entry : playerBots)
+            {
+                Player* bot = entry.second;
+                WorldSession* session = bot ? bot->GetSession() : nullptr;
+                if (!session || !session->IsBot())
+                    continue;
+                if (session->GetBotActivity() == WorldSession::BotActivity::Slow)
+                    ++slow;
+                else
+                    ++full;
+                if (bot->IsInCombat())
+                    ++fighting;
+            }
+            SF_LOG_INFO("playerbots", "[ACTIVITY] bots full %u, slow %u, in combat %u", full, slow, fighting);
+        }
+    }
 
     uint32 maxAllowedBotCount = GetEventValue(0, "bot_count");
     if (!maxAllowedBotCount || (maxAllowedBotCount < sPlayerbotAIConfig->minRandomBots ||
@@ -269,7 +292,7 @@ void RandomPlayerbotMgr::UpdateAIInternal(uint32 elapsed, bool /*minimal*/)
     PerformanceMonitorOperation* pmo = sPerformanceMonitor->start(
             PERF_MON_TOTAL,
             (poolOnline[0] < poolTargets[0] || poolOnline[1] < poolTargets[1])
-                ? "RandomPlayerbotMgr::Login" : "RandomPlayerbotMgr::UpdateAIInternal");
+                ? "RandomPlayerbotMgr::Login" : "RandomPlayerbotMgr::ProcessBots");
 
     if (CountSelectedPoolBots(false) < poolTargets[0] || CountSelectedPoolBots(true) < poolTargets[1])
     {

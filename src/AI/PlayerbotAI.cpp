@@ -17,6 +17,7 @@
 
 #include "CcDutyTargetValue.h"
 #include "PlayerbotAI.h"
+#include "SlowInactivePolicy.h"
 #include "InstanceStrategyPolicy.h"
 #include "TradeChatter.h"
 
@@ -1265,6 +1266,13 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
     // the engine minimal (only relevance >= 100 triggers) and then slept passiveDelay (10 s): t521 w14 Drianon, in combat
     // at 100 energy, had one "T:often" tick at t=20.1 s after Killing Spree and the next at 30.8 s, and never reached 5
     // combo points. Same gate as AC.
+    // BT-946: a Slow bot that starts a fight, gets a master or arrives in an instance is decided again at once instead of
+    // at the next activity check (up to 5 s), so it acts fully and the world around it updates.
+    if (sPlayerbotAIConfig->slowInactiveBotsEnable && bot->GetSession() &&
+        bot->GetSession()->GetBotActivity() == WorldSession::BotActivity::Slow && !bot->IsBeingTeleported() &&
+        (bot->IsInCombat() || (bot->duel && bot->duel->opponent) || GetMaster() || bot->GetGroup() ||
+         !WorldPosition(bot).isOverworld()))
+        AllowActivity(ALL_ACTIVITY, true);
     if (!bot->IsBeingTeleported())
         AllowActivity();
     // BT-230: the quest trips' clock runs only while this bot may act fully (cached flag, set just above).
@@ -2176,8 +2184,28 @@ bool PlayerbotAI::AllowActivity(ActivityType activityType, bool checkNow)
     const bool allowed = AllowActive(activityType);
     _allowActive[activityIndex] = allowed;
     _allowActiveCheckTimer[activityIndex] = getMSTime();
+    if (activityType == ALL_ACTIVITY)
+        ApplySessionActivity();
 
     return allowed;
+}
+
+void PlayerbotAI::ApplySessionActivity()
+{
+    WorldSession* session = bot ? bot->GetSession() : nullptr;
+    if (!session || !session->IsBot())
+        return;
+    // A teleport or a logout answers "not active" without a decision; keep what the bot had.
+    if (!bot->IsInWorld() || bot->IsBeingTeleported() || session->isLogingOut() || bot->IsDuringRemoveFromWorld())
+        return;
+    bool const fighting = bot->IsInCombat() || (bot->duel && bot->duel->opponent);
+    bool const minions = bot->GetPet() || !bot->m_Controlled.empty() || bot->GetCharmGUID() || bot->GetVehicle();
+    bool const slow = SlowInactivePolicy::Slow(sPlayerbotAIConfig->slowInactiveBotsEnable,
+                                               sPlayerbotAIConfig->slowInactiveBotsMaps, bot->GetMapId(), !IsRealPlayer(),
+                                               _allowActive[ALL_ACTIVITY], fighting, minions);
+    if (slow)
+        session->SetBotSlowInterval(sPlayerbotAIConfig->slowInactiveBotsIntervalMs);
+    session->SetBotActivity(slow ? WorldSession::BotActivity::Slow : WorldSession::BotActivity::Full);
 }
 
 void PlayerbotAI::Reset(bool full)

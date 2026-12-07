@@ -192,6 +192,10 @@ public:
     // AC parity (issue #61): maps whose creature spawns feed the GO_GRIND cell cache, and the level window a
     // cell is offered in ([cellLevel - lower, cellLevel + higher]).
     std::vector<uint32> randomBotMaps;
+    // BT-946: Slow core activity for bots no rule forces active (SlowInactivePolicy.h).
+    bool slowInactiveBotsEnable = false;
+    uint32 slowInactiveBotsIntervalMs = 500;
+    std::vector<uint32> slowInactiveBotsMaps;
     uint32 randomBotTeleLowerLevel, randomBotTeleHigherLevel;
 
     // "new rpg" runtime roaming strategy
