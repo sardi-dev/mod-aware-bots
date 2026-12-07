@@ -569,6 +569,9 @@ public:
     /// Nearest flight master to the bot on its own map, for its faction. Null when there is none.
     FlightMasterInfo const* GetNearestFlightMasterInfo(Player* bot) const;
 
+    std::map<uint32, FlightMasterInfo> const& GetFlightMasters(uint32 team) const
+    { return team == ALLIANCE ? allianceFlightMasterCache : hordeFlightMasterCache; }
+
     /// Taxi node ids reachable in `zoneId` for `team` (Team, i.e. ALLIANCE / HORDE), skipping
     /// `excludeNode`.
     std::vector<uint32> GetFlightNodesInZone(uint32 zoneId, uint32 team, uint32 excludeNode = 0) const;

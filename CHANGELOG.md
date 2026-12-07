@@ -7,6 +7,18 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Hand-in trips fly between known flight paths (BT-942)** (2026-12-07)
+  - Summary: `AiPlayerbot.QuestHandInFlight.Enable` (default 0, with `MinDistance` 800 yd and `MaxWalkToMaster`
+    300 yd): when a same-map hand-in trip starts, a trip of 800 yd or more, or one whose walk path is not complete,
+    looks for the nearest known flight master and an affordable route over known nodes that ends nearer the ender;
+    the bot walks to the master, pays the fare through the existing flight action, lands and resumes the walk with
+    the same trip and budget. A failed approach or refused taxi falls back once and is remembered per bot and quest;
+    a trip with no complete walk and no flight gives up at once. Lines: `[QUEST] ... hand-in by flight started`,
+    `landed, resumes the hand-in`, `flight fell back: <reason>`, `gives up early`. Rules in
+    `src/Utils/QuestHandInFlightPolicy.h`, tests in `tests/test_quest_hand_in_flight.cpp`.
+  - Why: on 2026-12-06, 393 of 676 hand-in trips were given up in 6.4 h, most of them walks of 200 to 2000 yd with
+    no or an incomplete path, while the planner never chose a flight as long as any walk existed.
+
 - **Hidden tier hints in natural chat: join, duel and promotion lines (ADR 0037 point 3)** (2026-12-06)
   - Summary: New `AiPlayerbot.SkillTiers.Lines.Enable` (default 0), `src/Mgr/Text/BotTierLines.h/.cpp`, rules in `src/Utils/TierLinesPolicy.h` and the pools in `src/Utils/TierLinesText.h` (156 lines, 12 per pool: join by tier, duel accepted for casual and good, duel won and lost by tier, promotion to good and to expert), the same lines as text table rows `tier_<moment>_<tier>` in `sql/playerbots/updates/db_playerbots/2026_12_06_00.sql` (a test keeps the two equal). Greeting: `AcceptInvitationAction` and the finder manners' hello take the line of the bot's tier instead of the plain greeting (60 percent before the personality's chattiness, through `BotVoice::Say`, so its cooldowns and recent-line memory apply; the manners' hello keeps its own roll); a bot that was promoted (the pending note `skill_promo`) says its promotion line in place of the greeting at the next group with a player in it, without a roll but not past the voice's gaps (new `BotVoice::Priority::STATED`); the note is chosen only while a player is in the group and cleared only after the line went out, and the finder manners mark the hello done only after it was said and keep trying while the group lasts. Duels: a bot with a tier owns its duel chat against a human: accept 35 percent for casual and good bots, never for an expert; result 40 percent; one hint per bot and opponent every 60 seconds; `/say` through the new `BotVoice::SayOpen` (no group needed, the per-bot gap and the bot's last lines apply). `AcceptDuelAction` and the duel end hook ask `BotTierLines` first and `AiChat::OnDuelEnd` gets a `lineOwned` flag (the memory event still counts, no second line is sent). No hints in battlegrounds or arenas.
   - Why: ADR 0037: the owner cannot tell a casual bot by design from a bug, and a tier that shows in how a bot talks does it without a command or a label (no command layer).

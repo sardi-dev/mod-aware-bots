@@ -94,6 +94,7 @@ protected:
     bool QuestWorkInReach();
     /// BT-210: the hand-in trip ends without a turn-in; the quest waits in the retry book and the bot goes idle.
     void FailHandInTrip(char const* why);
+    void HandInFlightFallback(char const* why);
     // BT-892 (LoopGuardPolicy.h, AiPlayerbot.WalkLoopGuardEnable): the bot failed to walk to `goal`. True when the
     // failure tripped the guard: one [LOOPGUARD] line, the task is over and the bot pauses 30 s to 2 min (RPG_REST),
     // the goal is held. `costMs` is how long this failure took (the stall, the stand-still), for the log line only.

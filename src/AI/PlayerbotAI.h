@@ -6,6 +6,7 @@
 #include <list>
 #include <queue>
 #include <stack>
+#include <unordered_set>
 
 #include "Chat.h"
 #include "ChatFilter.h"
@@ -330,6 +331,7 @@ public:
     // BT-210: the trip to a far quest ender. Kept here, not in NewRpgInfo, so it survives the full reset of a
     // map-changing ride; the rpg status that drives it is rebuilt from it.
     QuestHandInPolicy::Trip& GetHandInTrip() { return _handInTrip; }
+    std::unordered_set<uint32>& GetHandInFlightFailures() { return _handInFlightFailures; }
     // BT-786: when a far hand-in of a quest was last logged as waiting (quest id -> quest clock ms).
     std::unordered_map<uint32, uint32>& GetFarDeferLog() { return _farDeferLog; }
     // BT-831: the spots where this bot's hand-in trips ended without moving.
@@ -487,6 +489,7 @@ protected:
     NewRpgStatistic _rpgStatistic;
     QuestRetryPolicy::Book _questRetries;
     QuestHandInPolicy::Trip _handInTrip;
+    std::unordered_set<uint32> _handInFlightFailures;
     TripSpotBook::Book _tripSpots;
     std::unordered_map<uint32, uint32> _farDeferLog;
     std::unordered_map<uint32, uint32> _flightWaitLog;

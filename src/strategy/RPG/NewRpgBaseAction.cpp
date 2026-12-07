@@ -322,7 +322,10 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
                      bot->GetName().c_str(), dest.GetPositionX(), dest.GetPositionY(), dest.GetPositionZ(),
                      dest.GetMapId(), bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
         if (HandInTripOwns(dest))
-            FailHandInTrip(QuestRetryPolicy::STUCK_ON_THE_WAY);
+        {
+            if (botAI->GetHandInTrip().flightActive) HandInFlightFallback("master approach held");
+            else FailHandInTrip(QuestRetryPolicy::STUCK_ON_THE_WAY);
+        }
         else
         {
             if (AuctionTripOwns(dest))
@@ -344,7 +347,7 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
     // #218 (BEYOND AC, MoP only - NewRpgRoamTransport.h): a destination on another continent (only the #218 camp
     // pick makes one; AC never leaves the map) or a trip already running is driven over the travel graph by boat,
     // zeppelin, elevator, tram, flight path or portal. Everything else falls through to AC's code unchanged.
-    if (RoamTransport::Enabled())
+    if (RoamTransport::Enabled() && !botAI->GetHandInTrip().flightActive)
     {
         bool const crossMap = dest.GetMapId() != bot->GetMapId();
         bool const auctionTrip = AuctionTripOwns(dest);
@@ -371,7 +374,7 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
     }
 
     // Long quest trips can benefit from a transport route before a ground walk stalls.
-    if (newMove && RoamTransport::Enabled() && dest.GetMapId() == bot->GetMapId() &&
+    if (newMove && RoamTransport::Enabled() && !botAI->GetHandInTrip().flightActive && dest.GetMapId() == bot->GetMapId() &&
         bot->GetExactDist(&dest) > 2000.0f &&
         (AuctionTripOwns(dest) || HandInTripOwns(dest) || ItemFetchOwns(dest) || InteractTripOwns(dest) || ExploreTripOwns(dest)))
     {
@@ -471,7 +474,7 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
     // 90 s stuck teleport below; a plain walking route changes nothing and AC's check runs as before.
     // #847/#846 (w87): one stuck attempt is enough - a resting city bot ticks rarely and each attempt is a 30-40 s AC walk,
     // so '>= 4' started the trip only after ~250 s although the 30 s no-progress condition was met at ~69 s.
-    if (RoamTransport::Enabled() && disToDest + 5.0f >= info.nearestMoveFarDis && info.stuckAttempts >= 1 &&
+    if (RoamTransport::Enabled() && !botAI->GetHandInTrip().flightActive && disToDest + 5.0f >= info.nearestMoveFarDis && info.stuckAttempts >= 1 &&
         activeNow - info.stuckTs >= 30 * IN_MILLISECONDS)
     {
         uint32 const serialBefore = info.serial;
@@ -502,7 +505,10 @@ bool NewRpgBaseAction::MoveFarTo(WorldPosition dest)
         }
         if (HandInTripOwns(dest))
         {
-            FailHandInTrip("stuck on the way");
+            if (botAI->GetHandInTrip().flightActive)
+                HandInFlightFallback("walk to master stalled");
+            else
+                FailHandInTrip("stuck on the way");
             return true;
         }
         if (ItemFetchOwns(dest))
@@ -2607,6 +2613,8 @@ void NewRpgBaseAction::EndAuctionTrip(char const* reason)
 
 bool NewRpgBaseAction::HandInTripOwns(WorldPosition const& dest)
 {
+    if (botAI->GetHandInTrip().active && botAI->GetHandInTrip().flightActive)
+        return true;
     return QuestHandInPolicy::SameDest(botAI->GetHandInTrip(), dest.GetMapId(), dest.GetPositionX(),
                                        dest.GetPositionY());
 }
@@ -2628,6 +2636,21 @@ std::string NewRpgBaseAction::QuestTripDiagnostics(WorldPosition const& dest)
     return text;
 }
 
+void NewRpgBaseAction::HandInFlightFallback(char const* why)
+{
+    QuestHandInPolicy::Trip& trip = botAI->GetHandInTrip();
+    if (!trip.active || !trip.flightActive)
+        return;
+    trip.flightActive = false;
+    botAI->GetHandInFlightFailures().insert(trip.questId);
+    SF_LOG_INFO("playerbots", "[QUEST] %s flight fell back: %s, quest %u", bot->GetName().c_str(), why, trip.questId);
+    Quest const* quest = sObjectMgr->GetQuestTemplate(trip.questId);
+    if (quest)
+        botAI->GetRpgInfo().ChangeToDoQuest(trip.questId, quest);
+    else
+        botAI->GetRpgInfo().ChangeToIdle();
+}
+
 void NewRpgBaseAction::FailHandInTrip(char const* why)
 {
     QuestHandInPolicy::Trip& trip = botAI->GetHandInTrip();
@@ -2642,13 +2665,17 @@ void NewRpgBaseAction::FailHandInTrip(char const* why)
     float const left = trip.ender.map == bot->GetMapId()
                            ? bot->GetExactDist(trip.ender.x, trip.ender.y, trip.ender.z)
                            : -1.0f;
-    SF_LOG_INFO("playerbots",
-                "[QUEST] %s gives up the trip to %s to hand in %u %s: %s, %.0f yd left, failed tries %u, %us of %us used%s moved=%.0f",
-                bot->GetName().c_str(), QuestEnderIndex::EnderName(trip.ender).c_str(), questId,
-                quest ? quest->GetTitle().c_str() : "", why, left, failure.tries,
-                (botAI->GetQuestClockMs() - trip.startMs) / IN_MILLISECONDS, trip.budgetMs / IN_MILLISECONDS,
-                QuestTripDiagnostics(WorldPosition(trip.ender.map, trip.ender.x, trip.ender.y, trip.ender.z)).c_str(),
-                trip.startNoted && trip.startMap == bot->GetMapId() ? bot->GetExactDist2d(trip.startX, trip.startY) : -1.0f);
+    if (!std::strcmp(why, "no walk path and no flight"))
+        SF_LOG_INFO("playerbots", "[QUEST] %s gives up early: no walk path and no flight, quest %u, %.0f yd left",
+                    bot->GetName().c_str(), questId, left);
+    else
+        SF_LOG_INFO("playerbots",
+                    "[QUEST] %s gives up the trip to %s to hand in %u %s: %s, %.0f yd left, failed tries %u, %us of %us used%s moved=%.0f",
+                    bot->GetName().c_str(), QuestEnderIndex::EnderName(trip.ender).c_str(), questId,
+                    quest ? quest->GetTitle().c_str() : "", why, left, failure.tries,
+                    (botAI->GetQuestClockMs() - trip.startMs) / IN_MILLISECONDS, trip.budgetMs / IN_MILLISECONDS,
+                    QuestTripDiagnostics(WorldPosition(trip.ender.map, trip.ender.x, trip.ender.y, trip.ender.z)).c_str(),
+                    trip.startNoted && trip.startMap == bot->GetMapId() ? bot->GetExactDist2d(trip.startX, trip.startY) : -1.0f);
     // BT-831: a trip that ended where it began says this spot is a trap for the bot, whatever the ender. BT-924: with
     // AiPlayerbot.QuestSpotEscalateEnable one give-up that ended here because the bot could not get on (a stuck reason,
     // no route out of here, out of time where it began) holds the spot, whether the trip walked here or began here, and

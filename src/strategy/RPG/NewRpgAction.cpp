@@ -49,6 +49,7 @@
 #include "AuctionVisitPolicy.h"
 #include "AuctionTripPolicy.h"
 #include "AuctionFlightPolicy.h"
+#include "QuestHandInFlightPolicy.h"
 #include "DBCStores.h"
 #include "DBCStructure.h"
 #include "TravelMgr.h"
@@ -106,6 +107,63 @@ void BuildAuctionSpawns()
         if (it != events.end()) spawn.events = it->second;
         auctionSpawns.push_back(std::move(spawn));
     }
+}
+
+QuestHandInFlightPolicy::Decision SelectHandInFlight(Player* bot, QuestHandInPolicy::Trip const& trip,
+                                                     TravelMgr::FlightMasterInfo const*& selected)
+{
+    using namespace QuestHandInFlightPolicy;
+    float const distance = bot->GetExactDist2d(trip.ender.x, trip.ender.y);
+    PathGenerator path(bot);
+    bool const calculated = path.CalculatePath(trip.ender.x, trip.ender.y, trip.ender.z);
+    uint32 const type = path.GetPathType();
+    Walk walk = Walk::Unknown;
+    if (calculated && !(type & (PATHFIND_SHORT | PATHFIND_NOT_USING_PATH)))
+    {
+        if (type & (PATHFIND_NOPATH | PATHFIND_INCOMPLETE)) walk = Walk::Incomplete;
+        else if (type & PATHFIND_NORMAL) walk = Walk::Complete;
+    }
+    if (distance < sPlayerbotAIConfig->questHandInFlightMinDistance && walk != Walk::Incomplete)
+        return Decide(true, true, distance, sPlayerbotAIConfig->questHandInFlightMinDistance,
+                      sPlayerbotAIConfig->questHandInFlightMaxWalkToMaster, walk, bot->GetMoney(), {}, {});
+    std::vector<Node> nodes;
+    std::unordered_map<uint32, TravelMgr::FlightMasterInfo const*> masters;
+    for (auto const& row : sTravelMgr.GetFlightMasters(bot->GetTeam()))
+    {
+        auto const& master = row.second;
+        uint32 const id = master.taxiNodeId;
+        TaxiNodesEntry const* node = sTaxiNodesStore.LookupEntry(id);
+        if (!node || node->map_id != bot->GetMapId() || !node->MountCreatureID[bot->GetTeam() == ALLIANCE ? 1 : 0] ||
+            !bot->m_taxi.IsTaximaskNodeKnown(id) || master.pos.GetMapId() != bot->GetMapId()) continue;
+        float const dist = bot->GetDistance(master.pos.GetPositionX(), master.pos.GetPositionY(), master.pos.GetPositionZ());
+        auto const found = masters.find(id);
+        if (found == masters.end() || dist < bot->GetDistance(found->second->pos.GetPositionX(), found->second->pos.GetPositionY(), found->second->pos.GetPositionZ()))
+            masters[id] = &master;
+    }
+    for (uint32 id = 0; id < sTaxiNodesStore.GetNumRows(); ++id)
+    {
+        TaxiNodesEntry const* node = sTaxiNodesStore.LookupEntry(id);
+        if (!node || node->map_id != bot->GetMapId() || !node->MountCreatureID[bot->GetTeam() == ALLIANCE ? 1 : 0] ||
+            !bot->m_taxi.IsTaximaskNodeKnown(id)) continue;
+        auto const master = masters.find(id);
+        float const approach = master == masters.end() ? -1.0f : bot->GetDistance(master->second->pos.GetPositionX(),
+            master->second->pos.GetPositionY(), master->second->pos.GetPositionZ());
+        float const dx = node->x - trip.ender.x, dy = node->y - trip.ender.y;
+        nodes.push_back({id, approach, std::sqrt(dx * dx + dy * dy)});
+    }
+    std::vector<Edge> edges;
+    for (uint32 i = 0; i < sTaxiPathStore.GetNumRows(); ++i)
+    {
+        TaxiPathEntry const* edge = sTaxiPathStore.LookupEntry(i);
+        if (!edge) continue;
+        uint32 pathId = 0, fare = 0;
+        sObjectMgr->GetTaxiPath(edge->from, edge->to, pathId, fare);
+        if (pathId) edges.push_back({edge->from, edge->to, fare});
+    }
+    Decision result = Decide(true, true, distance, sPlayerbotAIConfig->questHandInFlightMinDistance,
+                             sPlayerbotAIConfig->questHandInFlightMaxWalkToMaster, walk, bot->GetMoney(), nodes, edges);
+    if (result.action == QuestHandInFlightPolicy::Action::Fly) selected = masters[result.path.front()];
+    return result;
 }
 
 bool StartAuctionFlight(Player* bot, NewRpgInfo& info, std::vector<AuctionTripPolicy::Spawn> const& candidates,
@@ -481,6 +539,16 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
     if (BotScenario::IsStatusLocked(bot))
         return false;
     NewRpgStatus status = info.GetStatus();
+    QuestHandInPolicy::Trip& handInFlight = botAI->GetHandInTrip();
+    if (handInFlight.active && handInFlight.flightActive)
+    {
+        QuestHandInPolicy::Resume(handInFlight, botAI->GetQuestClockMs());
+        if (status != RPG_TRAVEL_FLIGHT && !bot->IsInFlight() && !bot->IsBeingTeleported())
+        {
+            HandInFlightFallback("flight interrupted");
+            return true;
+        }
+    }
     auto const* auctionCamp = std::get_if<NewRpgInfo::GoCamp>(&info.data);
     if (info.auctionTripActive && (info.auctionTripFlight ? status != RPG_TRAVEL_FLIGHT :
                                   (!auctionCamp || auctionCamp->pos != info.auctionTripDest)))
@@ -742,8 +810,25 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
             if (!data)
                 return false;
 
-            if (data->inFlight && !bot->IsInFlight() && (!info.auctionTripFlight || bot->m_taxi.empty()))
+            if (data->inFlight && !bot->IsInFlight() && !bot->IsBeingTeleported() && (!(info.auctionTripFlight || botAI->GetHandInTrip().flightActive) || bot->m_taxi.empty()))
             {
+                QuestHandInPolicy::Trip& handIn = botAI->GetHandInTrip();
+                if (handIn.active && handIn.flightActive)
+                {
+                    TaxiNodesEntry const* destination = data->path.empty() ? nullptr : sTaxiNodesStore.LookupEntry(data->path.back());
+                    if (!destination || destination->map_id != bot->GetMapId() ||
+                        bot->GetExactDist(destination->x, destination->y, destination->z) > 100.0f)
+                    {
+                        HandInFlightFallback("flight did not reach destination");
+                        return true;
+                    }
+                    handIn.flightActive = false;
+                    SF_LOG_INFO("playerbots", "[QUEST] %s landed, resumes the hand-in, quest %u", bot->GetName().c_str(), handIn.questId);
+                    Quest const* quest = sObjectMgr->GetQuestTemplate(handIn.questId);
+                    if (quest) info.ChangeToDoQuest(handIn.questId, quest);
+                    else info.ChangeToIdle();
+                    return true;
+                }
                 // Flight slots cover the taxi leg; the existing walking trip owns the final leg.
                 if (info.auctionTripActive && info.auctionTripFlight)
                 {
@@ -1935,6 +2020,34 @@ bool NewRpgDoQuestAction::DoHandInTrip()
             break;
     }
 
+    if (sPlayerbotAIConfig->questHandInFlightEnable && !trip.flightChecked && !trip.crossMap)
+    {
+        trip.flightChecked = true;
+        if (!botAI->GetHandInFlightFailures().count(trip.questId))
+        {
+            TravelMgr::FlightMasterInfo const* master = nullptr;
+            auto decision = SelectHandInFlight(bot, trip, master);
+            if (decision.action == QuestHandInFlightPolicy::Action::GiveUp)
+            {
+                FailHandInTrip("no walk path and no flight");
+                return true;
+            }
+            if (decision.reason == QuestHandInFlightPolicy::Reason::Unaffordable)
+            {
+                botAI->GetHandInFlightFailures().insert(trip.questId);
+                SF_LOG_INFO("playerbots", "[QUEST] %s flight fell back: fare unavailable, quest %u", bot->GetName().c_str(), trip.questId);
+            }
+            if (decision.action == QuestHandInFlightPolicy::Action::Fly && master)
+            {
+                trip.flightActive = true;
+                SF_LOG_INFO("playerbots", "[QUEST] %s hand-in by flight started, quest %u, node %u to %u, fare %llu",
+                            bot->GetName().c_str(), trip.questId, decision.path.front(), decision.path.back(),
+                            (unsigned long long)decision.fare);
+                botAI->GetRpgInfo().ChangeToTravelFlight(master->templateEntry, master->pos, std::move(decision.path));
+                return true;
+            }
+        }
+    }
     return MoveFarOnQuestTrip(dest);
 }
 
@@ -1946,6 +2059,16 @@ bool NewRpgTravelFlightAction::Execute(Event /*event*/)
         return false;
 
     auto& data = *dataPtr;
+    QuestHandInPolicy::Trip& handIn = botAI->GetHandInTrip();
+    if (handIn.active && handIn.flightActive)
+    {
+        QuestHandInPolicy::Resume(handIn, botAI->GetQuestClockMs());
+        if (!bot->IsInFlight() && QuestHandInPolicy::Expired(handIn, botAI->GetQuestClockMs()))
+        {
+            HandInFlightFallback("out of time approaching master");
+            return true;
+        }
+    }
 
     if (bot->IsInFlight())
     {
@@ -1966,7 +2089,8 @@ bool NewRpgTravelFlightAction::Execute(Event /*event*/)
                      "(bot at %.1f,%.1f,%.1f map %u) - giving up",
                      bot->GetName().c_str(), data.flightMasterEntry, INTERACTION_DISTANCE * 3, bot->GetPositionX(),
                      bot->GetPositionY(), bot->GetPositionZ(), bot->GetMapId());
-        info.ChangeToIdle();
+        if (botAI->GetHandInTrip().flightActive) HandInFlightFallback("master missing");
+        else info.ChangeToIdle();
         return true;
     }
 
@@ -1994,11 +2118,16 @@ bool NewRpgTravelFlightAction::Execute(Event /*event*/)
     {
         SF_LOG_DEBUG("playerbots", "[New RPG] %s activate taxi path %u (from %u to %u) failed", bot->GetName().c_str(),
                      flightMaster->GetEntry(), nodes.empty() ? 0 : nodes.front(), nodes.empty() ? 0 : nodes.back());
-        info.ChangeToIdle();
+        if (botAI->GetHandInTrip().flightActive)
+        {
+            if (bot->IsBeingTeleported()) { data.inFlight = true; return true; }
+            HandInFlightFallback("taxi refused or fare unavailable");
+        }
+        else info.ChangeToIdle();
         return true;
     }
 
-    if (info.auctionTripFlight) data.inFlight = true;
+    if (info.auctionTripFlight || botAI->GetHandInTrip().flightActive) data.inFlight = true;
 
     // Upstream logs only the failure; log the success too, so "bots actually take flights" is
     // observable in the server log rather than inferred from the absence of errors.

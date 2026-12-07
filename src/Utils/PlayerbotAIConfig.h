@@ -222,6 +222,9 @@ public:
     bool questAbandonGoneEnderEnable = true;
     // BT-791: a far hand-in trip starts only when a flight path the bot knows covers it (default off).
     bool questFarTripsNeedFlightPath = false;
+    bool questHandInFlightEnable = false;
+    float questHandInFlightMinDistance = 800.0f;
+    float questHandInFlightMaxWalkToMaster = 300.0f;
     // Gear audit 2026-12-06 (Utils/QuestBacklogPolicy.h): a gear reward first in the hand-in pick, an end to the wait for a
     // flight path, and the drop of a far completed quest after some days. Off by default.
     bool questBacklogEnable = false;

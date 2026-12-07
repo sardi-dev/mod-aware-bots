@@ -271,6 +271,9 @@ bool PlayerbotAIConfig::Initialize()
     questAbandonGoneEnderEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.QuestAbandonGoneEnderEnable", true);
     // BT-791: fork-only (AC has no hand-in trips). Off until the owner decides on the build 72 numbers.
     questFarTripsNeedFlightPath = sConfigMgr->GetBoolDefault("AiPlayerbot.QuestFarTripsNeedFlightPath", false);
+    questHandInFlightEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.QuestHandInFlight.Enable", false);
+    questHandInFlightMinDistance = std::max(0.0f, sConfigMgr->GetFloatDefault("AiPlayerbot.QuestHandInFlight.MinDistance", 800.0f));
+    questHandInFlightMaxWalkToMaster = std::max(0.0f, sConfigMgr->GetFloatDefault("AiPlayerbot.QuestHandInFlight.MaxWalkToMaster", 300.0f));
     // Gear audit 2026-12-06: fork-only. Off by default (owner rule 2026-11-22: a feature stays off until the tests and an
     // overnight soak pass).
     questBacklogEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.QuestBacklog.Enable", false);

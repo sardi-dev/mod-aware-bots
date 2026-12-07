@@ -1864,6 +1864,13 @@ AiPlayerbot.GearStat.Minutes = 30
 #    Default: 0
 AiPlayerbot.QuestFarTripsNeedFlightPath = 0
 
+# Hand-in trips may use known, affordable taxi routes and give up when the walk is incomplete.
+# A pathfinder shortcut or length-limited path is inconclusive and keeps the normal walk.
+# Defaults: 0, 800 yd, 300 yd
+AiPlayerbot.QuestHandInFlight.Enable = 0
+AiPlayerbot.QuestHandInFlight.MinDistance = 800
+AiPlayerbot.QuestHandInFlight.MaxWalkToMaster = 300
+
 # Gear audit 2026-12-06 (fork only): works down the completed quests a bot never hands in (random bots of level 30 to 49
 # carried about 11 each, mostly breadcrumbs, and a hand-in trip ended in a turn-in about a third of the time). Nothing is
 # granted: a bot still stands at an ender and turns the quest in to be paid. With the switch on:
