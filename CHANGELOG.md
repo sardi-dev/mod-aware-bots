@@ -397,6 +397,15 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Random placement avoids hostile camps (BT-941)** (2026-12-07)
+  - Summary: `AiPlayerbot.PlacementDanger.Enable` (default 0) builds, at the first placement, an index of static
+    spawns by map, team and 40 yd cell (`RandomPlayerbotMgr.cpp` `PlacementDangerCells`); a revive, periodic or
+    level-up placement skips a spot whose cell or neighbours hold hostile guards or service NPCs of the other side,
+    elites within 3 levels below the bot or above, or creatures at least ten levels above the top of the bot's band.
+    Rules in `src/Utils/PlacementDangerPolicy.h`, tests in `tests/test_placement_danger_policy.cpp`.
+  - Why: a revived level 57 Alliance bot was placed beside the level 90 Horde flight master in Andorhal and killed on
+    sight (owner's screenshot, 2026-12-06).
+
 - **A hand-in trip no longer loses its time to quest givers in a hub (BT-940)** (2026-12-07)
   - Summary: `QuestGiverDetourPolicy::TripAllowsDetour` caps the quest-giver detour at 20 ticks per hand-in trip
     (`MAX_TRIP_DETOUR_TICKS`); after that only the trip's own quest ender may still take the tick, and the trip's

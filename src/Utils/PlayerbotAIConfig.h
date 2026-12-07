@@ -134,6 +134,7 @@ public:
     uint32 randomBotUpdateInterval, randomBotCountChangeMinInterval, randomBotCountChangeMaxInterval;
     uint32 minRandomBotRandomizeTime, maxRandomBotRandomizeTime;
     uint32 minRandomBotTeleportInterval, maxRandomBotTeleportInterval;
+    bool placementDangerEnable;
     uint32 minRandomBotInWorldTime, maxRandomBotInWorldTime;
     uint32 randomBotsPerInterval;
     // #772 (AC PlayerbotAIConfig.h:184,326-327,370-372): AddRandomBots selection keys.

@@ -212,6 +212,7 @@ bool PlayerbotAIConfig::Initialize()
     maxRandomBotRandomizeTime = sConfigMgr->GetIntDefault("AiPlayerbot.MaxRandomBotRandomizeTime", 14 * 24 * HOUR);
     minRandomBotTeleportInterval = sConfigMgr->GetIntDefault("AiPlayerbot.MinRandomBotTeleportInterval", 1 * HOUR);
     maxRandomBotTeleportInterval = sConfigMgr->GetIntDefault("AiPlayerbot.MaxRandomBotTeleportInterval", 5 * HOUR);
+    placementDangerEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.PlacementDanger.Enable", false);
 
     maxRandomBots = std::max(minRandomBots, maxRandomBots);
     randomBotCountChangeMaxInterval = std::max(randomBotCountChangeMinInterval, randomBotCountChangeMaxInterval);

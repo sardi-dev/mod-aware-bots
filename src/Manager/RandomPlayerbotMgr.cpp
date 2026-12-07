@@ -22,11 +22,13 @@
 #include "SpreadCensus.h"
 #include "SpreadWeightPolicy.h"
 #include "StartAreaPolicy.h"
+#include "PlacementDangerPolicy.h"
 
 #include "Chat.h"  // #808: ChatHandler for the rndbot console command
 #include "ObjectAccessor.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
@@ -51,6 +53,7 @@
 #include "ChannelMgr.h"
 #include "Config.h"
 #include "Corpse.h"
+#include "Creature.h"
 #include "DBCStores.h"
 #include "DBCStructure.h"
 #include "Define.h"
@@ -975,6 +978,57 @@ std::vector<StartAreaPolicy::StartPoint> const& RaceStartPoints()
     return starts;
 }
 
+PlacementDanger::Cells const& PlacementDangerCells(TeamId team)
+{
+    static auto const index = []
+    {
+        std::array<PlacementDanger::Cells, 2> cells;
+        std::array<std::vector<FactionTemplateEntry const*>, 2> players;
+        for (uint32 race = 1; race < MAX_RACES; ++race)
+            if (ChrRacesEntry const* info = sChrRacesStore.LookupEntry(race))
+                if (info->TeamID < 2)
+                    if (FactionTemplateEntry const* faction = sFactionTemplateStore.LookupEntry(info->FactionID))
+                        players[info->TeamID].push_back(faction);
+
+        uint32 const services = UNIT_NPC_FLAG_TRAINER | UNIT_NPC_FLAG_TRAINER_CLASS | UNIT_NPC_FLAG_TRAINER_PROFESSION |
+            UNIT_NPC_FLAG_VENDOR | UNIT_NPC_FLAG_VENDOR_AMMO | UNIT_NPC_FLAG_VENDOR_FOOD | UNIT_NPC_FLAG_VENDOR_POISON |
+            UNIT_NPC_FLAG_VENDOR_REAGENT | UNIT_NPC_FLAG_REPAIR | UNIT_NPC_FLAG_FLIGHTMASTER | UNIT_NPC_FLAG_SPIRITHEALER |
+            UNIT_NPC_FLAG_SPIRITGUIDE | UNIT_NPC_FLAG_INNKEEPER | UNIT_NPC_FLAG_BANKER | UNIT_NPC_FLAG_PETITIONER |
+            UNIT_NPC_FLAG_TABARDDESIGNER | UNIT_NPC_FLAG_BATTLEMASTER | UNIT_NPC_FLAG_AUCTIONEER |
+            UNIT_NPC_FLAG_STABLEMASTER | UNIT_NPC_FLAG_GUILD_BANKER;
+        for (auto const& entry : sObjectMgr->GetAllCreatureData())
+        {
+            CreatureData const& spawn = entry.second;
+            CreatureTemplate const* creature = sObjectMgr->GetCreatureTemplate(spawn.id);
+            if (!creature)
+                continue;
+            uint32 const flags = spawn.npcflag ? spawn.npcflag : creature->npcflag;
+            bool const elite = creature->rank == CREATURE_ELITE_ELITE || creature->rank == CREATURE_ELITE_RAREELITE ||
+                creature->rank == CREATURE_ELITE_WORLDBOSS;
+            for (uint32 factionId : {creature->faction_A, creature->faction_H})
+            {
+                FactionTemplateEntry const* faction = sFactionTemplateStore.LookupEntry(factionId);
+                if (!faction)
+                    continue;
+                bool const guardOrService = (creature->flags_extra & CREATURE_FLAG_EXTRA_GUARD) ||
+                    faction->IsContestedGuardFaction() || (flags & services);
+                for (std::size_t side = 0; side < players.size(); ++side)
+                    for (FactionTemplateEntry const* player : players[side])
+                        if (faction->IsHostileTo(*player) ||
+                            ((faction->factionFlags & FACTION_TEMPLATE_FLAG_HOSTILE_BY_DEFAULT) &&
+                                !faction->IsFriendlyTo(*player) && !player->IsFriendlyTo(*faction)))
+                        {
+                            PlacementDanger::Add(cells[side][PlacementDanger::Key(spawn.mapid, spawn.posX, spawn.posY)],
+                                creature->maxlevel, guardOrService, elite);
+                            break;
+                        }
+            }
+        }
+        return cells;
+    }();
+    return index[team == TEAM_HORDE ? 1 : 0];
+}
+
 // Leaning mildly toward grids other bots already use (Utils/SpreadWeightPolicy.h, Manager/SpreadCensus.h). The settings are
 // read once; AiPlayerbot.SpreadWeighting.*.
 SpreadWeight::Settings const& SpreadSettings()
@@ -1062,10 +1116,23 @@ bool RandomTeleportToLocs(Player* bot, std::vector<WorldLocation> const& locs, b
         OrderBySpread(bot, tlocs, SpreadSettings(), rnd);
     else
         std::shuffle(tlocs.begin(), tlocs.end(), rnd);
+    uint32 dangerSkipped = 0;
+    auto logDanger = [&]
+    {
+        if (dangerSkipped)
+            SF_LOG_DEBUG("playerbots", "Random placement for %s skipped %u locations near hostile creatures",
+                bot->GetName().c_str(), dangerSkipped);
+    };
     for (uint32 i = 0; i < tlocs.size(); ++i)
     {
         WorldLocation const& loc = tlocs[i];
         float x = loc.GetPositionX(), y = loc.GetPositionY(), z = loc.GetPositionZ();
+        if (sPlayerbotAIConfig->placementDangerEnable &&
+            PlacementDanger::UnsafeNearby(PlacementDangerCells(bot->GetTeamId()), loc.GetMapId(), x, y, bot->getLevel()))
+        {
+            ++dangerSkipped;
+            continue;
+        }
         Map* map = sMapMgr->FindMap(loc.GetMapId(), 0);           // same call RandomTeleportForLevel used
         if (!map)
             continue;
@@ -1107,9 +1174,11 @@ bool RandomTeleportToLocs(Player* bot, std::vector<WorldLocation> const& locs, b
         bot->RemoveAurasWithInterruptFlags(
             SpellAuraInterruptFlags(AURA_INTERRUPT_FLAG_TELEPORTED | AURA_INTERRUPT_FLAG_CHANGE_MAP));
         bot->TeleportTo(loc.GetMapId(), x, y, z, 0.0f);
+        logDanger();
         // PORT: SkyFire has no general movement flag update; teleport sends its movement state.
         return true;
     }
+    logDanger();
     return false;
 }
 

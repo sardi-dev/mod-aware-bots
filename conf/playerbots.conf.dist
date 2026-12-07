@@ -3083,6 +3083,9 @@ AiPlayerbot.MinRandomBotReviveTime = 60
 AiPlayerbot.MaxRandomBotReviveTime = 300
 AiPlayerbot.MinRandomBotTeleportInterval = 3600
 AiPlayerbot.MaxRandomBotTeleportInterval = 18000
+# Skip random placement near hostile guards, services, elites and much higher level creatures.
+# Uses static spawn positions and 40 yard cells. Default: 0 (disabled).
+AiPlayerbot.PlacementDanger.Enable = 0
 AiPlayerbot.RandomBotInWorldWithRotationDisabled = 31104000
 
 #
