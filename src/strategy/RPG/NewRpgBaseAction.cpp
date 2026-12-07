@@ -1590,7 +1590,7 @@ bool NewRpgBaseAction::SearchQuestGiverAndAcceptOrReward()
 {
     OrganizeQuestLog();
 
-    if (BotGuid npcOrGo = ChooseNpcOrGameObjectToInteract(true, 80.0f))
+    if (BotGuid npcOrGo = ChooseNpcOrGameObjectToInteract(true, 80.0f, botAI->GetHandInTrip().active))
     {
         // BT-790: a giver the detour has walked to or talked to without a result is left alone for a while, so the
         // trip's own walk runs instead of the detour taking every tick.
@@ -1642,8 +1642,25 @@ bool NewRpgBaseAction::SearchQuestGiverAndAcceptOrReward()
     return false;
 }
 
-BotGuid NewRpgBaseAction::ChooseNpcOrGameObjectToInteract(bool questgiverOnly, float distanceLimit)
+BotGuid NewRpgBaseAction::ChooseNpcOrGameObjectToInteract(bool questgiverOnly, float distanceLimit, bool tripDetour)
 {
+    // BT-940: in a hub the nearest giver was picked every tick even when the detour had given up on it or the trip's
+    // budget was spent, so the trip's own ender beyond it was never visited.
+    NewRpgInfo const& rpgInfo = botAI->GetRpgInfo();
+    QuestHandInPolicy::Trip const& trip = botAI->GetHandInTrip();
+    uint32 const detourClock = tripDetour ? botAI->GetQuestClockMs() : 0;
+    uint32 const tripTicks = rpgInfo.giverDetourSerial == rpgInfo.serial ? rpgInfo.giverDetourTicks : 0;
+    auto detourSkips = [&](WorldObject const* object)
+    {
+        if (!tripDetour)
+            return false;
+        BotGuid const guid(object->GetGUID());
+        if (QuestGiverDetourPolicy::IsBlocked(rpgInfo.giverDetour, guid.GetRawValue(), detourClock))
+            return true;
+        bool const isEnder = trip.ender.entry == guid.GetEntry() && trip.ender.gameObject == guid.IsGameObject();
+        return !QuestGiverDetourPolicy::TripAllowsDetour(true, tripTicks, isEnder);
+    };
+
     GuidVector possibleTargets = AI_VALUE(GuidVector, "possible new rpg targets");
     GuidVector possibleGameObjects = AI_VALUE(GuidVector, "possible new rpg game objects");
 
@@ -1668,6 +1685,9 @@ BotGuid NewRpgBaseAction::ChooseNpcOrGameObjectToInteract(bool questgiverOnly, f
                 continue;
 
             if (distanceLimit && bot->GetDistance(object) > distanceLimit)
+                continue;
+
+            if (detourSkips(object))
                 continue;
 
             if (CanInteractWithQuestGiver(object) && HasQuestToAcceptOrReward(object))

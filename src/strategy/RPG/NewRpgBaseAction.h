@@ -59,7 +59,9 @@ protected:
     int32 RoamTransportMove(WorldPosition const& dest, bool mayStart, bool needSpecialLeg);
 
     /* QUEST RELATED CHECK */
-    BotGuid ChooseNpcOrGameObjectToInteract(bool questgiverOnly = false, float distanceLimit = 0.0f);
+    // tripDetour: the pick is the quest-giver detour of an active hand-in trip; givers the detour gave up on are skipped,
+    // and once the trip's detour budget is spent only the trip's own quest ender is taken.
+    BotGuid ChooseNpcOrGameObjectToInteract(bool questgiverOnly = false, float distanceLimit = 0.0f, bool tripDetour = false);
     bool HasQuestToAcceptOrReward(WorldObject* object);
     // progressed (BT-790): set when the visit took a quest or handed one in.
     bool InteractWithNpcOrGameObjectForQuest(BotGuid guid, bool* progressed = nullptr);
