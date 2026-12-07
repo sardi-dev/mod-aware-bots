@@ -13,10 +13,11 @@ TEST(placement_danger_level_bands_and_special_creatures)
     CHECK(Unsafe({69, false, false}, 57));
     CHECK(!Unsafe({69, false, false}, 60));
     CHECK(Unsafe({1, true, false}, 90));
-    CHECK(!Unsafe({1, false, true}, 90));   // elites far below the bot are no danger
-    CHECK(Unsafe({55, false, true}, 57));   // an elite within the margin is
-    CHECK(Unsafe({60, false, true}, 57));
-    CHECK(!Unsafe({53, false, true}, 57));
+    CHECK(!Unsafe({1, false, true, 1}, 90));     // elites far below the bot are no danger
+    CHECK(Unsafe({55, false, true, 55}, 57));    // an elite within the margin is
+    CHECK(Unsafe({60, false, true, 60}, 57));
+    CHECK(!Unsafe({53, false, true, 53}, 57));
+    CHECK(!Unsafe({60, false, true, 30}, 57));   // a level 30 elite beside a level 60 normal mob
 }
 
 TEST(placement_danger_aggregates_facts)
@@ -29,6 +30,7 @@ TEST(placement_danger_aggregates_facts)
     CHECK(facts.maxLevel == 90);
     CHECK(facts.guardOrService);
     CHECK(facts.elite);
+    CHECK(facts.maxEliteLevel == 20);
 }
 
 TEST(placement_danger_cell_boundaries_and_neighbours)

@@ -41,6 +41,7 @@ struct Facts
     unsigned maxLevel = 0;
     bool guardOrService = false;
     bool elite = false;
+    unsigned maxEliteLevel = 0;   // the elites' own level, so a low elite and a high normal mob are not read as one
 };
 
 using Cells = std::unordered_map<Cell, Facts, CellHash>;
@@ -55,6 +56,8 @@ inline void Add(Facts& facts, unsigned level, bool guardOrService, bool elite)
     facts.maxLevel = std::max(facts.maxLevel, level);
     facts.guardOrService |= guardOrService;
     facts.elite |= elite;
+    if (elite)
+        facts.maxEliteLevel = std::max(facts.maxEliteLevel, level);
 }
 
 // Levels below the bot at which an elite still counts: a grind spot beside elites far below the bot is fine.
@@ -63,7 +66,7 @@ constexpr unsigned ELITE_LEVEL_MARGIN = 3;
 inline bool Unsafe(Facts const& facts, unsigned level)
 {
     unsigned const bandTop = level / 10 * 10 + 9;
-    bool const eliteNearLevel = facts.elite && facts.maxLevel + ELITE_LEVEL_MARGIN >= level;
+    bool const eliteNearLevel = facts.elite && facts.maxEliteLevel + ELITE_LEVEL_MARGIN >= level;
     return facts.guardOrService || eliteNearLevel || (facts.maxLevel && facts.maxLevel >= bandTop + 10);
 }
 

@@ -13,7 +13,8 @@ and this project follows [Semantic Versioning](https://semver.org/).
     looks for the nearest known flight master and an affordable route over known nodes that ends nearer the ender;
     the bot walks to the master, pays the fare through the existing flight action, lands and resumes the walk with
     the same trip and budget. A failed approach or refused taxi falls back once and is remembered per bot and quest;
-    a trip with no complete walk and no flight gives up at once. Lines: `[QUEST] ... hand-in by flight started`,
+    a trip with no walk path and no flight gives up at once (an incomplete path counts only within 300 yd, since the
+    path finder also returns one past its length limit). Lines: `[QUEST] ... hand-in by flight started`,
     `landed, resumes the hand-in`, `flight fell back: <reason>`, `gives up early`. Rules in
     `src/Utils/QuestHandInFlightPolicy.h`, tests in `tests/test_quest_hand_in_flight.cpp`.
   - Why: on 2026-12-06, 393 of 676 hand-in trips were given up in 6.4 h, most of them walks of 200 to 2000 yd with
@@ -420,7 +421,7 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Summary: `AiPlayerbot.PlacementDanger.Enable` (default 0) builds, at the first placement, an index of static
     spawns by map, team and 40 yd cell (`RandomPlayerbotMgr.cpp` `PlacementDangerCells`); a revive, periodic or
     level-up placement skips a spot whose cell or neighbours hold hostile guards or service NPCs of the other side,
-    elites within 3 levels below the bot or above, or creatures at least ten levels above the top of the bot's band.
+    elites within 3 levels below the bot or above (by the elites' own level), or creatures at least ten levels above the top of the bot's band.
     Rules in `src/Utils/PlacementDangerPolicy.h`, tests in `tests/test_placement_danger_policy.cpp`.
   - Why: a revived level 57 Alliance bot was placed beside the level 90 Horde flight master in Andorhal and killed on
     sight (owner's screenshot, 2026-12-06).
@@ -428,7 +429,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - **A hand-in trip no longer loses its time to quest givers in a hub (BT-940)** (2026-12-07)
   - Summary: `QuestGiverDetourPolicy::TripAllowsDetour` caps the quest-giver detour at 20 ticks per hand-in trip
     (`MAX_TRIP_DETOUR_TICKS`); after that only the trip's own quest ender may still take the tick, and the trip's
-    walk runs. Test in `tests/test_quest_travel_stalls.cpp`.
+    walk runs. During a trip the giver pick (`ChooseNpcOrGameObjectToInteract`, new `tripDetour` argument) skips givers
+    the detour gave up on and, once the budget is spent, every giver but the ender, so a nearer giver cannot hide the
+    ender (found by the build review). Test in `tests/test_quest_travel_stalls.cpp`.
   - Why: the per-giver limits (90 s of walking, 3 empty visits) still let the detour move from one giver to the next
     in a quest hub. On 2026-12-06 the "stood still" give-ups had spent 62 to 68 detour ticks (about 3 minutes) with
     the trip's walk never called and the bot not moving (119 of 393 give-ups in 6.4 h were "stood still").

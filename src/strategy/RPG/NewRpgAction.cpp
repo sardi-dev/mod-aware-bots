@@ -109,6 +109,9 @@ void BuildAuctionSpawns()
     }
 }
 
+// Below this distance an incomplete path is short enough to mean the ender cannot be walked to.
+constexpr float INCOMPLETE_TRUSTED_YARDS = 300.0f;
+
 QuestHandInFlightPolicy::Decision SelectHandInFlight(Player* bot, QuestHandInPolicy::Trip const& trip,
                                                      TravelMgr::FlightMasterInfo const*& selected)
 {
@@ -120,7 +123,10 @@ QuestHandInFlightPolicy::Decision SelectHandInFlight(Player* bot, QuestHandInPol
     Walk walk = Walk::Unknown;
     if (calculated && !(type & (PATHFIND_SHORT | PATHFIND_NOT_USING_PATH)))
     {
-        if (type & (PATHFIND_NOPATH | PATHFIND_INCOMPLETE)) walk = Walk::Incomplete;
+        // An incomplete path is also what the path finder returns past its length limit or for an ender a few yards
+        // off the mesh, so far away it says nothing: such a trip flies when it can and walks otherwise.
+        if (type & PATHFIND_NOPATH) walk = Walk::Incomplete;
+        else if (type & PATHFIND_INCOMPLETE) walk = distance <= INCOMPLETE_TRUSTED_YARDS ? Walk::Incomplete : Walk::Unknown;
         else if (type & PATHFIND_NORMAL) walk = Walk::Complete;
     }
     if (distance < sPlayerbotAIConfig->questHandInFlightMinDistance && walk != Walk::Incomplete)
