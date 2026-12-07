@@ -59,6 +59,18 @@ TEST(detour_block_ends_and_other_givers_are_free)
     CHECK(!QuestGiverDetourPolicy::IsBlocked(state, 2, now + 1));
 }
 
+TEST(detour_trip_budget_stops_other_givers_but_not_the_ender)
+{
+    using QuestGiverDetourPolicy::TripAllowsDetour;
+    uint32_t const cap = QuestGiverDetourPolicy::MAX_TRIP_DETOUR_TICKS;
+    CHECK(TripAllowsDetour(false, cap * 10, false));   // no trip: the detour has no budget
+    CHECK(TripAllowsDetour(true, 0, false));
+    CHECK(TripAllowsDetour(true, cap - 1, false));
+    CHECK(!TripAllowsDetour(true, cap, false));
+    CHECK(!TripAllowsDetour(true, cap * 3, false));
+    CHECK(TripAllowsDetour(true, cap * 3, true));      // the trip's own ender stays allowed
+}
+
 TEST(detour_block_survives_the_clock_wrap)
 {
     QuestGiverDetourPolicy::State state;

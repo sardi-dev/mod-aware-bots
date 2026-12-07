@@ -1605,6 +1605,11 @@ bool NewRpgBaseAction::SearchQuestGiverAndAcceptOrReward()
             info.giverDetourSerial = info.serial;
             info.giverDetourTicks = 0;
         }
+        QuestHandInPolicy::Trip const& trip = botAI->GetHandInTrip();
+        bool const isTripEnder = trip.active && trip.ender.entry == npcOrGo.GetEntry() &&
+                                 trip.ender.gameObject == npcOrGo.IsGameObject();
+        if (!QuestGiverDetourPolicy::TripAllowsDetour(trip.active, info.giverDetourTicks, isTripEnder))
+            return false;
         ++info.giverDetourTicks;
 
         WorldObject* object = ObjectAccessor::GetWorldObject(*bot, npcOrGo);

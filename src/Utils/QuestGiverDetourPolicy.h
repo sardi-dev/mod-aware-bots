@@ -27,6 +27,17 @@ constexpr uint32_t BLOCK_MS = 10 * 60 * 1000;
 constexpr std::size_t MAX_BLOCKED = 4;
 // A pick this long after the last one is a new detour to the same giver, not the same walk going on.
 constexpr uint32_t PICK_GAP_MS = 30 * 1000;
+// Detour ticks one hand-in trip may spend on other givers. In a quest hub the per-giver limits still let the detour
+// walk at one giver after another: on 2026-12-06 the "stood still" give-ups had spent 62 to 68 detour ticks (about
+// 3 minutes) without the trip's own walk being called once and without moving.
+constexpr uint32_t MAX_TRIP_DETOUR_TICKS = 20;
+
+// Whether the detour may still take this tick from an active hand-in trip. The trip's own quest ender is always
+// allowed, since handing in there is the trip's goal.
+inline bool TripAllowsDetour(bool tripActive, uint32_t tripTicks, bool giverIsTripEnder)
+{
+    return !tripActive || giverIsTripEnder || tripTicks < MAX_TRIP_DETOUR_TICKS;
+}
 
 struct Blocked
 {

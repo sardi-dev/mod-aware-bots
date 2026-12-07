@@ -397,6 +397,13 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **A hand-in trip no longer loses its time to quest givers in a hub (BT-940)** (2026-12-07)
+  - Summary: `QuestGiverDetourPolicy::TripAllowsDetour` caps the quest-giver detour at 20 ticks per hand-in trip
+    (`MAX_TRIP_DETOUR_TICKS`); after that only the trip's own quest ender may still take the tick, and the trip's
+    walk runs. Test in `tests/test_quest_travel_stalls.cpp`.
+  - Why: the per-giver limits (90 s of walking, 3 empty visits) still let the detour move from one giver to the next
+    in a quest hub. On 2026-12-06 the "stood still" give-ups had spent 62 to 68 detour ticks (about 3 minutes) with
+    the trip's walk never called and the bot not moving (119 of 393 give-ups in 6.4 h were "stood still").
 - **Review round 3: a human invite belongs to the party, the inviter is read from its field and only with the tier switches on (ADR 0037)** (2026-12-06)
   - Summary: `BotLfm`: a player counts as invited only while the invite it holds is this party's own group (`player->GetGroupInvite()` is the leader's group or its pending group); the record is kept as long as that holds, however long the invite stands (no 60 second expiry that left a live invite behind) and dropped once the player joined, declined or holds another group's invite, and the finish branch withdraws only an invite that is the party's own. `PlayerInvolved` no longer takes a time. `AcceptInvitationAction`: the real inviter is looked for only while `OwnerGroupRoles.Enable` or `Lines.Enable` is on; with both off the leader is the inviter exactly as before, so nothing of the old behaviour changes. The inviter is read from its field of the SMSG_GROUP_INVITE payload (`GroupInvitePolicy::ReadInviterName`: the position follows from the guid flags and the name lengths, and the payload length must match) and compared whole with the names of the group's leader and assistants; only a payload of another shape falls back to the longest name found among them. Tests rebuild the core's packet.
   - Why: Verification of round 2: an invite record that expired by time could leave a live invite behind, finish could cancel another group's invite, a byte search could pick a name from another field, and the inviter lookup changed behaviour with both switches off.
