@@ -36,6 +36,8 @@ namespace
             { "ahGearHeldBack", load(c.auctionGearHeldBack) },
             { "ahGearListed", load(c.auctionGearListed) },
             { "ahGearBought", load(c.auctionGearBought) },
+            { "mailEquipScans", load(c.mailEquipScans) },
+            { "emptySlotEquips", load(c.emptySlotEquips) },
             { "errandScans", load(c.gearErrandScans) },
             { "errandNoVendor", load(c.gearErrandNoVendor) },
             { "errandStarted", load(c.gearErrandStarted) },

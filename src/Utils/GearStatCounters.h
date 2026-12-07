@@ -25,6 +25,8 @@ struct Counters
     std::atomic<uint64_t> auctionGearHeldBack{0};     // gear pieces kept from the vendor for the auction house
     std::atomic<uint64_t> auctionGearListed{0};       // armor or weapon listings the bots put on the house
     std::atomic<uint64_t> auctionGearBought{0};       // gear upgrades the bots bought out on the house
+    std::atomic<uint64_t> mailEquipScans{0};          // equip scans requested after taking equippable mail items
+    std::atomic<uint64_t> emptySlotEquips{0};         // successful equips enabled by the empty-slot rule
 
     // Gear errand (GearGapPolicy.h, GearErrand.h).
     std::atomic<uint64_t> gearErrandScans{0};         // a town's vendors were read for an upgrade (rate limited per bot)

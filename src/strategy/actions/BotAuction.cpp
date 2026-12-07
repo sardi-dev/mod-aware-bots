@@ -388,9 +388,19 @@ namespace
 
                     uint32 equipError = 0;
                     uint32 itemCount = 0;
+                    Item* const mailItem = bot->GetMItem(mail->items.front().item_guid);
+                    ItemTemplate const* const proto = mailItem ? mailItem->GetTemplate() : nullptr;
+                    bool const equippable = proto && proto->InventoryType != INVTYPE_NON_EQUIP;
                     MailResponseResult const result = bot->TakeMailItem(id, mail->items.front().item_guid, equipError, itemCount);
                     if (result == MAIL_OK)
                     {
+                        // Taking mail does not send an item push, so request its equip scan here.
+                        if (equippable)
+                            if (PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot))
+                            {
+                                if (botAI->DoSpecificAction("equip upgrades packet action"))
+                                    GearStat::Bump(GearStat::Totals().mailEquipScans);
+                            }
                         if (subject.answer == AuctionMail::ANSWER_WON)
                         {
                             auto it = sActiveBids.find(subject.auctionId);

@@ -410,6 +410,10 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Equip earned gear from auction mail and fill empty hands (BT-944)** (2026-12-07)
+  - Summary: Taking an equippable auction mail item requests the existing equip scan. Empty weapon slots accept items classified for equip even when their score is zero; successful new-rule equips and mail scan requests appear in `[GEARSTAT]`.
+  - Why: Mail takes do not send an item push, and a strict score comparison rejected zero-score weapons for empty hands.
+
 - **Gear gap reads items without a required level from their item level (BT-943)** (2026-12-07)
   - Summary: `GearGapPolicy::EffectiveRequiredLevel` estimates the level of a worn piece with required level 0 from its
     item level along the expansions' item level ranges; `GearGap::Read` uses it for `[GEARSTAT]` (avgLevelGap,

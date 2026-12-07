@@ -42,6 +42,8 @@
 #include "EquipAction.h"
 
 #include "Event.h"
+#include "EquipChoicePolicy.h"
+#include "GearStatCounters.h"
 #include "ItemUsageValue.h"
 #include "Playerbots.h"
 #include "PlayerbotAIConfig.h"
@@ -269,6 +271,12 @@ void EquipAction::EquipItem(Item* item)
             float offHandScore = offHandItem
                 ? calculator.CalculateItem(offHandItem->GetTemplate()->ItemId, offHandItem->GetItemRandomPropertyId()) : 0.0f;
 
+            std::string usageParam = std::to_string(itemId);
+            if (item->GetItemRandomPropertyId())
+                usageParam += "," + std::to_string(item->GetItemRandomPropertyId());
+            ItemUsage const usage = AI_VALUE2(ItemUsage, "item upgrade", usageParam);
+            bool const equipUsage = usage == ITEM_USAGE_EQUIP || usage == ITEM_USAGE_REPLACE || usage == ITEM_USAGE_BAD_EQUIP;
+
             // Determine where this weapon can go
             bool canGoMain = (invType == INVTYPE_WEAPON ||
                               invType == INVTYPE_WEAPONMAINHAND ||
@@ -300,9 +308,8 @@ void EquipAction::EquipItem(Item* item)
                                     (mhProto->InventoryType == INVTYPE_2HWEAPON && mhIsValidTG));
             }
 
-            // Priority 1: Replace main hand if the new weapon is strictly better
-            // and if conditions allow (e.g. no conflicting 2H logic)
-            bool betterThanMH = (newItemScore > mainHandScore);
+            // Fill an empty hand or replace it when the new weapon scores higher.
+            bool betterThanMH = EquipChoicePolicy::ShouldEquip(!mainHandItem, equipUsage, newItemScore, mainHandScore, 1.0f);
             // If a one-handed weapon is better, we can still use it instead of a two-handed weapon
             bool mhConditionOK = (invType != INVTYPE_2HWEAPON ||
                       (isTwoHander && !canTitanGrip) ||
@@ -312,6 +319,9 @@ void EquipAction::EquipItem(Item* item)
             {
                 // Equip new weapon in main hand
                 EquipToSlot(bot, item, EQUIPMENT_SLOT_MAINHAND);
+                if (!mainHandItem && newItemScore <= mainHandScore &&
+                    bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_MAINHAND) == item)
+                    GearStat::Bump(GearStat::Totals().emptySlotEquips);
 
                 // Try moving old main hand weapon to offhand if beneficial
                 if (mainHandItem && mainHandCanGoOff && (!offHandItem || mainHandScore > offHandScore))
@@ -332,10 +342,13 @@ void EquipAction::EquipItem(Item* item)
             }
 
             // Priority 2: If not better than main hand, check if better than offhand
-            else if (canGoOff && newItemScore > offHandScore)
+            else if (canGoOff && EquipChoicePolicy::ShouldEquip(!offHandItem, equipUsage, newItemScore, offHandScore, 1.0f))
             {
                 // Equip in offhand
                 EquipToSlot(bot, item, EQUIPMENT_SLOT_OFFHAND);
+                if (!offHandItem && newItemScore <= offHandScore &&
+                    bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_OFFHAND) == item)
+                    GearStat::Bump(GearStat::Totals().emptySlotEquips);
 
                 std::ostringstream out;
                 out << "Equipping " << itemProto->Name1 << " in offhand";
