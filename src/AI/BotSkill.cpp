@@ -221,8 +221,10 @@ bool BotSkill::MissesInterrupt(Player* bot, Unit* caster)
                                                                     getMSTime(), uint64(reinterpret_cast<uintptr_t>(cast)));
     if (!occurrence)
         return false;
+    // The occurrence numbers start again at every login; the salt keeps a bot from repeating the same misses each session.
+    static uint32 const sessionSalt = getMSTime();
     bool const miss = SkillMistakePolicy::Miss(true, tier, SkillMistakePolicy::Kind::INTERRUPT,
-                                               SkillMistakePolicy::EpisodeKey{bot->GetGUIDLow(), occurrence});
+                                               SkillMistakePolicy::EpisodeKey{bot->GetGUIDLow() ^ sessionSalt, occurrence});
     if (miss)
         SF_LOG_DEBUG("playerbots", "[TIER] %s lets %s's cast of %u go by (occurrence %llu)", bot->GetName().c_str(),
                      caster->GetName().c_str(), cast->GetSpellInfo()->Id, (unsigned long long)occurrence);

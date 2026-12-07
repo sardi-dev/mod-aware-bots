@@ -18,6 +18,9 @@ class InterruptOccurrenceCache
 {
 public:
     static constexpr std::uint32_t EXPIRY_MS = 10000;
+    // A new Spell often reuses the freed one's address, so a cast not seen for this long is a new cast as well (the bots
+    // look at a cast every few hundred milliseconds while it runs; the group interrupt gate forgets after 1.5 s too).
+    static constexpr std::uint32_t NEW_CAST_GAP_MS = 1500;
     static constexpr std::size_t CAPACITY = 8;
 
     explicit InterruptOccurrenceCache(std::uint64_t seed = 0) : sequence(seed) {}
@@ -32,7 +35,7 @@ public:
                 entry = {};
             if (entry.occurrence && entry.caster == caster && entry.spell == spell)
             {
-                if (entry.castId != castId)
+                if (entry.castId != castId || now - entry.lastSeen > NEW_CAST_GAP_MS)
                 {
                     if (++sequence == 0)
                         ++sequence;

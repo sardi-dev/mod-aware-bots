@@ -309,6 +309,7 @@ namespace
                 ids.push_back((*itr)->messageID);
 
         bool itemsStopped = false;
+        bool tookEquippable = false;
         bool moneyStopped = false;
         bool touched = false;
         for (uint32 const id : ids)
@@ -394,13 +395,7 @@ namespace
                     MailResponseResult const result = bot->TakeMailItem(id, mail->items.front().item_guid, equipError, itemCount);
                     if (result == MAIL_OK)
                     {
-                        // Taking mail does not send an item push, so request its equip scan here.
-                        if (equippable)
-                            if (PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot))
-                            {
-                                if (botAI->DoSpecificAction("equip upgrades packet action"))
-                                    GearStat::Bump(GearStat::Totals().mailEquipScans);
-                            }
+                        tookEquippable = tookEquippable || equippable;
                         if (subject.answer == AuctionMail::ANSWER_WON)
                         {
                             auto it = sActiveBids.find(subject.auctionId);
@@ -437,6 +432,12 @@ namespace
                 break;
             }
         }
+
+        // Taking mail sends no item push, so the equip scan is asked for here, once for the whole visit.
+        if (tookEquippable)
+            if (PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot))
+                if (botAI->DoSpecificAction("equip upgrades packet action"))
+                    GearStat::Bump(GearStat::Totals().mailEquipScans);
 
         if (!touched)
             return;

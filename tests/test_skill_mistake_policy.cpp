@@ -60,3 +60,12 @@ TEST(interrupt_occurrence_new_cast_of_the_same_spell_is_a_new_occurrence)
     CHECK(second != 0 && second != first);                 // the next cast is rolled again
     CHECK(cache.Observe(42, 123, 1500, 7002) == second);
 }
+
+TEST(interrupt_occurrence_a_reused_cast_address_after_a_gap_is_a_new_occurrence)
+{
+    SkillMistakePolicy::InterruptOccurrenceCache cache;
+    auto const first = cache.Observe(42, 123, 1000, 7001);
+    CHECK(cache.Observe(42, 123, 1000 + SkillMistakePolicy::InterruptOccurrenceCache::NEW_CAST_GAP_MS, 7001) == first);
+    auto const second = cache.Observe(42, 123, 1000 + 2 * SkillMistakePolicy::InterruptOccurrenceCache::NEW_CAST_GAP_MS + 1, 7001);
+    CHECK(second != 0 && second != first);
+}
