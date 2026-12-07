@@ -54,6 +54,12 @@ namespace BotSkill
 
     // The extra time this bot takes before its next decision, in milliseconds (0 for an expert at the defaults).
     uint32 ExtraReactionMs(Player* bot);
+
+    // ADR 0037 phase 2, step 1 (AiPlayerbot.SkillTiers.Mistakes.Enable, default off): true when this good or casual bot
+    // lets this cast of a monster in a PvE group go by, as a person sometimes does (SkillMistakePolicy.h: good 3 percent,
+    // casual 12 percent of casts, expert never). The same cast gives the same answer to the trigger and the action; the
+    // next cast is rolled again. Solo, PvP and duel interrupts are never missed.
+    bool MissesInterrupt(Player* bot, Unit* caster);
 }
 
 #endif

@@ -31,6 +31,7 @@
 #include "Player.h"
 #include "Playerbots.h"
 #include "PvpConfig.h"
+#include "BotSkill.h"
 #include "PvpInterrupt.h"
 #include "ResurrectPolicy.h"
 #include "ScriptMgr.h"
@@ -518,6 +519,10 @@ bool CastSpellOnEnemyCasterAction::isUseful()
 
     // BT-521: late in the cast, behind the kickers of the group that rank first (a monster is not governed).
     if (!PvpInterruptGlue::Allow(bot, target))
+        return false;
+
+    // ADR 0037 phase 2: the same answer the trigger got for this cast.
+    if (BotSkill::MissesInterrupt(bot, target))
         return false;
 
     uint32 const spellId = AI_VALUE2(uint32, "spell id", spell);

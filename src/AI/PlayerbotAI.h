@@ -28,6 +28,7 @@
 #include "QuestInteractPolicy.h"
 #include "QuestItemSourcePolicy.h"
 #include "QuestRetryPolicy.h"
+#include "InterruptOccurrenceCache.h"
 #include "SkillTierPolicy.h"
 #include "TripSpotBook.h"
 #include "Item.h"
@@ -437,6 +438,8 @@ public:
 
     // The bot's skill tier for the session (BotSkill.cpp reads it once and keeps it here; ADR 0037).
     SkillTierPolicy::Cache& SkillTierCache() { return _skillTierCache; }
+    // ADR 0037 phase 2: one occurrence number per enemy cast, shared by the interrupt trigger and action (BotSkill.cpp).
+    SkillMistakePolicy::InterruptOccurrenceCache& InterruptOccurrences() { return _interruptOccurrences; }
 
     // #173 (AC Bot/PlayerbotAI.h:465-471): per-call security level, defaulted so every existing caller is unchanged.
     bool TellMaster(std::ostringstream& stream, PlayerbotSecurityLevel securityLevel = PLAYERBOT_SECURITY_ALLOW_ALL);
@@ -451,6 +454,7 @@ public:
     bool TellError(std::string const text, PlayerbotSecurityLevel securityLevel = PLAYERBOT_SECURITY_ALLOW_ALL);
 private:
     SkillTierPolicy::Cache _skillTierCache;
+    SkillMistakePolicy::InterruptOccurrenceCache _interruptOccurrences;
     bool strategiesStale = false;
     // BT-813: this bot holds one of the fast walk places (FastWalkBudget.h) and gives it back when its walk ends.
     bool fastWalkHeld = false;

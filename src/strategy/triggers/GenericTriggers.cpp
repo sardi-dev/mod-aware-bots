@@ -535,7 +535,8 @@ bool InterruptSpellTrigger::IsActive()
     Unit* target = GetTarget();
     return target && botAI->IsInterruptableSpellCasting(target, spell) &&
            (!MopDungeon::GroupPveInterrupt(bot, target) || _gate.Allow(bot, target)) &&
-           PvpInterruptGlue::Allow(bot, target);  // BT-521: late in the cast, behind the kickers that rank first
+           PvpInterruptGlue::Allow(bot, target) &&  // BT-521: late in the cast, behind the kickers that rank first
+           !BotSkill::MissesInterrupt(bot, target);  // ADR 0037 phase 2: a good or casual bot sometimes lets one go
 }
 
 bool DeflectSpellTrigger::IsActive()

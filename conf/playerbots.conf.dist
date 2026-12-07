@@ -2692,6 +2692,11 @@ AiPlayerbot.SkillTiers.OwnerGroupRoles.Enable = 1
 # Default: 0
 AiPlayerbot.SkillTiers.Lines.Enable = 0
 
+# ADR 0037 phase 2, step 1: human-like mistakes. With 1, a good bot lets about 3 percent and a casual bot about 12 percent
+# of the casts of monsters in a PvE group go by without its interrupt (expert bots never; each cast is rolled once and the
+# trigger and the action agree; solo, PvP and duel interrupts are never missed). Default: 0 (off).
+AiPlayerbot.SkillTiers.Mistakes.Enable = 0
+
 # Promotion of the skill tiers by real experience (ADR 0037). Off by default. With it on, every random bot is checked once
 # a week (IntervalHours 168; a soak test sets a few hours) by what it has done, never by its level: duels won, battlegrounds and arena matches won, the boss
 # kills the core counts for it (achievement criteria of dungeon and raid bosses), and the dungeon runs it finished. The

@@ -12,7 +12,11 @@
 #include "Random.h"
 #include "RandomPlayerbotMgr.h"
 #include "OwnerGroupRolePolicy.h"
+#include "SkillMistakePolicy.h"
 #include "SkillTierPolicy.h"
+#include "InterruptGate.h"
+#include "Spell.h"
+#include "Timer.h"
 
 #include <algorithm>
 
@@ -22,6 +26,7 @@ namespace
     {
         bool enabled;
         bool ownerGroupRoles;
+        bool mistakes;
         BotSkillMath::Shares shares;
         uint32 minMs[3];
         uint32 maxMs[3];
@@ -40,6 +45,7 @@ namespace
             Settings s;
             s.enabled = sConfigMgr->GetBoolDefault("AiPlayerbot.SkillTiers.Enable", true);
             s.ownerGroupRoles = sConfigMgr->GetBoolDefault("AiPlayerbot.SkillTiers.OwnerGroupRoles.Enable", true);
+            s.mistakes = sConfigMgr->GetBoolDefault("AiPlayerbot.SkillTiers.Mistakes.Enable", false);
             s.shares.expertPercent = std::min(100u, Value("AiPlayerbot.SkillTiers.ExpertPercent", int32(BotSkillMath::DEFAULT_EXPERT_PERCENT)));
             s.shares.goodPercent = std::min(100u - s.shares.expertPercent, Value("AiPlayerbot.SkillTiers.GoodPercent", int32(BotSkillMath::DEFAULT_GOOD_PERCENT)));
             s.minMs[0] = Value("AiPlayerbot.SkillTiers.ExpertDelayMinMs", 0);
@@ -191,4 +197,34 @@ namespace BotSkill
         uint32 const high = Cfg().maxMs[uint32(tier)];
         return high > low ? urand(low, high) : low;
     }
+}
+
+bool BotSkill::MissesInterrupt(Player* bot, Unit* caster)
+{
+    if (!Cfg().enabled || !Cfg().mistakes || !bot || !caster || !HasTier(bot))
+        return false;
+    // Only the generic interrupt of a PvE group: solo bots, battlegrounds, arenas and player casters keep their paths.
+    if (!MopDungeon::GroupPveInterrupt(bot, caster))
+        return false;
+    BotSkillMath::Tier const tier = TierOf(bot);
+    if (tier == BotSkillMath::Tier::EXPERT)
+        return false;
+    PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
+    if (!botAI)
+        return false;
+    Spell const* cast = caster->GetCurrentSpell(CURRENT_GENERIC_SPELL);
+    if (!cast)
+        cast = caster->GetCurrentSpell(CURRENT_CHANNELED_SPELL);
+    if (!cast || !cast->GetSpellInfo())
+        return false;
+    uint64 const occurrence = botAI->InterruptOccurrences().Observe(caster->GetGUID(), cast->GetSpellInfo()->Id,
+                                                                    getMSTime(), uint64(reinterpret_cast<uintptr_t>(cast)));
+    if (!occurrence)
+        return false;
+    bool const miss = SkillMistakePolicy::Miss(true, tier, SkillMistakePolicy::Kind::INTERRUPT,
+                                               SkillMistakePolicy::EpisodeKey{bot->GetGUIDLow(), occurrence});
+    if (miss)
+        SF_LOG_DEBUG("playerbots", "[TIER] %s lets %s's cast of %u go by (occurrence %llu)", bot->GetName().c_str(),
+                     caster->GetName().c_str(), cast->GetSpellInfo()->Id, (unsigned long long)occurrence);
+    return miss;
 }

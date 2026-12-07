@@ -7,6 +7,16 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Skill tier mistakes, step 1: missed interrupts (ADR 0037 phase 2, BT-945)** (2026-12-07)
+  - Summary: `AiPlayerbot.SkillTiers.Mistakes.Enable` (default 0). `src/Utils/SkillMistakePolicy.h` rolls a stable miss
+    per bot and cast (expert 0, good 3, casual 12 percent); `src/Utils/InterruptOccurrenceCache.h`, kept per bot on
+    `PlayerbotAI`, gives one occurrence number per enemy cast (caster, spell and the cast itself), so the interrupt
+    trigger and action agree and the next cast is rolled again. `BotSkill::MissesInterrupt` applies it to the generic
+    PvE group interrupt only (`InterruptSpellTrigger`, `CastSpellOnEnemyCasterAction`); solo, battleground, arena and
+    player casters keep their paths. Debug line `[TIER] ... lets ... go by`. Tests in
+    `tests/test_skill_mistake_policy.cpp`.
+  - Why: the owner's tier decision (ADR 0037): tiers differ by human-like mistakes, not slowness; good stays
+    dependable. The earlier draft stopped because the trigger and the action saw a cast at different times.
 - **Hand-in trips fly between known flight paths (BT-942)** (2026-12-07)
   - Summary: `AiPlayerbot.QuestHandInFlight.Enable` (default 0, with `MinDistance` 800 yd and `MaxWalkToMaster`
     300 yd): when a same-map hand-in trip starts, a trip of 800 yd or more, or one whose walk path is not complete,
