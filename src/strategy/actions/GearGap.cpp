@@ -108,7 +108,8 @@ namespace
         if (Item* item = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
         {
             reading.filled = true;
-            reading.requiredLevel = item->GetTemplate()->RequiredLevel;
+            ItemTemplate const* proto = item->GetTemplate();
+            reading.requiredLevel = GearGapPolicy::EffectiveRequiredLevel(proto->RequiredLevel, proto->ItemLevel);
         }
         return reading;
     }

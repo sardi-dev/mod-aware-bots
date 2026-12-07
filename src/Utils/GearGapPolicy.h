@@ -57,6 +57,31 @@ constexpr bool IsPoorItem(uint32_t botLevel, uint32_t itemRequiredLevel)
     return botLevel >= required + POOR_LEVEL_GAP;
 }
 
+// Many quest rewards and some drops carry no required level (Sylen, a level 60 priest, wore four of them at item level
+// 35 to 52 on 2026-12-06). Counting them as level 1 made [GEARSTAT] report a far larger gap than the bots carry and sent
+// the gear errand after pieces that were fine. Without a required level the level is estimated from the item level,
+// piece by piece along the expansions' item level ranges.
+constexpr uint32_t ClampLevel(int32_t level, int32_t low, int32_t high)
+{
+    return uint32_t(level < low ? low : (level > high ? high : level));
+}
+
+constexpr uint32_t EffectiveRequiredLevel(uint32_t requiredLevel, uint32_t itemLevel)
+{
+    if (requiredLevel)
+        return requiredLevel;
+    int32_t const ilvl = int32_t(itemLevel);
+    if (ilvl <= 65)
+        return ClampLevel(ilvl - 5, 1, 60);
+    if (ilvl <= 115)
+        return ClampLevel(58 + (ilvl - 80) * 12 / 35, 55, 70);
+    if (ilvl <= 200)
+        return ClampLevel(68 + (ilvl - 130) * 12 / 70, 66, 80);
+    if (ilvl <= 350)
+        return ClampLevel(80 + (ilvl - 272) * 5 / 74, 78, 85);
+    return ClampLevel(85 + (ilvl - 364) * 5 / 99, 84, 90);
+}
+
 // One equipment slot as read from the bot.
 struct SlotReading
 {

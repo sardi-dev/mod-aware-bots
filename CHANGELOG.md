@@ -409,6 +409,13 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Gear gap reads items without a required level from their item level (BT-943)** (2026-12-07)
+  - Summary: `GearGapPolicy::EffectiveRequiredLevel` estimates the level of a worn piece with required level 0 from its
+    item level along the expansions' item level ranges; `GearGap::Read` uses it for `[GEARSTAT]` (avgLevelGap,
+    gapSlots) and for the gear errand's very-poor-slot rule. Test in `tests/test_gear_gap_policy.cpp`.
+  - Why: many quest rewards and drops carry no required level and counted as level 1, so `[GEARSTAT]` reported a far
+    larger gap than the bots carry (a level 60 priest bot wore four such pieces at item level 35 to 52) and the errand
+    went after pieces that were fine. Gap readings from this build on are not comparable with earlier lines.
 - **Random placement avoids hostile camps (BT-941)** (2026-12-07)
   - Summary: `AiPlayerbot.PlacementDanger.Enable` (default 0) builds, at the first placement, an index of static
     spawns by map, team and 40 yd cell (`RandomPlayerbotMgr.cpp` `PlacementDangerCells`); a revive, periodic or

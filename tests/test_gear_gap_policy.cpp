@@ -66,3 +66,19 @@ TEST(gear_gap_cooldowns_run_on_wrapping_milliseconds)
     CHECK(!CooldownOver(4294967000u, 100, SCAN_COOLDOWN_MS));
     CHECK(CooldownOver(4294967000u, 4294967000u + SCAN_COOLDOWN_MS, SCAN_COOLDOWN_MS));
 }
+
+TEST(gear_gap_effective_required_level_estimates_items_without_one)
+{
+    using GearGapPolicy::EffectiveRequiredLevel;
+    CHECK(EffectiveRequiredLevel(46, 51) == 46);   // a required level wins
+    CHECK(EffectiveRequiredLevel(0, 1) == 1);
+    CHECK(EffectiveRequiredLevel(0, 35) == 30);    // Berylline Pads
+    CHECK(EffectiveRequiredLevel(0, 52) == 47);    // Faux Warlock Slippers
+    CHECK(EffectiveRequiredLevel(0, 65) == 60);
+    CHECK(EffectiveRequiredLevel(0, 100) == 64);   // Outland greens
+    CHECK(EffectiveRequiredLevel(0, 187) == 77);   // Northrend
+    CHECK(EffectiveRequiredLevel(0, 333) == 84);   // Cataclysm
+    CHECK(EffectiveRequiredLevel(0, 463) == 90);   // Pandaria
+    // A level 60 bot in a level 47 piece is not very poor; the old reading (level 1) said it was.
+    CHECK(!GearGapPolicy::IsPoorItem(60, EffectiveRequiredLevel(0, 52)));
+}
