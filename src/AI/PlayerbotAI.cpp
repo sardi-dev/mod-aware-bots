@@ -1849,7 +1849,31 @@ void PlayerbotAI::UpdateAIInternal([[maybe_unused]] uint32 elapsed, bool minimal
     masterIncomingPacketHandlers.Handle(helper);
     masterOutgoingPacketHandlers.Handle(helper);
 
+    // BT-949: one line for every AI update that takes long enough to delay its map (AiPlayerbot.SlowAiLogMs, 0 = off), with
+    // the slowest trigger check and action, so a hitch can be traced to a decision.
+    // The engine of this tick is kept: DoNextAction can switch engines (combat starts or ends).
+    uint32 const slowAiMs = sPlayerbotAIConfig->slowAiLogMs;
+    Engine* const tickEngine = slowAiMs ? _currentEngine : nullptr;
+    if (tickEngine)
+        tickEngine->ResetSlowestSteps();
+    uint32 const aiStart = slowAiMs ? getMSTime() : 0;
+
     DoNextAction(minimal);
+
+    if (tickEngine)
+    {
+        uint32 const aiMs = getMSTimeDiff(aiStart, getMSTime());
+        if (aiMs >= slowAiMs)
+        {
+            Engine::SlowestStep const& trigger = tickEngine->GetSlowestTrigger();
+            Engine::SlowestStep const& action = tickEngine->GetSlowestAction();
+            SF_LOG_INFO("playerbots", "[SLOWAI] %s %u ms map %u zone %u state %s: slowest action %s (%u ms), slowest trigger %s (%u ms)",
+                        bot->GetName().c_str(), aiMs, bot->GetMapId(), bot->GetZoneId(),
+                        GetState() == BOT_STATE_COMBAT ? "combat" : (GetState() == BOT_STATE_DEAD ? "dead" : "noncombat"),
+                        action.name.empty() ? "-" : action.name.c_str(), action.ms,
+                        trigger.name.empty() ? "-" : trigger.name.c_str(), trigger.ms);
+        }
+    }
 
     if (pmo)
         pmo->finish();

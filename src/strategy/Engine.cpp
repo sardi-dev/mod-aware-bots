@@ -311,7 +311,11 @@ bool Engine::DoNextAction(Unit* unit, uint32 depth, bool minimal)
                 }
 
                 PerformanceMonitorOperation* pmo = sPerformanceMonitor->start(PERF_MON_ACTION, action->getName(), &aiObjectContext->performanceStack);
+                uint32 const actionStart = getMSTime();
                 actionExecuted = ListenAndExecute(action, event);
+                uint32 const actionMs = getMSTimeDiff(actionStart, getMSTime());
+                if (actionMs > slowestAction.ms)
+                    slowestAction = SlowestStep{action->getName(), actionMs};
                 if (pmo)
                     pmo->finish();
 
@@ -622,7 +626,11 @@ void Engine::ProcessTriggers(bool minimal)
             PerformanceMonitorOperation* pmo =
                 sPerformanceMonitor->start(PERF_MON_TRIGGER, trigger->getName(), &aiObjectContext->performanceStack);
             ++defendTriggersChecked;
+            uint32 const triggerStart = getMSTime();
             Event event = trigger->Check();
+            uint32 const triggerMs = getMSTimeDiff(triggerStart, getMSTime());
+            if (triggerMs > slowestTrigger.ms)
+                slowestTrigger = SlowestStep{trigger->getName(), triggerMs};
             if (pmo)
                 pmo->finish();
 

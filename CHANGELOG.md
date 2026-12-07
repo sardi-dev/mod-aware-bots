@@ -7,6 +7,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **[SLOWAI] line for slow bot AI updates (BT-949)** (2026-12-07)
+  - Summary: `AiPlayerbot.SlowAiLogMs` (default 0 = off): the engine times each trigger check and action of a tick and
+    `PlayerbotAI::UpdateAIInternal` logs an update of at least that many ms with the bot, map, zone, state and its slowest
+    trigger and action.
+  - Why: the core's [SLOWTICK] line showed the remaining hitches at 800 bots are single bot AI updates of 100 to 180 ms
+    on one map; the performance monitor cannot be left on and does not say which bot.
 - **Slow core activity for bots no player can see (BT-946, scaling plan stage 2.1)** (2026-12-07)
   - Summary: `AiPlayerbot.SlowInactiveBots.Enable` (default 0), `.IntervalMs` (500), `.Maps` (empty = all). Each full
     activity decision (`PlayerbotAI::AllowActivity`) now sets the bot's core session activity: Full while the bot is

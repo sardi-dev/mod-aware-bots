@@ -194,6 +194,8 @@ public:
     std::vector<uint32> randomBotMaps;
     // BT-946: Slow core activity for bots no rule forces active (SlowInactivePolicy.h).
     bool slowInactiveBotsEnable = false;
+    // BT-949: log an AI update of at least this many ms ([SLOWAI]); 0 = off.
+    uint32 slowAiLogMs = 0;
     uint32 slowInactiveBotsIntervalMs = 500;
     std::vector<uint32> slowInactiveBotsMaps;
     uint32 randomBotTeleLowerLevel, randomBotTeleHigherLevel;

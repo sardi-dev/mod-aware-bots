@@ -1678,6 +1678,10 @@ AiPlayerbot.botActiveAloneSmartScale = 1
 AiPlayerbot.SlowInactiveBots.Enable = 0
 AiPlayerbot.SlowInactiveBots.IntervalMs = 500
 AiPlayerbot.SlowInactiveBots.Maps =
+
+# Log one [SLOWAI] line for every bot AI update that takes at least this many milliseconds, with the bot, its map and
+# state, and its slowest trigger check and action (BT-949). Default: 0 (off).
+AiPlayerbot.SlowAiLogMs = 0
 AiPlayerbot.botActiveAloneSmartScaleDiffLimitfloor = 50
 AiPlayerbot.botActiveAloneSmartScaleDiffLimitCeiling = 200
 AiPlayerbot.botActiveAloneSmartScaleWhenMinLevel = 1

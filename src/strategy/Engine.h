@@ -82,6 +82,16 @@ public:
     void ChangeStrategy(std::string const names);
     std::string const GetLastAction() { return lastAction; }
 
+    // BT-949: the slowest trigger check and action of the current tick, for the [SLOWAI] line (PlayerbotAI::UpdateAIInternal).
+    struct SlowestStep
+    {
+        std::string name;
+        uint32 ms = 0;
+    };
+    void ResetSlowestSteps() { slowestTrigger = SlowestStep(); slowestAction = SlowestStep(); }
+    SlowestStep const& GetSlowestTrigger() const { return slowestTrigger; }
+    SlowestStep const& GetSlowestAction() const { return slowestAction; }
+
     virtual bool DoNextAction(Unit*, uint32 depth = 0, bool minimal = false);
     ActionResult ExecuteAction(std::string const name, Event event = Event(), std::string const qualifier = "");
 
@@ -119,6 +129,8 @@ protected:
     std::map<std::string, Strategy*> strategies;
     float lastRelevance;
     std::string lastAction;
+    SlowestStep slowestTrigger;
+    SlowestStep slowestAction;
     uint32 strategyTypeMask;
     bool hasTargetExclusions = false;  // AC Engine.h:119
     NamedObjectFactoryList<ActionNode> actionNodeFactories;  // #72: AC Engine.h:120 (merged in Init)
