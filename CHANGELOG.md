@@ -444,6 +444,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
     on a grid that is loaded anyway. The train cost walks only the trainers instead of every creature template.
   - Why: at 800 bots every slow AI update ([SLOWAI], 50 to 200 ms) was the status pick, and the profile showed it
     creating the map, vmap and navmesh tiles of far grids just to read a zone or a water level.
+- **Hand-in trips give up early only near the ender (BT-950)** (2026-12-07)
+  - Summary: `SelectHandInFlight` treats a missing path like an incomplete one: only within 300 yd does it mean the
+    ender cannot be walked to; farther away the trip flies if it can and otherwise takes the long walk as before.
+  - Why: the path finder's search runs out on long distances; on 2026-12-07 589 of 608 "gives up early" lines at 800
+    bots were 300 yd or more away, so bots dropped completed quests the long walk could still reach.
 - **Random bot manager timing measures the call (BT-947)** (2026-12-07)
   - Summary: The `RandomPlayerbotMgr::UpdateAIInternal` timer now covers the function scope; the nested bot processing
     sample has its own name.
