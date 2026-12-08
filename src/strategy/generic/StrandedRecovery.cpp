@@ -19,10 +19,13 @@
 #include "NewRpgRoamTransport.h"
 #include "Player.h"
 #include "PlayerbotAI.h"
+#include "RandomPlayerbotMgr.h"
 #include "Playerbots.h"
 #include "ScriptMgr.h"
 #include "Spell.h"
 #include "SpellInfo.h"
+#include "SpellMgr.h"
+#include "StartEnclosurePolicy.h"
 #include "StrandedPolicy.h"
 #include "Timer.h"
 #include "WorldPosition.h"
@@ -215,6 +218,24 @@ bool HearthReady(PlayerbotAI* botAI, Player* bot)
            bot->GetExactDist2d(home.GetPositionX(), home.GetPositionY()) >= HEARTH_USELESS_YARDS;
 }
 
+// BT-952: how near a real player may stand to the exit target before the bot waits; the range BotSeenByRealPlayer uses.
+constexpr float ARRIVAL_SEEN_YARDS = 100.0f;
+
+// A real player within `yards` of a point on the bot's own map, from the same list as BotSeenByRealPlayer.
+bool RealPlayerNear(Player* bot, uint32 mapId, float x, float y, float yards)
+{
+    if (mapId != bot->GetMapId())
+        return false;
+    for (Player* player : sRandomPlayerbotMgr->GetPlayers())
+    {
+        if (!player || player->GetMap() != bot->GetMap() || (player->IsGameMaster() && !player->isGMVisible()))
+            continue;
+        if (player->GetExactDist2d(x, y) <= yards)
+            return true;
+    }
+    return false;
+}
+
 void LogStrandedStep(PlayerbotAI* botAI, Player* bot, uint32 polygons, char const* step)
 {
     uint32 const clock = botAI->GetQuestClockMs();
@@ -269,6 +290,8 @@ bool StrandedRecoveryAction::Execute(Event /*event*/)
         case StrandedPolicy::Step::Hearth:
             return CastHearthstone();
         case StrandedPolicy::Step::NoHearth:
+            if (LeaveStartEnclosure())
+                return true;
             if (StrandedPolicy::NoteNoHearth(state, clock))
                 LogStrandedStep(botAI, bot, state.polygons,
                         "no Hearthstone ready (none, on cooldown or bound here), left to the unseen-only teleport rules");
@@ -277,6 +300,31 @@ bool StrandedRecoveryAction::Execute(Event /*event*/)
             break;
     }
     return false;
+}
+
+// BT-952: a bot stuck in a start area that is closed on foot (the gnome start in Gnomeregan) with no Hearthstone out
+// leaves the way a player does, by the start quests' exit teleport, while no real player sees it leave or arrive.
+bool StrandedRecoveryAction::LeaveStartEnclosure()
+{
+    if (BotSeenByRealPlayer(bot) || !bot->IsAlive() || bot->IsInCombat() || bot->IsBeingTeleported())
+        return false;
+    uint32 const exitSpell =
+        StartEnclosurePolicy::ExitSpellAt(bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
+    if (!exitSpell)
+        return false;
+    SpellTargetPosition const* exit = sSpellMgr->GetSpellTargetPosition(exitSpell, EFFECT_0);
+    if (!exit || RealPlayerNear(bot, exit->target_mapId, exit->target_X, exit->target_Y, ARRIVAL_SEEN_YARDS))
+        return false;
+    uint32 const polygons = botAI->stranded.polygons;
+    if (!bot->TeleportTo(exit->target_mapId, exit->target_X, exit->target_Y, exit->target_Z, exit->target_Orientation))
+    {
+        LogStrandedStep(botAI, bot, polygons, "the exit teleport of the closed start area was refused");
+        return false;
+    }
+    LogStrandedStep(botAI, bot, polygons, "leaves the closed start area by its exit teleport, unseen");
+    // The episode ends here: the next read starts a new one, so a second teleport cannot follow before it.
+    botAI->stranded = StrandedPolicy::State{};
+    return true;
 }
 
 bool StrandedRecoveryAction::GetOut()

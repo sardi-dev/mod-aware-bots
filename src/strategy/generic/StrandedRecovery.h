@@ -31,6 +31,7 @@ public:
 private:
     bool GetOut();
     bool CastHearthstone();
+    bool LeaveStartEnclosure();
 };
 
 #endif

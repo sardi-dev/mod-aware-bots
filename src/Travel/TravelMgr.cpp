@@ -18,6 +18,8 @@
 #include "DBCStructure.h"
 #include "DestinationAreaPolicy.h"
 #include "SpreadCensus.h"
+#include "SpellMgr.h"
+#include "StartEnclosurePolicy.h"
 #include "TerrainZones.h"
 #include "Field.h"
 #include "IVMapManager.h"
@@ -1067,7 +1069,23 @@ void TravelMgr::PrepareDestinationCache()
             if (!info)
                 continue;
 
-            WorldLocation pos(info->mapId, info->positionX, info->positionY, info->positionZ, info->orientation);
+            // BT-952: a start area that is closed on foot (the gnome start under Dun Morogh) offers its way out instead,
+            // the target of the teleport its start quests give, so no level 1 bot is sent into it.
+            SpellTargetPosition const* exit = nullptr;
+            if (uint32 const exitSpell = StartEnclosurePolicy::ExitSpellForStart(info->mapId, info->areaId))
+            {
+                exit = sSpellMgr->GetSpellTargetPosition(exitSpell, EFFECT_0);
+                if (!exit)
+                {
+                    SF_LOG_ERROR("playerbots", ">> Travel destination cache: no target position for spell %u, the closed "
+                                               "start of race %u is left out of the level 1 to 5 hubs", exitSpell, race);
+                    break;
+                }
+            }
+            WorldLocation const pos = exit ? WorldLocation(exit->target_mapId, exit->target_X, exit->target_Y,
+                                                           exit->target_Z, exit->target_Orientation)
+                                           : WorldLocation(info->mapId, info->positionX, info->positionY,
+                                                           info->positionZ, info->orientation);
 
             for (int32 level = 1; level <= 5; ++level)
             {

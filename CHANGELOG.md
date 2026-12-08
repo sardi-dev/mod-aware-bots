@@ -438,6 +438,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Level 1 bots no longer sent into the gnome start enclosure (BT-952)** (2026-12-08)
+  - Summary: the level 1 to 5 camp and teleport hubs use the target of the start area's exit teleport ("Teleport to
+    Surface", New Tinkertown) instead of the gnome start position, and a bot stuck in that area with no Hearthstone out
+    takes the same teleport while no real player sees it.
+  - Why: the gnome start in Gnomeregan joins nothing on foot; 4,455 "[UNSTUCK] ... closed pocket of 521 polygons" lines
+    from 2026-11-22 to 2026-12-07 came from bots sent there by the hubs or created there.
 - **No grid loads for far zone and water checks (BT-951)** (2026-12-08)
   - Summary: the grind pick reads each cell's zone and water from the travel cache, filled from the terrain files at
     startup; quest giver, camp and hand-in picks use the new shared `TerrainZones` reader. Both keep the exact lookups
