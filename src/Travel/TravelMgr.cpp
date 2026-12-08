@@ -18,6 +18,7 @@
 #include "DBCStructure.h"
 #include "DestinationAreaPolicy.h"
 #include "SpreadCensus.h"
+#include "TerrainZones.h"
 #include "Field.h"
 #include "IVMapManager.h"
 #include "GameObjectData.h"
@@ -215,66 +216,62 @@ namespace
     // index (GridMap::getArea), same fallback to MapEntry::linked_zone. The flight-master / innkeeper arm
     // keeps the exact Map::GetAreaId because its zone id picks the hub bracket (Undercity, Dalaran and
     // other WMO cities would resolve to the zone outside the WMO).
-    class TerrainAreaCache
+    // BT-951: the reader lives on as TerrainZones (TerrainZones.h), shared with the bots' status picks.
+
+    // BT-951: the zone and the water of every grind cell, read once at startup from the terrain files so the bots'
+    // grind pick never creates a grid to ask (see TerrainZones.h). The water test is Map::IsInWater's terrain half
+    // (GridMap::getLiquidStatus, in or under water) at the cell's lattice point, the point the pick tested before; the
+    // vmap half (liquid inside models) is left out, as the cell's height is already rounded to 50 yd.
+    struct CellTerrain
     {
-    public:
-        uint32 GetAreaId(uint32 mapId, float x, float y)
+        uint32 zoneId = 0;
+        bool inWater = false;
+    };
+
+    using CellKey = std::tuple<uint16, int32, int32, int32>;
+
+    std::map<CellKey, CellTerrain> ReadCellTerrain(std::map<CellKey, std::pair<uint32, uint32>> const& cells)
+    {
+        // Grouped by terrain file, so each .map file is read once and only one is held at a time.
+        std::map<std::tuple<uint16, uint32, uint32>, std::vector<CellKey>> byGrid;
+        for (auto const& [key, cell] : cells)
         {
-            uint32 areaId = 0;  // an area flag until the lookup at the end
-            // Map::GetGrid refuses out-of-world coordinates (#105/#435) -> gridAreaId stays 0.
+            if (cell.second < 2)
+                continue;
+            float const x = float(std::get<1>(key)) * 50.0f;
+            float const y = float(std::get<2>(key)) * 50.0f;
+            uint32 gx = 0, gy = 0;
             if (Skyfire::IsValidMapCoord(x, y))
             {
                 GridCoord const p = Skyfire::ComputeGridCoord(x, y);
-                uint32 const gx = (MAX_NUMBER_OF_GRIDS - 1) - p.x_coord;   // Map::GetGrid file indices
-                uint32 const gy = (MAX_NUMBER_OF_GRIDS - 1) - p.y_coord;
-                std::array<uint16, 256> const& areas = Grid(mapId, gx, gy);
-
-                // GridMap::getArea's chunk index, verbatim.
-                float const fx = 16 * (32 - x / SIZE_OF_GRIDS);
-                float const fy = 16 * (32 - y / SIZE_OF_GRIDS);
-                int const lx = int(fx) & 15;
-                int const ly = int(fy) & 15;
-                areaId = areas[lx * 16 + ly];
+                gx = (MAX_NUMBER_OF_GRIDS - 1) - p.x_coord;
+                gy = (MAX_NUMBER_OF_GRIDS - 1) - p.y_coord;
             }
-
-            // The grid holds area flags (AreaTableEntry::m_AreaBit); a flag of 0 falls back to the map's own area, as
-            // Map::GetAreaId does through GetAreaEntryByAreaFlagAndMap (MapEntry::linked_zone).
-            return Map::GetAreaIdByAreaFlag(uint16(areaId), mapId);
+            byGrid[std::make_tuple(std::get<0>(key), gx, gy)].push_back(key);
         }
 
-    private:
-        std::array<uint16, 256> const& Grid(uint32 mapId, uint32 gx, uint32 gy)
+        std::map<CellKey, CellTerrain> result;
+        for (auto const& [grid, keys] : byGrid)
         {
-            uint64 const key = (uint64(mapId) << 16) | (uint64(gx) << 8) | uint64(gy);
-            auto itr = _grids.find(key);
-            if (itr != _grids.end())
-                return itr->second;
-
-            std::array<uint16, 256>& areas = _grids[key];
-            areas.fill(0);
-
-            // Map::LoadMap's file name. A missing file loads as an empty GridMap (getArea -> 0), as in the core.
             char path[1024];
-            snprintf(path, sizeof(path), "%smaps/%04u_%02u_%02u.map", sWorld->GetDataPath().c_str(), mapId, gx, gy);
+            snprintf(path, sizeof(path), "%smaps/%04u_%02u_%02u.map", sWorld->GetDataPath().c_str(),
+                     uint32(std::get<0>(grid)), std::get<1>(grid), std::get<2>(grid));
             GridMap gridMap;
-            if (gridMap.loadData(path))
+            bool const loaded = gridMap.loadData(path);
+            for (CellKey const& key : keys)
             {
-                // Sample each 16x16 chunk at its centre through GridMap::getArea, so the stored table is exactly
-                // what getArea returns for any point of that chunk: fx = 16 * gx + lx + 0.5 inverts its formula.
-                for (uint32 lx = 0; lx < 16; ++lx)
-                    for (uint32 ly = 0; ly < 16; ++ly)
-                    {
-                        float const x = (32.0f - (float(gx) + (float(lx) + 0.5f) / 16.0f)) * SIZE_OF_GRIDS;
-                        float const y = (32.0f - (float(gy) + (float(ly) + 0.5f) / 16.0f)) * SIZE_OF_GRIDS;
-                        areas[lx * 16 + ly] = gridMap.getArea(x, y);
-                    }
+                float const x = float(std::get<1>(key)) * 50.0f;
+                float const y = float(std::get<2>(key)) * 50.0f;
+                float const z = float(std::get<3>(key)) * 50.0f;
+                CellTerrain& terrain = result[key];
+                terrain.zoneId = sTerrainZones.ZoneId(std::get<0>(key), x, y);
+                if (loaded && Skyfire::IsValidMapCoord(x, y))
+                    terrain.inWater = gridMap.getLiquidStatus(x, y, z, MAP_ALL_LIQUIDS) &
+                                      (LIQUID_MAP_IN_WATER | LIQUID_MAP_UNDER_WATER);
             }
-            // ~GridMap frees the height/liquid/area buffers here; only the 512-byte table is kept.
-            return areas;
         }
-
-        std::unordered_map<uint64, std::array<uint16, 256>> _grids;
-    };
+        return result;
+    }
 
     // BT-823: the area of a flight master or innkeeper spawn without creating its grid.
     //
@@ -695,7 +692,6 @@ void TravelMgr::PrepareDestinationCache()
     // creatureSpawnsByTemplate after the loop (AC :4831-4848).
     std::map<uint32, std::map<uint32, std::vector<WorldLocation>>> tempCreatureCache;
     // #703: terrain-only area ids for the CREATURES arm (see TerrainAreaCache); freed when this function returns.
-    TerrainAreaCache terrainAreas;
     // BT-823: the areas of the flight master and innkeeper spawns, read from the terrain file and the vmap tile only.
     QuickAreaIndex quickAreas;
     BuildQuickAreas(quickAreas);
@@ -734,9 +730,9 @@ void TravelMgr::PrepareDestinationCache()
             if (!map)
                 continue;
 
-            // #703: AC calls map->GetAreaId here (AC :4670), which loads the grid's map+vmap+mmap; see TerrainAreaCache.
+            // #703: AC calls map->GetAreaId here (AC :4670), which loads the grid's map+vmap+mmap; see TerrainZones.h.
             AreaTableEntry const* area = GetAreaEntryByAreaID(
-                terrainAreas.GetAreaId(creatureData.mapid, creatureData.posX, creatureData.posY));
+                sTerrainZones.AreaId(creatureData.mapid, creatureData.posX, creatureData.posY));
             if (!area)
                 continue;
 
@@ -993,8 +989,10 @@ void TravelMgr::PrepareDestinationCache()
     // (snapped to the 50-yd lattice, z included) is offered to every bot level in
     // [level - randomBotTeleLowerLevel, level + randomBotTeleHigherLevel], clamped to [1, maxLevel].
     uint32 cells = 0;
+    uint32 waterCells = 0;
     std::map<uint16, uint32> cellsPerMap;
     std::map<uint16, uint32> level90CellsPerMap;
+    std::map<CellKey, CellTerrain> const terrain = ReadCellTerrain(tempLocsCache);
     for (auto const& [key, cell] : tempLocsCache)
     {
         if (cell.second < 2)
@@ -1003,6 +1001,13 @@ void TravelMgr::PrepareDestinationCache()
         CreatureTemplate const* creatureTemplate = sObjectMgr->GetCreatureTemplate(cell.first);
         if (!creatureTemplate)
             continue;
+
+        // BT-951: the grind pick tested every candidate with Map::GetZoneId and Map::IsInWater (#707: the Tanaris sea
+        // floor), which created the grid of each; the terrain answers are read once here and kept beside the cell. The
+        // cell itself stays in the cache: the teleport pool reads it too and runs its own water test.
+        CellTerrain const& cellTerrain = terrain.at(key);
+        if (cellTerrain.inWater)
+            ++waterCells;
 
         ++cells;
         uint16 const cellMapId = std::get<0>(key);
@@ -1024,6 +1029,7 @@ void TravelMgr::PrepareDestinationCache()
 
             locsPerLevelCache[uint8(l)].push_back(WorldLocation(cellMapId,
                 float(std::get<1>(key)) * 50.0f, float(std::get<2>(key)) * 50.0f, float(std::get<3>(key)) * 50.0f));
+            locTerrainPerLevelCache[uint8(l)].push_back({cellTerrain.zoneId, cellTerrain.inWater});
         }
     }
 
@@ -1075,9 +1081,9 @@ void TravelMgr::PrepareDestinationCache()
     }
 
     SF_LOG_INFO("playerbots", ">> Travel destination cache: %u flight masters, %u innkeepers, %u bankers, "
-                              "%u grind cells across %u maps (%u level %u)",
+                              "%u grind cells across %u maps (%u level %u), %u in water",
                 flightMasters, innkeepers, bankers, cells, uint32(cellsPerMap.size()),
-                uint32(GetLocsPerLevelCache(uint8(maxLevel)).size()), maxLevel);
+                uint32(GetLocsPerLevelCache(uint8(maxLevel)).size()), maxLevel, waterCells);
     for (auto const& [cellMapId, mapCells] : cellsPerMap)
     {
         SF_LOG_INFO("playerbots", ">> Travel destination cache: map %u: %u grind cells (%u valid at level %u)",
@@ -1336,6 +1342,13 @@ std::vector<WorldLocation> const& TravelMgr::GetLocsPerLevelCache(uint8 level) c
     // find(), not AC's operator[]: this is read concurrently from map threads and must never insert.
     auto itr = locsPerLevelCache.find(level);
     return itr != locsPerLevelCache.end() ? itr->second : _emptyHubs;
+}
+
+std::vector<TravelMgr::LocTerrain> const& TravelMgr::GetLocTerrainPerLevelCache(uint8 level) const
+{
+    static std::vector<LocTerrain> const none;
+    auto itr = locTerrainPerLevelCache.find(level);
+    return itr != locTerrainPerLevelCache.end() ? itr->second : none;
 }
 
 // #268 S4. AC TravelMgr.h:879 / TravelMgr.cpp:4480-4488. AC returns by value; the fork returns a

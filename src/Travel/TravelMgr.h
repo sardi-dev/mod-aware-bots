@@ -585,6 +585,14 @@ public:
 
     /// AC TravelMgr::GetLocsPerLevelCache: 50-yd grind cells for a bot of `level` (issue #61).
     std::vector<WorldLocation> const& GetLocsPerLevelCache(uint8 level) const;
+    /// BT-951: the zone and the water of each GetLocsPerLevelCache entry, same index, read from the terrain files at
+    /// startup (no WMO areas or model water: TerrainZones.h).
+    struct LocTerrain
+    {
+        uint32 zoneId;
+        bool inWater;
+    };
+    std::vector<LocTerrain> const& GetLocTerrainPerLevelCache(uint8 level) const;
 
     // ---- #268 slice S4 - city / banker + teleport locations ------------------------------
     //
@@ -784,6 +792,7 @@ private:
     std::map<uint8, std::vector<BankerLocation>> bankerLocsPerLevelCache;
     std::unordered_map<uint32, WorldLocation> bankerEntryToLocation;
     std::map<uint8, std::vector<WorldLocation>> locsPerLevelCache;
+    std::map<uint8, std::vector<LocTerrain>> locTerrainPerLevelCache;
     // #268 S8. AC TravelMgr.h:1002. #611: now filled in PrepareDestinationCache from tempCreatureCache (AC .cpp:4648,
     // :4694, :4831-4848). Nothing reads it in AC either.
     std::unordered_map<uint32, std::vector<WorldLocation>> creatureSpawnsByTemplate;

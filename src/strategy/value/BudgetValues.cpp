@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <unordered_set>
+#include <vector>
 
 uint32 MaxGearRepairCostValue::Calculate()
 {
@@ -112,6 +113,29 @@ uint32 RepairCostValue::Calculate()
 // TrainerSpellData::spellList, a TrainerSpellMap = unordered_map<spellid, TrainerSpell>
 // (Creature.h:223-234), fetched with sObjectMgr->GetNpcTrainerSpells(entry)
 // (Globals/ObjectMgr.h:1640). The three differences are all noted inline.
+namespace
+{
+    // BT-951: the trainers, in the order the per-bot sweep visited them. The sweep walked every creature template (tens
+    // of thousands) for each bot once a minute; at 800 bots it showed up under the slow AI updates (the route planner
+    // reads "free money for", which reads this). Templates do not change at run time, so the trainer-flagged entries are
+    // gathered once; their spell lists and trainer type are still read on every sweep (.reload npc_trainer rebuilds them).
+    std::vector<uint32> const& TrainerEntries()
+    {
+        static std::vector<uint32> const entries = []
+        {
+            std::vector<uint32> list;
+            // NPCFLAG_TRAINER lives in CreatureTemplate::npcflag (Entities/Creature/CreatureData.h:172), same field AC
+            // iterates.
+            CreatureTemplateContainer const* ctc = sObjectMgr->GetCreatureTemplates();
+            for (CreatureTemplateContainer::const_iterator itr = ctc->begin(); itr != ctc->end(); ++itr)
+                if (itr->second.npcflag & UNIT_NPC_FLAG_TRAINER)
+                    list.push_back(itr->first);
+            return list;
+        }();
+        return entries;
+    }
+}
+
 uint32 TrainCostValue::Calculate()
 {
     uint32 totalCost = 0;
@@ -120,30 +144,22 @@ uint32 TrainCostValue::Calculate()
 
     // AC's Trainer::Type::Class == 0 (AC src/server/game/Entities/Creature/Trainer.h:33); the same
     // numbering is carried by TrainerSpellData::trainerType on this core, exactly as
-    // TrainerAction.cpp:162-164 records. NPCFLAG_TRAINER lives in CreatureTemplate::npcflag
-    // (Entities/Creature/CreatureData.h:172), same field AC iterates.
+    // TrainerAction.cpp:162-164 records.
     uint32 const classTrainer = 0;
 
-    CreatureTemplateContainer const* ctc = sObjectMgr->GetCreatureTemplates();
-    for (CreatureTemplateContainer::const_iterator itr = ctc->begin(); itr != ctc->end(); ++itr)
+    for (uint32 entry : TrainerEntries())
     {
-        if (!(itr->second.npcflag & UNIT_NPC_FLAG_TRAINER))
-            continue;
-
-        TrainerSpellData const* trainer = sObjectMgr->GetNpcTrainerSpells(itr->first);
-        if (!trainer)
+        TrainerSpellData const* trainer = sObjectMgr->GetNpcTrainerSpells(entry);
+        if (!trainer || trainer->trainerType != classTrainer)
             continue;
 
         // AC's `trainer->GetTrainerType() != Trainer::Type::Class || !trainer->IsTrainerValidForPlayer(bot)`.
         // IsTrainerValidForPlayer() has no counterpart on this core; TrainerAction.cpp:216-227
         // establishes GetTrainerSpellState(...) == TRAINER_SPELL_GREEN as this fork's equivalent of
         // AC's CanTeachSpell/IsTrainerSpellAllowedForBot pair.
-        if (trainer->trainerType != classTrainer)
-            continue;
-
         // AC walks trainer->GetSpells() and re-looks-up each SpellId via GetSpell(); the map is
-        // already keyed by spell id and yields the TrainerSpell directly, so one iteration replaces
-        // both (same shape as the sweep at BotFactory.cpp:511). Iteration order is unordered, as in AC.
+        // already keyed by spell id and yields the TrainerSpell directly (same shape as the sweep at
+        // BotFactory.cpp:511). Iteration order is unordered, as in AC.
         for (TrainerSpellMap::const_iterator spell = trainer->spellList.begin(); spell != trainer->spellList.end();
              ++spell)
         {

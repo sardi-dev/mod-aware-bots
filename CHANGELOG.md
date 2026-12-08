@@ -438,6 +438,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **No grid loads for far zone and water checks (BT-951)** (2026-12-08)
+  - Summary: the grind pick reads each cell's zone and water from the travel cache, filled from the terrain files at
+    startup; quest giver, camp and hand-in picks use the new shared `TerrainZones` reader. Both keep the exact lookups
+    on a grid that is loaded anyway. The train cost walks only the trainers instead of every creature template.
+  - Why: at 800 bots every slow AI update ([SLOWAI], 50 to 200 ms) was the status pick, and the profile showed it
+    creating the map, vmap and navmesh tiles of far grids just to read a zone or a water level.
 - **Random bot manager timing measures the call (BT-947)** (2026-12-07)
   - Summary: The `RandomPlayerbotMgr::UpdateAIInternal` timer now covers the function scope; the nested bot processing
     sample has its own name.

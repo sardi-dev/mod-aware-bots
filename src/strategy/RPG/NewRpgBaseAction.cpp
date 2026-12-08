@@ -41,6 +41,7 @@
 #include "QuestGiverDetourPolicy.h"
 #include "SpreadCensus.h"  // BT-824: grind and camp picks lean toward grids other players stand in
 #include "StaleMovePolicy.h"
+#include "TerrainZones.h"  // BT-951
 #include "NewRpgSpawnIndex.h"
 #include "Map.h"
 #include "MoveSpline.h"
@@ -1988,26 +1989,28 @@ WorldPosition NewRpgBaseAction::SelectRandomGrindPos(Player* bot)
             inCity = true;
     }
 
-    for (auto& loc : locs)
+    // BT-951: Map::GetZoneId and Map::IsInWater created the grid of every candidate, 50 to 200 ms per pick at 800 bots.
+    // On a grid that is loaded anyway the exact lookups stay; on any other the terrain answers of the cache decide.
+    std::vector<TravelMgr::LocTerrain> const& terrain = sTravelMgr.GetLocTerrainPerLevelCache(bot->getLevel());
+    uint32 const botZone = bot->GetZoneId();
+    Map* const map = bot->GetMap();
+    for (size_t i = 0; i < locs.size(); ++i)
     {
+        WorldLocation const& loc = locs[i];
         if (bot->GetMapId() != loc.GetMapId())
             continue;
 
         if (bot->GetExactDist(&loc) > 2500.0f)
             continue;
 
-        if (!inCity && bot->GetMap()->GetZoneId(loc.GetPositionX(), loc.GetPositionY(),
-                                                loc.GetPositionZ()) != bot->GetZoneId())
+        float const x = loc.GetPositionX(), y = loc.GetPositionY(), z = loc.GetPositionZ();
+        bool const exact = i >= terrain.size() || map->IsGridLoaded(x, y);
+        if (!inCity && (exact ? map->GetZoneId(x, y, z) : terrain[i].zoneId) != botZone)
             continue;
 
-        // #707, MoP-only divergence (Cataclysm content): AC's grind-cell pick (Ai/World/Rpg/Action/NewRpgBaseAction.cpp
-        // SelectRandomGrindPos) has no liquid check because 3.3.5 has no seabed mob camps. Cataclysm added them (Tanaris
-        // sunken ships, Vashj'ir): "select random grind pos Map:1 X:-6050 Y:-3750 Z:-50" sent Talaster to the sea floor,
-        // where it fought Southsea Treasure Hunters it could never reach for the rest of the owner session (3628 Judgment
-        // casts failing OUT_OF_RANGE). The filter is AC's own one for the same cache in RandomTeleportByLocations
-        // (Bot/RandomPlayerbotMgr.cpp:1692 `if (map->IsInWater(...)) continue;`; this fork's copy is
-        // RandomPlayerbotMgr.cpp:604).
-        if (bot->GetMap()->IsInWater(loc.GetPositionX(), loc.GetPositionY(), loc.GetPositionZ()))
+        // #707 (Cataclysm sea-floor camps, the Tanaris sunken ships): AC's RandomTeleportByLocations filter
+        // (Bot/RandomPlayerbotMgr.cpp:1692 `if (map->IsInWater(...)) continue;`).
+        if (exact ? map->IsInWater(x, y, z) : terrain[i].inWater)
             continue;
 
         if (bot->GetExactDist(&loc) < hiRange)
@@ -2089,8 +2092,9 @@ WorldPosition NewRpgBaseAction::SelectRandomCampPos(Player* bot)
         if (bot->GetExactDist(&loc) < 50.0f)
             continue;
 
-        if (!inCity && bot->GetMap()->GetZoneId(loc.GetPositionX(), loc.GetPositionY(),
-                                                loc.GetPositionZ()) != bot->GetZoneId())
+        // BT-951: no grid is created for a hub nobody stands near (TerrainZones.h).
+        if (!inCity && sTerrainZones.ZoneIdAt(bot->GetMap(), loc.GetPositionX(), loc.GetPositionY(),
+                                              loc.GetPositionZ()) != bot->GetZoneId())
             continue;
 
         prepared_locs.push_back(loc);
@@ -2342,7 +2346,7 @@ bool Search(Player* bot, std::unordered_map<uint64, uint32> const& targeted, Can
         {
             if (++zoneLookups > MAX_ZONE_LOOKUPS)
                 break;
-            if (bot->GetMap()->GetZoneId(spawn.x, spawn.y, spawn.z) != botZone)
+            if (sTerrainZones.ZoneIdAt(bot->GetMap(), spawn.x, spawn.y, spawn.z) != botZone)
                 continue;
         }
 
@@ -2392,7 +2396,8 @@ bool Find(Player* bot, CanTake const& canTake, Pick& out)
     if (!found && Search(bot, targeted, canTake, out, false))
     {
         found = true;
-        uint32 const zone = bot->GetMap()->GetZoneId(out.pos.GetPositionX(), out.pos.GetPositionY(), out.pos.GetPositionZ());
+        uint32 const zone = sTerrainZones.ZoneIdAt(bot->GetMap(), out.pos.GetPositionX(), out.pos.GetPositionY(),
+                                                   out.pos.GetPositionZ());
         if (zone != bot->GetZoneId())
             out.nextZone = zone;
     }
@@ -3179,7 +3184,7 @@ bool NewRpgBaseAction::StartQuestHandInTrip()
     if (chosen.gearReward)
         GearStat::Bump(GearStat::Totals().handInGearRewardPicks);
     Quest const* quest = sObjectMgr->GetQuestTemplate(chosen.questId);
-    uint32 const zone = bot->GetMap()->GetZoneId(chosen.spawn.x, chosen.spawn.y, chosen.spawn.z);
+    uint32 const zone = sTerrainZones.ZoneIdAt(bot->GetMap(), chosen.spawn.x, chosen.spawn.y, chosen.spawn.z);
     trip = QuestHandInPolicy::Start(chosen, zone, now);
     NoteTripStart(trip);
     SF_LOG_INFO("playerbots", "[QUEST] %s travels to %s (%s) to hand in %u %s, %.0f yd away",
