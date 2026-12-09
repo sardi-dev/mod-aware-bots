@@ -646,7 +646,9 @@ void RandomPlayerbotFactory::CreateRandomBots()
 
         // PORT: SkyFire requires a unique email shape for every account (LoA passes ""). The reserved .invalid domain
         // never routes anywhere; the random password above still guards the login.
-        AccountOpResult res = sAccountMgr->CreateAccount(accountName, password, accountName + "@bots.invalid");
+        // The squad's accounts carry their own e-mail: it is the mark that the account is the squad's (BugSquad::RegisterAccount).
+        AccountOpResult res = sAccountMgr->CreateAccount(accountName, password,
+            spec.squad ? BugSquad::AccountEmailOf(spec.number) : accountName + "@bots.invalid");
         if (AccountOpResult::AOR_OK == res)
             SF_LOG_INFO("playerbots", "Account %s created for random bots", accountName.c_str());
         else

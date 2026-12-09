@@ -1,10 +1,11 @@
 /*
  * This file is part of mod-aware-bots-548 (GPL-2.0-or-later, see LICENSE).
  *
- * The Bug Squad: a small group of test bots that hunt server bugs. Off by default (AiPlayerbot.BugSquad.Enable = 0): with it
- * off nothing here runs. The only cost left in the existing code paths is one atomic flag read, Enabled(), which every
- * function below that other code calls does first, inline; no mutex, no setting and no list is touched. No account, character
- * or guild is created while it is off.
+ * The Bug Squad: a small group of test bots that hunt server bugs. Off by default (AiPlayerbot.BugSquad.Enable = 0). Whether it
+ * is on is decided once, at the server start (LoadSettings reads the key one time, and a restart is needed to change it or the
+ * roster keys). Off, what is left in the existing code paths is that one read at the start and, at every integration point, one
+ * relaxed atomic load, Enabled(), which every function below that other code calls does first, inline: no mutex, no other
+ * setting, no list, no database read, no per-bot lookup. No account, character or guild is created while it is off.
  *
  * Phase 1 (this file): the roster and its life.
  *  - The roster comes from src/Utils/BugSquadRosterPolicy.h: per continent a team, every group of five a tank, a healer and
@@ -14,7 +15,8 @@
  *    the last two being one group). Races are every race a class may be on its side, worgen, goblin and pandaren included; a
  *    pandaren is made as a Horde or Alliance pandaren (races 26 and 25), never the neutral race 24 that picks a side later.
  *  - The characters live on their own accounts (AiPlayerbot.BugSquad.AccountPrefix + a number, ten characters each), made
- *    by RandomPlayerbotFactory::CreateRandomBots like the other bot accounts. A character is a squad member by the seat saved
+ *    by RandomPlayerbotFactory::CreateRandomBots like the other bot accounts, with an e-mail (AccountEmailOf) that marks them as
+ *    the squad's: an account without that mark is never used. A character is a squad member by the seat saved
  *    in its own bot event row (squad_seat = roster slot + 1, set when it is made), so a changed roster strands characters
  *    instead of mixing them up, and a squad selection can be told from a random one even while the squad is off.
  *  - The squad accounts are also in the random bot account list, so the bots play with the random-bot strategies; this module
@@ -25,15 +27,18 @@
  *    the list would not play like a player at all. What that rule protects, that a test bot is never drawn into a pool, reset,
  *    moved by the random teleport or counted as a random bot, holds through IsBugSquadBot and the pool exclusion instead.
  *  - Budget: the squad counts inside the standard pool's target. Its slots are reserved first (Reserve), the random bots fill
- *    the rest, and a pool that was already above its reduced target drops the surplus once. Squad bots are selected by
- *    RandomPlayerbotMgr::SelectBugSquad and are never removed by the expiry of a random selection.
+ *    the rest, and a pool that was already above its reduced target drops the surplus once. A squad bot logs in (one per
+ *    tick) only while the random bots online, the squad bots online and the logins pending are below the target, so it waits
+ *    until a dropped random bot has really gone (one in a fight or a group delays it). Squad bots are selected by
+ *    RandomPlayerbotMgr::SelectBugSquad, whose "add" event is renewed well before it could expire.
  *  - Their level is placed once by RandomPlayerbotMgr::RandomizeFirst, with gear of AiPlayerbot.BugSquad.GearQuality and a
  *    purse; the first placement puts the bot on its continent at a level-fit spot. Eastern Kingdoms is map 0: a target map is a
  *    separate fact (TargetMapOf returns whether there is one), never "map id is not 0".
  *  - They join the guild of their faction (AiPlayerbot.BugSquad.GuildName.Horde / .Alliance), each made by the first member of
  *    it that is online. A guild of that name is only adopted when its leader is a squad character of the same faction.
- *  - Switching it off: at a restart the saved selections are skipped (RandomPlayerbotMgr::GetBots) and cleared; at a
- *    configuration reload every squad bot is logged out and unselected once (RetireBugSquad).
+ *  - Switching it off is a restart: the manager forgets every saved selection at each start (PlayerbotAIConfig::Initialize
+ *    deletes the "add" rows), the squad accounts are not in the random account list any more, so nobody logs the squad in as
+ *    ordinary bots. The accounts, characters and guilds stay where they are.
  *
  * Phase 2 hooks (not written yet):
  *  - Update() ends at a marked spot where the zone placement and the sweep of each team go: pick the zone for the team's
@@ -87,16 +92,19 @@ namespace BugSquad
         return detail::gEnabled.load(std::memory_order_relaxed);
     }
 
-    // Reads AiPlayerbot.BugSquad.Enable and, only when it is on, the rest of the settings. Turning it off after it ran retires
-    // the squad (see above). Called by RandomPlayerbotFactory::CreateRandomBots, before the accounts.
+    // Reads AiPlayerbot.BugSquad.Enable and, only when it is on, the rest of the settings, once: the first call decides and later
+    // calls (the .playerbots reload command) change nothing. Called by RandomPlayerbotFactory::CreateRandomBots, before the
+    // accounts.
     void LoadSettings();
 
-    // The accounts the roster needs (0 while the squad is off) and their names.
+    // The accounts the roster needs (0 while the squad is off), their names, and the e-mail a squad account is made with.
     uint32 AccountCount();
     std::string AccountNameOf(uint32 accountNumber);
+    std::string AccountEmailOf(uint32 accountNumber);
 
-    // A squad account the factory found or made. False when it cannot be used: its name is the name of a random bot account, or
-    // it holds a character that is not a squad character. The factory then leaves it alone.
+    // A squad account the factory found or made. False when it cannot be used: its name is the name of a random bot account, it
+    // was not made for the squad (its e-mail is not AccountEmailOf), or it holds a character that is not a squad character. The
+    // factory then leaves it alone.
     bool RegisterAccount(uint32 accountNumber, uint32 accountId);
 
     // Makes the characters of one squad account whose slots have none yet, in slot order, saves their seats and adds their

@@ -2,6 +2,7 @@
 #define _PLAYERBOT_RANDOMPLAYERBOTMGR_H
 
 #include "PlayerbotMgr.h"
+#include <ctime>
 #include <mutex>
 #include <set>
 #include <shared_mutex>
@@ -121,12 +122,11 @@ public:
     //  - SelectBugSquad: exactly these squad characters are current bots (added, with a selection that does not expire); any
     //    other squad member that was selected is retired. They are logged in by LoginBugSquad before the random bots.
     //  - ReleaseBugSquad: retires every selected squad character (by its saved seat) that is not one of `members`.
-    //  - RetireBugSquad: retires every selected squad character, for a configuration reload that switched the squad off.
+    //  - LoginBugSquad: one squad login per tick, only below the pool target (online, squad and pending logins counted).
     //  - DropRandomSurplus: the standard pool gives up selections above `target` (offline ones first), once.
     //  - PlaceBugSquadBot: the first placement on a level-fit spot of the bot's continent (false when it could not be placed now).
     void SelectBugSquad(std::vector<uint32> const& selected);
     void ReleaseBugSquad(std::set<uint32> const& members);
-    void RetireBugSquad();
     void RetireBugSquadBot(uint32 guid);
     void DropRandomSurplus(uint32 target);
     void LoginBugSquad();
@@ -278,6 +278,9 @@ private:
     std::vector<farm_zone> _farm_cache_data;
 
     std::vector<uint32> _currentBots;
+    // The Bug Squad: when each selection's "add" event was last renewed, and squad bots whose login finished unselected.
+    std::unordered_map<uint32, time_t> _squadSelectionRenewed;
+    std::vector<uint32> _squadLoginRejects;
 
     // [team][bg type] -> battlemaster creature spawn guids
     std::map<TeamId, std::map<BattlegroundTypeId, std::vector<BotGuid::LowType>>> _battleMastersCache;

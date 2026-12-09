@@ -288,26 +288,20 @@ namespace
         }
     }
 
-    // Retires the squad and forgets its state: the last step of switching it off at a configuration reload.
-    void Disable()
-    {
-        sRandomPlayerbotMgr->RetireBugSquad();
-        BugSquad::detail::gEnabled.store(false, std::memory_order_relaxed);
-        std::unique_lock<std::shared_mutex> guard(sLock);
-        sState = State();
-    }
 }  // namespace
 
 void BugSquad::LoadSettings()
 {
-    // Off: this one read is all that happens, unless the squad ran before this reload.
-    bool const enable = sConfigMgr->GetBoolDefault("AiPlayerbot.BugSquad.Enable", false);
-    if (!enable)
-    {
-        if (detail::gEnabled.load(std::memory_order_relaxed))
-            Disable();
+    // The squad is decided once, at the first load (the server start): a later load (the .playerbots reload command) keeps what
+    // the start decided, so switching it on or off, and changing its roster, takes a restart. Off, this one read at the start is
+    // all that ever happens.
+    static bool decided = false;
+    if (decided)
         return;
-    }
+    decided = true;
+
+    if (!sConfigMgr->GetBoolDefault("AiPlayerbot.BugSquad.Enable", false))
+        return;
 
     Settings settings;
     Roster::RosterConfig const defaults;
@@ -333,17 +327,24 @@ void BugSquad::LoadSettings()
     settings.intervalSeconds =
         uint32(std::max<int>(MIN_INTERVAL_SECONDS, sConfigMgr->GetIntDefault("AiPlayerbot.BugSquad.IntervalSeconds", 10)));
 
-    for (Roster::Continent const continent : Roster::FactionConflicts(settings.roster))
-        SF_LOG_ERROR("playerbots", "[SQUAD] %s shares a group of five with an earlier continent, so it takes that continent's faction "
-                     "and AiPlayerbot.BugSquad.Faction.%s is not used", Roster::NameOf(continent), Roster::NameOf(continent));
-
     std::vector<Roster::Slot> roster = Roster::BuildRoster(settings.roster);
+    // A continent that shares a group of five with an earlier continent cannot have its own faction: its key is refused and the
+    // group's first continent decides (BugSquadRosterPolicy.h), so the setting kept is the one that applies.
+    for (Roster::Continent const continent : Roster::FactionConflicts(settings.roster))
+        for (Roster::Slot const& slot : roster)
+            if (slot.continent == continent)
+            {
+                SF_LOG_ERROR("playerbots", "[SQUAD] AiPlayerbot.BugSquad.Faction.%s is refused: %s shares a group of five with an earlier "
+                             "continent, so it is %s like that continent", Roster::NameOf(continent), Roster::NameOf(continent),
+                             Roster::FactionName(slot.faction));
+                settings.roster.factions[Roster::IndexOf(continent)] = slot.faction;
+                break;
+            }
+
     uint32 const accountCount = Roster::AccountsNeeded(uint32(roster.size()));
 
     {
         std::unique_lock<std::shared_mutex> guard(sLock);
-        // A reload keeps what it knew (the accounts are registered again by the factory right after, the characters are read
-        // again by the next pass), so the squad is never "unknown" for a moment.
         sState.settings = settings;
         sState.roster = std::move(roster);
         sState.accounts.resize(accountCount, 0);
@@ -369,6 +370,13 @@ std::string BugSquad::AccountNameOf(uint32 accountNumber)
     return sState.settings.accountPrefix + std::to_string(accountNumber);
 }
 
+std::string BugSquad::AccountEmailOf(uint32 accountNumber)
+{
+    // The mark that an account was made for the squad: the account's e-mail, which only this module writes (a name alone can
+    // belong to anyone).
+    return Roster::LowerCase(AccountNameOf(accountNumber)) + "@bugsquad.invalid";
+}
+
 bool BugSquad::RegisterAccount(uint32 accountNumber, uint32 accountId)
 {
     if (!Enabled())
@@ -379,6 +387,16 @@ bool BugSquad::RegisterAccount(uint32 accountNumber, uint32 accountId)
         Roster::NameIsNumbered(name, sPlayerbotAIConfig->higherBatchAccountPrefix, sPlayerbotAIConfig->higherBatchAccountCount))
     {
         SF_LOG_ERROR("playerbots", "[SQUAD] account %s is also a random bot account, the squad does not use it (change "
+                     "AiPlayerbot.BugSquad.AccountPrefix)", name.c_str());
+        return false;
+    }
+
+    // Ownership: only an account made for the squad (its e-mail says so) is used, whether or not it holds characters yet. An
+    // account of that name that somebody else made is left alone.
+    QueryResult owner = LoginDatabase.PQuery("SELECT email FROM account WHERE id = %u", accountId);
+    if (!owner || Roster::LowerCase(owner->Fetch()[0].GetString()) != AccountEmailOf(accountNumber))
+    {
+        SF_LOG_ERROR("playerbots", "[SQUAD] account %s exists but was not made for the squad, so the squad does not use it (change "
                      "AiPlayerbot.BugSquad.AccountPrefix)", name.c_str());
         return false;
     }

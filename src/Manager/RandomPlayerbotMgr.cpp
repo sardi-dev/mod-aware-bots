@@ -1824,25 +1824,33 @@ void RandomPlayerbotMgr::AddCurrentBotForTest(uint32 guidLow)
 
 namespace
 {
-// A squad selection is for good: ten years, so its "add" event never runs out the way a random bot's does.
-uint32 const SQUAD_SELECTION_SECONDS = 10u * 365u * 24u * 3600u;
-// At most this many squad logins are started in one tick, like the random bots' own per-tick login allowance.
-uint32 const SQUAD_LOGINS_PER_TICK = 5;
+// A squad selection is for good: its "add" event lasts a year and is renewed every month, long before it could run out the way
+// a random bot's does.
+uint32 const SQUAD_SELECTION_SECONDS = 365u * 24u * 3600u;
+time_t const SQUAD_SELECTION_RENEW_SECONDS = 30 * 24 * 3600;
+// One squad login is started per tick, and only below the pool target (LoginBugSquad).
+uint32 const SQUAD_LOGINS_PER_TICK = 1;
 }  // namespace
 
 void RandomPlayerbotMgr::SelectBugSquad(std::vector<uint32> const& selected)
 {
     for (uint32 guid : selected)
     {
-        if (std::find(_currentBots.begin(), _currentBots.end(), guid) == _currentBots.end())
+        time_t const now = time(nullptr);
+        bool const present = std::find(_currentBots.begin(), _currentBots.end(), guid) != _currentBots.end();
+        auto renewed = _squadSelectionRenewed.find(guid);
+        if (!present || !GetEventValue(guid, "add") || renewed == _squadSelectionRenewed.end() ||
+            now - renewed->second >= SQUAD_SELECTION_RENEW_SECONDS)
         {
             // The same rows a random login leaves: the bot is in for good and not on a break.
             SetEventValue(guid, "add", 1, SQUAD_SELECTION_SECONDS);
-            SetEventValue(guid, "logout", 0, 0);
-            _currentBots.push_back(guid);
+            if (!present)
+            {
+                SetEventValue(guid, "logout", 0, 0);
+                _currentBots.push_back(guid);
+            }
+            _squadSelectionRenewed[guid] = now;
         }
-        else if (!GetEventValue(guid, "add"))
-            SetEventValue(guid, "add", 1, SQUAD_SELECTION_SECONDS);
     }
 
     // A member beyond the reserved slots (the target is smaller than the roster) is not kept.
@@ -1855,6 +1863,7 @@ void RandomPlayerbotMgr::SelectBugSquad(std::vector<uint32> const& selected)
 void RandomPlayerbotMgr::RetireBugSquadBot(uint32 guid)
 {
     SetEventValue(guid, "add", 0, 0);
+    _squadSelectionRenewed.erase(guid);
     _currentBots.erase(std::remove(_currentBots.begin(), _currentBots.end(), guid), _currentBots.end());
     if (GetPlayerBot(guid))
         LogoutPlayerBot(BotGuid::Create<BotHighGuid::Player>(guid));
@@ -1868,26 +1877,36 @@ void RandomPlayerbotMgr::ReleaseBugSquad(std::set<uint32> const& members)
             RetireBugSquadBot(guid);
 }
 
-void RandomPlayerbotMgr::RetireBugSquad()
-{
-    std::vector<uint32> const current = _currentBots;
-    for (uint32 guid : current)
-        if (BugSquad::IsMarked(guid))
-            RetireBugSquadBot(guid);
-}
-
 void RandomPlayerbotMgr::LoginBugSquad()
 {
-    if (!botLoading.empty())
+    // A squad bot whose login finished after its selection had been retired is logged out now (OnBotLoginInternal).
+    std::vector<uint32> const rejected = std::move(_squadLoginRejects);
+    _squadLoginRejects.clear();
+    for (uint32 guid : rejected)
+        if (GetPlayerBot(guid) && std::find(_currentBots.begin(), _currentBots.end(), guid) == _currentBots.end())
+            LogoutPlayerBot(BotGuid::Create<BotHighGuid::Player>(guid));
+
+    // The cap is the standard pool's target, squad included: a squad login starts only while the random bots online, the squad
+    // bots online and the logins still pending of that pool are fewer than it. A pool that was full before the squad waits
+    // here until the dropped random bots have really left (one in a fight or a group delays the squad, never the cap).
+    uint32 online = CountOnlinePoolBots(false);
+    for (auto const& entry : playerBots)
+        if (entry.second && BugSquad::IsBugSquadBot(entry.second))
+            ++online;
+    for (BotGuid const& pending : botLoading)
+        if (!IsHigherBatchBot(uint32(pending.GetCounter())))
+            ++online;
+    uint32 const cap = GetEventValue(0, "bot_count");
+    if (online >= cap)
         return;
 
     uint32 started = 0;
     std::vector<uint32> const current = _currentBots;
     for (uint32 guid : current)
     {
-        if (started >= SQUAD_LOGINS_PER_TICK)
+        if (started >= SQUAD_LOGINS_PER_TICK || online + started >= cap)
             break;
-        if (!BugSquad::IsMember(guid) || GetPlayerBot(guid))
+        if (!BugSquad::IsMember(guid) || GetPlayerBot(guid) || botLoading.count(BotGuid::Create<BotHighGuid::Player>(guid)))
             continue;
         if (ProcessBot(guid))
             ++started;
@@ -2001,19 +2020,10 @@ void RandomPlayerbotMgr::GetBots()
         {
             Field* fields = result->Fetch();
             uint32 bot = fields[0].GetUInt32();
-            if (!GetEventValue(bot, "add"))
-                continue;
-
-            // A squad character is never restored as an ordinary bot, whether the squad is on or off: while it is on,
-            // BugSquad::Update selects it again (inside its reserved slots); while it is off, the saved selection is cleared.
-            if (BugSquad::IsMarked(bot))
-            {
-                if (!BugSquad::Enabled())
-                    SetEventValue(bot, "add", 0, 0);
-                continue;
-            }
-
-            _currentBots.push_back(bot);
+            // No squad test here: every start deletes the saved "add" rows (PlayerbotAIConfig::Initialize), so a squad selection
+            // never outlives the run that made it, and while the squad is off none is ever made.
+            if (GetEventValue(bot, "add"))
+                _currentBots.push_back(bot);
 
         } while (result->NextRow());
     }
@@ -3617,6 +3627,12 @@ void RandomPlayerbotMgr::OnPlayerLogout(Player* player)
 
 void RandomPlayerbotMgr::OnBotLoginInternal(Player* const bot)
 {
+    // A squad login that finished after its selection was retired (the roster changed, or the reserve shrank while it was
+    // pending) is not kept: LoginBugSquad logs it out on the next tick.
+    if (BugSquad::IsBugSquadBot(bot) &&
+        std::find(_currentBots.begin(), _currentBots.end(), bot->GetGUIDLow()) == _currentBots.end())
+        _squadLoginRejects.push_back(bot->GetGUIDLow());
+
     auto maxAllowed = sRandomPlayerbotMgr->GetMaxAllowedBotCount();
     SF_LOG_INFO("playerbots", "%u/%u Bot %s logged in - Active spec tab: %u Spec: %u", playerBots.size(), maxAllowed, bot->GetName().c_str(), (uint32)bot->GetActiveSpec(), (uint32)BotGetSpecialization(bot));
 

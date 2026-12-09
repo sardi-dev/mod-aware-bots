@@ -17,9 +17,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
     The squad counts inside the bot budget, is never moved by the random teleport, resets, breaks or bot guilds, and has no
     invites to or from outsiders, finder groups, battleground or arena queues, duels, auction house, gear errands or public
     chat (whispers are answered), all through `BugSquad::IsBugSquadBot`. `BugSquad::Update` and `BugSquad::ReportFinding` mark
-    where the zone placement, the sweeps and the finding log go. Switched off, the only cost is one atomic flag check; switching
-    it off at a reload logs the squad out, and saved squad selections are never restored as ordinary bots. The squad's slots
-    are reserved inside the standard pool's target (the random bots fill the rest, the surplus is dropped once), squad
+    where the zone placement, the sweeps and the finding log go. Switched off, the bot code reads the key once at the start
+    and does one relaxed atomic load at each integration point (no lock, no database read, no per-bot lookup). The key and the
+    roster keys are read once at the start, so a change takes a restart; a start already deletes every saved selection, so the
+    squad is never logged in as ordinary bots. The squad's slots are reserved inside the standard pool's target (the random bots
+    fill the rest, the surplus is dropped once, squad logins wait below the target for it, one per tick), squad accounts carry a
+    mark in their e-mail and an account without it is never used, squad
     characters keep their saved seats when the roster changes, a guild of the same name is only adopted when a squad character of
     that faction leads it, and the squad never speaks in public channels, the guild chat or say and yell.
   - Why: bots that play the server like players are the cheapest way to find server bugs; they must not disturb the human
