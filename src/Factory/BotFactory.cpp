@@ -1,4 +1,5 @@
 #include "BotFactory.h"
+#include "BugSquad.h"
 #include "BotProfessionProgress.h"
 #include "BotTraining.h"
 #include "BotPvpTalents.h"
@@ -1120,6 +1121,10 @@ static uint32 PickRandomSpecTab(Player* bot)
          sPlayerbotAIConfig->IsInHigherBatchAccountList(bot->GetSession()->GetAccountId())) &&
         (!GET_PLAYERBOT_AI(bot) || !GET_PLAYERBOT_AI(bot)->IsRealPlayer()))
         preferred = LfgFill::PickSpecRole(bot->GetGUIDLow(), uint32(bot->GetTeamId()), bot->getLevel(), available);
+    // Hub ADR 0038: a Bug Squad bot takes the role its roster seat says (tank, healer or damage) when its class has one.
+    int const squadRole = BugSquad::SpecRoleOf(bot);
+    if (squadRole >= 0 && available[squadRole])
+        preferred = squadRole;
     if (preferred >= 0)
     {
         for (uint32 i = 0; i < PlayerbotAIConfig::MAX_SPECNO; ++i)

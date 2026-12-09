@@ -7,6 +7,7 @@
 #include "SocialOffers.h"
 
 #include "BotVoice.h"
+#include "BugSquad.h"
 #include "ChatHelper.h"
 #include "Group.h"
 #include "InviteToGroupAction.h"
@@ -173,7 +174,7 @@ void SocialOffers::Update()
     if (humans.empty())
         return;
 
-    std::vector<Player*> const bots = sRandomPlayerbotMgr->GetPlayerBotsSnapshot();
+    std::vector<Player*> const bots = BugSquad::WithoutSquad(sRandomPlayerbotMgr->GetPlayerBotsSnapshot());
     for (Player* human : humans)
     {
         if (!IsHuman(human) || human->getLevel() < MIN_HUMAN_LEVEL || !Free(human) || human->isDND() ||

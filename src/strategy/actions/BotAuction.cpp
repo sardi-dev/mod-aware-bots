@@ -6,6 +6,7 @@
  */
 
 #include "BotAuction.h"
+#include "BugSquad.h"
 #include "AuctionFlightPolicy.h"
 
 #include "AuctionHouseMgr.h"
@@ -1187,7 +1188,8 @@ void BotAuction::OnErrandArrival(PlayerbotAI* botAI, Player* bot, WorldObject* t
 
 bool BotAuction::Participates(Player* bot)
 {
-    return bot && AuctionParticipationPolicy::Participates(sPlayerbotAIConfig->auctionOnlyBots, bot->GetName(), bot->GetGUID(),
+    // The Bug Squad has no economy (Hub ADR 0038).
+    return bot && !BugSquad::IsBugSquadBot(bot) && AuctionParticipationPolicy::Participates(sPlayerbotAIConfig->auctionOnlyBots, bot->GetName(), bot->GetGUID(),
         bot->getLevel(), sPlayerbotAIConfig->auctionParticipantPercent, sPlayerbotAIConfig->auctionMinLevel);
 }
 

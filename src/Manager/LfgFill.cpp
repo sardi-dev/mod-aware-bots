@@ -14,6 +14,7 @@
 #include "BotSkill.h"
 #include "BotSale.h"
 #include "BotVoice.h"
+#include "BugSquad.h"
 #include "Config.h"
 #include "Group.h"
 #include "LFGMgr.h"
@@ -345,6 +346,10 @@ namespace
     bool FinderBot(Player* bot)
     {
         if (!bot || !bot->IsInWorld() || !sRandomPlayerbotMgr->IsRandomBot(bot) || bot->getLevel() < MIN_FINDER_LEVEL)
+            return false;
+
+        // The Bug Squad never fills a player's finder group (Hub ADR 0038).
+        if (BugSquad::IsBugSquadBot(bot))
             return false;
 
         PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);

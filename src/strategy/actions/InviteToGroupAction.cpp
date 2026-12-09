@@ -7,6 +7,7 @@
 
 #include "AcceptInvitationAction.h"
 #include "BroadcastHelper.h"
+#include "BugSquad.h"
 #include "Event.h"
 #include "GuildMgr.h"
 #include "Group.h"
@@ -43,6 +44,9 @@ bool InviteToGroupAction::Invite(Player* inviter, Player* player)
     if (!inviter || !player || inviter == player)
         return false;
 
+    if (BugSquad::IsBugSquadBot(inviter) != BugSquad::IsBugSquadBot(player))
+        return false;
+
     // A player whose leave waits for the world thread is free by the time the invite is made (the queue keeps its order).
     if (!GroupCalls::IsPending(player, GroupCallPolicy::Kind::Leave) && (player->GetGroup() || player->GetGroupInvite()))
         return false;
@@ -68,6 +72,10 @@ bool InviteToGroupAction::Invite(Player* inviter, Player* player)
 bool InviteToGroupAction::InviteNow(Player* inviter, Player* player)
 {
     if (!inviter || !player || inviter == player)
+        return false;
+
+    // The Bug Squad invites and is invited by its own members only (Hub ADR 0038).
+    if (BugSquad::IsBugSquadBot(inviter) != BugSquad::IsBugSquadBot(player))
         return false;
 
     if (player->GetGroup() || player->GetGroupInvite())

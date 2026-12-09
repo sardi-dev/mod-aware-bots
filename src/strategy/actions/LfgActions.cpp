@@ -47,6 +47,7 @@
 
 #include "LfgActions.h"
 #include "LfgTeleportPolicy.h"
+#include "BugSquad.h"
 
 #include "Event.h"
 #include "Group.h"
@@ -620,6 +621,10 @@ bool LfgJoinAction::JoinLFG()
 bool LfgJoinAction::isUseful()
 {
     if (!sPlayerbotAIConfig->randomBotJoinLfg)
+        return false;
+
+    // The Bug Squad never queues for the finder (Hub ADR 0038).
+    if (BugSquad::IsBugSquadBot(bot))
         return false;
 
     // The finder fill (AiPlayerbot.LfgFill.Enable) queues bots for what a real player's group lacks, so the role-blind

@@ -7,6 +7,7 @@
 #include "BotLfmPolicy.h"
 #include "BotSkill.h"
 #include "BotVoice.h"
+#include "BugSquad.h"
 #include "TierLinesPolicy.h"
 #include "Config.h"
 #include "DBCStores.h"
@@ -204,7 +205,7 @@ namespace
     // A random bot that may lead or join a party now.
     bool FreeBot(Player* bot, std::unordered_set<uint32> const& busy)
     {
-        if (!bot || !bot->IsInWorld() || !sRandomPlayerbotMgr->IsRandomBot(bot))
+        if (!bot || !bot->IsInWorld() || !sRandomPlayerbotMgr->IsRandomBot(bot) || BugSquad::IsBugSquadBot(bot))
             return false;
 
         PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);

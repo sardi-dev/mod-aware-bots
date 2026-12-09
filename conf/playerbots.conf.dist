@@ -4973,3 +4973,48 @@ AiPlayerbot.ArenaChat.PerDay = 12
 # OnlyBots uses AiPlayerbot.Auction.OnlyBots. MaxMoves is clamped to 0 through 50.
 AiPlayerbot.BankErrands.Enable = 0
 AiPlayerbot.BankErrands.MaxMoves = 8
+
+# Bug Squad (Hub ADR 0038): 20 test bots that play the server the way a player would and write down the bugs they run into. They
+# live on their own accounts (AccountPrefix + a number, ten characters each, made at the first start), have no part in the random
+# bot pools and count inside the bot budget: the random bots fill what is left of the targets. They keep to themselves: no
+# invites to or from other players, no finder groups, no duels, no auction house, no public chat (whispers are answered).
+# Everything below is read when the server starts; with Enable = 0 nothing is created or changed. Switching it off later leaves
+# the accounts, characters and guild where they are.
+# Default: 0
+AiPlayerbot.BugSquad.Enable = 0
+
+# The team of each continent, 0 through 10. Every group of five is a tank, a healer and three damage dealers, every class is in
+# the squad and both factions play on every continent. Northrend and Outland share one group of five.
+# Default: 5 / 5 / 5 / 3 / 2
+AiPlayerbot.BugSquad.Size.Pandaria = 5
+AiPlayerbot.BugSquad.Size.EasternKingdoms = 5
+AiPlayerbot.BugSquad.Size.Kalimdor = 5
+AiPlayerbot.BugSquad.Size.Northrend = 3
+AiPlayerbot.BugSquad.Size.Outland = 2
+
+# The level each team is made and placed at (1 through 90): the start level of its continent. The squad levels up like any bot.
+# A death knight team needs 56 or more.
+# Default: 85 / 10 / 10 / 68 / 58
+AiPlayerbot.BugSquad.Levels.Pandaria = 85
+AiPlayerbot.BugSquad.Levels.EasternKingdoms = 10
+AiPlayerbot.BugSquad.Levels.Kalimdor = 10
+AiPlayerbot.BugSquad.Levels.Northrend = 68
+AiPlayerbot.BugSquad.Levels.Outland = 58
+
+# Names are NamePrefix (letters only, at most 5) plus a word, for example Bugwidget. The guild is made by the first member that
+# is online and joined by all the others. Account names are AccountPrefix (letters and digits) plus 0, 1, 2 and so on.
+# Default: Bug / Bug Squad / bugsquad
+AiPlayerbot.BugSquad.NamePrefix = "Bug"
+AiPlayerbot.BugSquad.GuildName = "Bug Squad"
+AiPlayerbot.BugSquad.AccountPrefix = "bugsquad"
+
+# Gear and purse when a character is placed: the best item quality it is given (0 grey through 4 epic) and the copper per level
+# of its one-time purse (20000 = 2 gold per level). A test bot needs the money for flight paths, trainers and repairs.
+# Default: 2 / 20000
+AiPlayerbot.BugSquad.GearQuality = 2
+AiPlayerbot.BugSquad.CopperPerLevel = 20000
+
+# How often, in seconds, the squad is looked after: logged in, guild tended, a bot that missed its placement placed again.
+# At least 2.
+# Default: 10
+AiPlayerbot.BugSquad.IntervalSeconds = 10

@@ -2,6 +2,7 @@
 
 #include "AiChat.h"
 #include "BotTierLines.h"
+#include "BugSquad.h"
 #include "Event.h"
 #include "Player.h"
 #include "Playerbots.h"
@@ -41,6 +42,13 @@ bool AcceptDuelAction::Execute([[maybe_unused]] Event event)
         return false;
 
     BotGuid opponentGuid = bot->duel->opponent->GetGUID();
+
+    // The Bug Squad does not duel (Hub ADR 0038).
+    if (BugSquad::IsBugSquadBot(bot))
+    {
+        SendDuelResponse(bot, opponentGuid, false);
+        return false;
+    }
 
     // Do not auto duel with low health (AC AcceptDuelAction.cpp:20-23, 1:1): below 90 % the bot declines unless it has
     // a game-client master AND that master is the requester. #398: the old "!HasRealPlayerMaster()" term let any

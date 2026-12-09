@@ -26,6 +26,7 @@
  */
 
 #include "EmoteAction.h"
+#include "BugSquad.h"
 
 #include "Config.h"
 #include "EmoteReplyPolicy.h"
@@ -679,6 +680,8 @@ bool EmoteAction::Execute(Event event)
         source = ObjectAccessor::FindPlayer(P);
         // Random bots answer a human's emote through the social reply (when it is on): only a gesture, whoever the emote
         // was aimed at is judged there. Everything below is AC's own behaviour, switched on by AiPlayerbot.RandomBotEmote.
+        if (BugSquad::IsBugSquadBot(bot))
+            return false;  // no social life for the Bug Squad (Hub ADR 0038)
         if (sPlayerbotAIConfig->socialEmoteRepliesEnable && IsHumanPlayer(source) && sRandomPlayerbotMgr->IsRandomBot(bot))
             return ReplyToHumanEmote(source, textEmote, T);
         if (!LegacyEmoteReactions())

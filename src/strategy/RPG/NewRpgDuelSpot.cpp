@@ -18,6 +18,7 @@
 
 #include "BotFactory.h"
 #include "BotScenario.h"
+#include "BugSquad.h"
 #include "DBCStores.h"
 #include "DBCStructure.h"
 #include "Group.h"
@@ -353,7 +354,7 @@ void DuelSpotMgr::PruneLocked(uint32 nowMs)
 
 int32 DuelSpotMgr::SelectSpotFor(Player* bot)
 {
-    if (!sPlayerbotAIConfig->duelSpotEnable || !bot || !bot->IsInWorld() || !bot->IsAlive())
+    if (!sPlayerbotAIConfig->duelSpotEnable || !bot || !bot->IsInWorld() || !bot->IsAlive() || BugSquad::IsBugSquadBot(bot))
         return -1;
 
     Map* map = bot->GetMap();

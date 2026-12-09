@@ -27,6 +27,7 @@
  */
 
 #include "BroadcastHelper.h"
+#include "BugSquad.h"
 
 #include "AiFactory.h"
 #include "Bag.h"
@@ -388,6 +389,9 @@ BroadcastHelper::BroadcastHelper() {}
 
 bool BroadcastHelper::SayToChannel(Player* bot, std::string const& message, ToChannel channel)
 {
+    if (BugSquad::IsBugSquadBot(bot))
+        return false;
+
     switch (channel)
     {
         case TO_GENERAL:

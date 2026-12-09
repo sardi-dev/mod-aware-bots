@@ -5,6 +5,7 @@
 #include "BotGroupSweep.h"
 
 #include "BotLfm.h"
+#include "BugSquad.h"
 #include "CharacterCache.h"
 #include "BotScenario.h"
 #include "Config.h"
@@ -87,7 +88,8 @@ void BotGroupSweep::Update()
         return;
     }
 
-    std::vector<Player*> const bots = sRandomPlayerbotMgr->GetPlayerBotsSnapshot();
+    // A squad group is the squad's own (Hub ADR 0038).
+    std::vector<Player*> const bots = BugSquad::WithoutSquad(sRandomPlayerbotMgr->GetPlayerBotsSnapshot());
     std::set<uint32> stillApart;
     std::set<uint64> judged;
     bool const scenario = BotScenario::AnyActive();

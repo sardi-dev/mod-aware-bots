@@ -3,6 +3,7 @@
  */
 
 #include "BotVoice.h"
+#include "BugSquad.h"
 
 #include "AiChat.h"
 #include "AiChatPolicy.h"
@@ -242,6 +243,10 @@ namespace
     bool Send(PlayerbotAI* botAI, Player* bot, std::string const& text, BotVoice::Channel channel, Player* whisperTo)
     {
         if (text.empty())
+            return false;
+
+        // The Bug Squad speaks in its own party and answers whispers; no public, guild or finder chat (Hub ADR 0038).
+        if (channel != BotVoice::Channel::PARTY && channel != BotVoice::Channel::WHISPER && BugSquad::IsBugSquadBot(bot))
             return false;
 
         switch (channel)

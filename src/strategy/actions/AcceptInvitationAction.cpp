@@ -2,6 +2,7 @@
 
 #include "BotSkill.h"
 #include "BotTierLines.h"
+#include "BugSquad.h"
 #include "LfgActions.h"
 #include "TierLinesPolicy.h"
 #include "BotVoice.h"
@@ -368,6 +369,13 @@ bool AcceptInvitationAction::AnswerInvite(uint64 inviterGuid)
         inviter = ObjectAccessor::FindPlayer(grp->GetLeaderGUID());
     if (!inviter)
         return false;
+
+    // A Bug Squad bot joins a squad group only, and nobody else's bot joins the squad's (Hub ADR 0038). Declined without a word.
+    if (BugSquad::IsBugSquadBot(bot) != BugSquad::IsBugSquadBot(inviter))
+    {
+        Decline(botAI, bot, inviter, DeclineReason::GENERIC, false);
+        return false;
+    }
 
     if (!botAI->GetSecurity()->CheckLevelFor(PLAYERBOT_SECURITY_INVITE, false, inviter))
     {

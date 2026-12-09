@@ -1,6 +1,7 @@
 #include "TradeChatter.h"
 
 #include "BotAuction.h"
+#include "BugSquad.h"
 #include "BotAuctionPolicy.h"
 #include "BotVoice.h"
 #include "DBCStores.h"
@@ -100,7 +101,8 @@ void TradeChatter::Update(PlayerbotAI* ai, Player* bot)
 {
     if (!sPlayerbotAIConfig->socialTradeChatterEnable || !ai || !bot || !bot->GetSession() ||
         !bot->GetSession()->IsBot() || ai->IsRealPlayer() ||
-        !sPlayerbotAIConfig->IsInRandomAccountList(bot->GetSession()->GetAccountId()) || !SocialLog::InScope(bot)) return;
+        !sPlayerbotAIConfig->IsInRandomAccountList(bot->GetSession()->GetAccountId()) || !SocialLog::InScope(bot) ||
+        BugSquad::IsBugSquadBot(bot)) return;
     uint64 const now = NowSeconds();
     AreaTableEntry const* zone = GetAreaEntryByAreaID(bot->GetZoneId());
     if (!zone || !(zone->m_flags & AREA_FLAG_SLAVE_CAPITAL)) { Diagnostic(bot, now, "outside trade city"); return; }

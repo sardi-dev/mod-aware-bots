@@ -45,6 +45,7 @@
 
 #include "RpgSubActions.h"
 #include "BudgetValues.h"
+#include "BugSquad.h"
 #include "ChooseRpgTargetAction.h"
 #include "EmoteAction.h"
 #include "Formations.h"
@@ -614,6 +615,9 @@ bool RpgTradeUsefulAction::Execute(Event /*event*/)
 
 bool RpgDuelAction::isUseful()
 {
+    if (BugSquad::IsBugSquadBot(bot))
+        return false;
+
     // do not offer duel in non pvp areas
     if (sPlayerbotAIConfig->IsInPvpProhibitedZone(bot->GetZoneId()))
         return false;

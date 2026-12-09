@@ -168,6 +168,16 @@ The module builds on mod-playerbots for AzerothCore and the Legends of Azeroth 5
 | Privacy | The liking table holds two guids, a number and timestamps, no names; rows expire; deleting a character removes its rows; `.playerbots social wipe <name>` (or `all`) deletes a player's rows (and the sidecar's memory of them) | `AiPlayerbot.Social.Liking.RetentionDays`, `docs/social/social.md` section 7 | off, beta |
 | Trial scope | Limit the social features to named bots, with per-action log lines and a periodic summary | `AiPlayerbot.Social.OnlyBots`, `SoakLog`, `SummarySeconds` | off, beta |
 
+## Bug Squad (optional, off by default)
+
+| Feature | What it does | Source | State |
+|---------|--------------|--------|-------|
+| Roster | A deterministic roster of 20 characters: per continent a team (Pandaria 5, Eastern Kingdoms 5, Kalimdor 5, Northrend 3 and Outland 2 forming one group of five), a tank, a healer and three damage dealers per group, all 11 classes, both factions on every continent, names of a short prefix plus a word | `src/Utils/BugSquadRosterPolicy.h`, `AiPlayerbot.BugSquad.Size.*` | in development |
+| Accounts and guild | Own accounts (ten characters each) made at the first start with the existing bot account code; the first member online founds the guild and the others join | `src/Manager/BugSquad.cpp`, `AiPlayerbot.BugSquad.Enable` (0), `.AccountPrefix`, `.GuildName` | in development |
+| Placement | Each character is made and placed once at its continent's start level (`AiPlayerbot.BugSquad.Levels.*`) with gear and a purse; the periodic random teleport, resets and breaks never touch it | `src/Manager/RandomPlayerbotMgr.cpp`, `.GearQuality`, `.CopperPerLevel` | in development |
+| Keeps to itself | No invites to or from anyone outside the squad, no finder groups, no duels, no auction house or gear errands, no public, guild or finder chat; whispers are answered | `BugSquad::IsBugSquadBot` guards | in development |
+| Zone sweeps and findings | The hook points for the zone placement, the sweep of each team and the finding log line | `BugSquad::Update`, `BugSquad::ReportFinding` | planned |
+
 ## AI layer (optional sidecar)
 
 | Feature | What it does | Source | State |

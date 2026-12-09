@@ -7,6 +7,16 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Bug Squad, phase 1: roster, accounts, guild and keeping to itself** (2026-12-09)
+  - Summary: `AiPlayerbot.BugSquad.Enable` (default 0) makes 20 test bots on their own accounts (`.AccountPrefix`): per
+    continent a team (`.Size.<Continent>`: 5, 5, 5, 3, 2) with a tank, a healer and damage dealers per group of five, all 11
+    classes and both factions, at the start level of its continent (`.Levels.<Continent>`), in the guild `.GuildName`. The
+    roster is a pure policy (`BugSquadRosterPolicy.h`, 22 tests). The squad counts inside the bot budget, is never moved by
+    the random teleport, resets, breaks or bot guilds, and has no invites to or from outsiders, finder groups, duels, auction
+    house, gear errands or public chat (whispers are answered), all through `BugSquad::IsBugSquadBot`. `BugSquad::Update` and
+    `BugSquad::ReportFinding` mark where the zone placement, the sweeps and the finding log go.
+  - Why: bots that play the server like players are the cheapest way to find server bugs; they must not disturb the human
+    players or the random population, and they must not skew the random bot numbers.
 - **[SLOWAI] line for slow bot AI updates (BT-949)** (2026-12-07)
   - Summary: `AiPlayerbot.SlowAiLogMs` (default 0 = off): the engine times each trigger check and action of a tick and
     `PlayerbotAI::UpdateAIInternal` logs an update of at least that many ms with the bot, map, zone, state and its slowest

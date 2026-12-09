@@ -116,6 +116,10 @@ public:
     // Test harness (.botscenario <bot> login): make a bot the harness logged in count as a current random
     // bot, so IsRandomBot() is true and it gets the random-bot strategies, as a manager login would.
     void AddCurrentBotForTest(uint32 guidLow);
+    // Hub ADR 0038 (BugSquad.h): a Bug Squad character becomes a current bot, which logs it in and keeps it in; and its first
+    // placement on a level-fit spot of its continent (false when it could not be placed now). World thread.
+    void AddBugSquadBot(uint32 guidLow);
+    bool PlaceBugSquadBot(Player* bot);
     bool IsRandomBot(BotGuid::LowType bot);
     /// Design decision 0025: true for a character of a higher batch account. Also true for a random bot (IsRandomBot);
     /// it only marks the bots that started at a level from the batch's range and must never be re-levelled.

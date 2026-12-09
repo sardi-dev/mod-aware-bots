@@ -7,6 +7,7 @@
 #include "BreakFollowPolicy.h"
 #include "BotLfm.h"
 #include "BotVoice.h"
+#include "BugSquad.h"
 #include "CellImpl.h"
 #include "Config.h"
 #include "DBCStores.h"
@@ -391,7 +392,8 @@ namespace BotBreak
         if (!settings.enable)
             return;
 
-        std::vector<Player*> const bots = sRandomPlayerbotMgr->GetPlayerBotsSnapshot();
+        // The Bug Squad is always on: no breaks and no log-offs for it (Hub ADR 0038).
+        std::vector<Player*> const bots = BugSquad::WithoutSquad(sRandomPlayerbotMgr->GetPlayerBotsSnapshot());
         if (bots.empty())
             return;
 

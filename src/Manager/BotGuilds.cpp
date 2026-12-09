@@ -10,6 +10,7 @@
 #include "BotGuilds.h"
 
 #include "BotVoice.h"
+#include "BugSquad.h"
 #include "Config.h"
 #include "DatabaseEnv.h"
 #include "Guild.h"
@@ -212,7 +213,9 @@ namespace
             do
             {
                 Field* fields = result->Fetch();
-                if (sPlayerbotAIConfig->IsInRandomAccountList(fields[2].GetUInt32()))
+                // The Bug Squad's guild is not a random-bot guild: nobody is recruited into it, kicked from it or promoted in it.
+                if (sPlayerbotAIConfig->IsInRandomAccountList(fields[2].GetUInt32()) &&
+                    !BugSquad::IsBugSquadAccount(fields[2].GetUInt32()))
                     found[fields[0].GetUInt32()].leaderLow = fields[1].GetUInt32();
             } while (result->NextRow());
         }
@@ -610,7 +613,7 @@ void BotGuilds::Update()
     if (!registryLoaded)
         return;
 
-    std::vector<Player*> const bots = sRandomPlayerbotMgr->GetPlayerBotsSnapshot();
+    std::vector<Player*> const bots = BugSquad::WithoutSquad(sRandomPlayerbotMgr->GetPlayerBotsSnapshot());
     ProcessPending(settings, now);
     FoundGuild(settings, bots);
     Recruit(settings, bots, now);

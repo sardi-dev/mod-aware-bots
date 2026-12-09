@@ -3,6 +3,7 @@
  */
 
 #include "GearErrand.h"
+#include "BugSquad.h"
 
 #include "BotShopping.h"
 #include "Creature.h"
@@ -47,7 +48,7 @@ bool GearErrand::Enabled()
 
 bool GearErrand::Wanted(Player* bot)
 {
-    if (!Enabled() || !sRandomPlayerbotMgr->IsRandomBot(bot))
+    if (!Enabled() || !sRandomPlayerbotMgr->IsRandomBot(bot) || BugSquad::IsBugSquadBot(bot))
         return false;
     {
         std::lock_guard<std::mutex> guard(sLock);

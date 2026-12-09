@@ -19,6 +19,7 @@
 #include "RandomPlayerbotFactory.h"
 #include "RandomPlayerbotMgr.h"
 #include "BotAuction.h"
+#include "BugSquad.h"
 
 #include "AccountMgr.h"
 #include "DBCStore.h"
@@ -359,6 +360,14 @@ uint32 RandomPlayerbotFactory::CreateRandomBot(WorldSession* session, Classes cl
         return 0;
     }
 
+    return CreateBotCharacter(session, cls, race, gender, name);
+}
+
+// The character itself, for a race, gender and name the caller has chosen (the random bots pick theirs above, the Bug Squad's
+// come from its roster): a look the player could pick, saved through the session.
+uint32 RandomPlayerbotFactory::CreateBotCharacter(WorldSession* session, Classes cls, uint8 race, uint8 gender,
+    std::string const& name)
+{
     std::vector<uint8> skinColors, facialHairTypes;
     std::vector<std::pair<uint8, uint8>> faces, hairs;
 
@@ -594,12 +603,17 @@ void RandomPlayerbotFactory::CreateRandomBots()
         std::string name;
         uint32 number;
         bool higherBatch;
+        bool squad;
     };
     std::vector<BotAccountSpec> accountSpecs;
     for (uint32 accountNumber = 0; accountNumber < sPlayerbotAIConfig->randomBotAccountCount; ++accountNumber)
-        accountSpecs.push_back({ sPlayerbotAIConfig->randomBotAccountPrefix + std::to_string(accountNumber), accountNumber, false });
+        accountSpecs.push_back({ sPlayerbotAIConfig->randomBotAccountPrefix + std::to_string(accountNumber), accountNumber, false, false });
     for (uint32 accountNumber = 0; accountNumber < sPlayerbotAIConfig->higherBatchAccountCount; ++accountNumber)
-        accountSpecs.push_back({ sPlayerbotAIConfig->higherBatchAccountPrefix + std::to_string(accountNumber), accountNumber, true });
+        accountSpecs.push_back({ sPlayerbotAIConfig->higherBatchAccountPrefix + std::to_string(accountNumber), accountNumber, true, false });
+    // Hub ADR 0038: the Bug Squad's accounts come last; none while AiPlayerbot.BugSquad.Enable is 0.
+    BugSquad::LoadSettings();
+    for (uint32 accountNumber = 0; accountNumber < BugSquad::AccountCount(); ++accountNumber)
+        accountSpecs.push_back({ BugSquad::AccountNameOf(accountNumber), accountNumber, false, true });
     // A reload runs this again; the higher batch list is rebuilt below, so it must not grow twice.
     sPlayerbotAIConfig->higherBatchAccounts.clear();
 
@@ -671,6 +685,9 @@ void RandomPlayerbotFactory::CreateRandomBots()
         sPlayerbotAIConfig->randomBotAccounts.push_back(accountId);
         if (spec.higherBatch)
             sPlayerbotAIConfig->higherBatchAccounts.push_back(accountId);
+        // Also in randomBotAccounts, like the higher batch: the squad plays with the random-bot strategies (BugSquad.h).
+        if (spec.squad)
+            BugSquad::RegisterAccount(spec.number, accountId);
 
         uint32 character_count = AccountMgr::GetCharactersCount(accountId);
         if (character_count >= 10)
@@ -681,7 +698,7 @@ void RandomPlayerbotFactory::CreateRandomBots()
         // AC RandomPlayerbotFactory.cpp:688-713 (#627): build the name cache only when an account needs
         // characters, and leave out every name already taken in characters (CHAR_SEL_CHECK_NAME). The fork
         // cached all of playerbots_names, so a later boot that topped up accounts reused taken names.
-        if (!nameCached)
+        if (!spec.squad && !nameCached)
         {
             nameCached = true;
             SF_LOG_INFO("playerbots", "Creating cache for names per gender and race...");
@@ -720,6 +737,13 @@ void RandomPlayerbotFactory::CreateRandomBots()
         // BT-136: the same realm a real client names at login (see PlayerbotMgr::AddPlayerBot).
         session->SetVirtualRealmID(realmID);
         sessionBots.push_back(session);
+
+        // The squad's characters come from its roster: class, race, gender and name are decided there.
+        if (spec.squad)
+        {
+            bot_creation += int(BugSquad::CreateCharacters(factory, session, accountId, spec.number, createdGuids));
+            continue;
+        }
 
         for (uint8 cls = CLASS_WARRIOR; cls < MAX_CLASSES - character_count; ++cls)
         {

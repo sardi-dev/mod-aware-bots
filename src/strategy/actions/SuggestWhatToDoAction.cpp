@@ -14,6 +14,7 @@
  */
 
 #include "SuggestWhatToDoAction.h"
+#include "BugSquad.h"
 
 #include "AiFactory.h"
 #include "BroadcastHelper.h"
@@ -91,7 +92,8 @@ SuggestWhatToDoAction::SuggestWhatToDoAction(PlayerbotAI* botAI, std::string con
 // AC SuggestWhatToDoAction.cpp:47-55
 bool SuggestWhatToDoAction::isUseful()
 {
-    if (!sRandomPlayerbotMgr->IsRandomBot(bot) || bot->GetGroup() || bot->GetInstanceId() || bot->GetBattleground())
+    if (!sRandomPlayerbotMgr->IsRandomBot(bot) || BugSquad::IsBugSquadBot(bot) || bot->GetGroup() || bot->GetInstanceId() ||
+        bot->GetBattleground())
         return false;
 
     time_t lastSaid = GetLastSaid(bot);

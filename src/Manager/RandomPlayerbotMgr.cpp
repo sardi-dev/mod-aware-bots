@@ -68,6 +68,7 @@
 #include "PlayerbotWorldThreadProcessor.h"
 #include "WorldThreadPolicy.h"
 #include "BotGuilds.h"
+#include "BugSquad.h"
 #include "BotSkillPromotion.h"
 #include "BotTierLines.h"
 #include "LikingStore.h"
@@ -268,6 +269,8 @@ void RandomPlayerbotMgr::UpdateAIInternal(uint32 elapsed, bool /*minimal*/)
     GatherLog::Update();
 
     GetBots();
+    // Hub ADR 0038: the Bug Squad's characters become current bots before the pools count and fill (no-op while it is off).
+    BugSquad::Update();
     std::vector<uint32> availableBots = _currentBots;
     uint32 onlineBotCount = playerBots.size();
     // BT-147: each pool must fill its own target, even if the other pool is already full.
@@ -444,7 +447,8 @@ void RandomPlayerbotMgr::AddRandomBotsFromPool(bool higherBatch)
         // The accounts of this pool: the higher batch's, or every other random bot account.
         std::vector<uint32> poolAccounts;
         for (uint32 accountId : sPlayerbotAIConfig->randomBotAccounts)
-            if (sPlayerbotAIConfig->IsInHigherBatchAccountList(accountId) == higherBatch)
+            if (sPlayerbotAIConfig->IsInHigherBatchAccountList(accountId) == higherBatch &&
+                !BugSquad::IsBugSquadAccount(accountId))  // the Bug Squad has its own way in (BugSquad::Update)
                 poolAccounts.push_back(accountId);
 
         // Determine which accounts to use based on EnablePeriodicOnlineOffline
@@ -864,7 +868,8 @@ bool RandomPlayerbotMgr::ProcessBot(Player* player)
         // issue #96: a bot can arrive in an enemy capital through paths that never consult the city
         // table - a quest POI, the travel graph / boat, a taxi destination, a corpse run. Send it back
         // instead of letting it settle there. This log line is the regression signal.
-        if (IsInEnemyCapital(player))
+        bool const squad = BugSquad::IsBugSquadBot(player);
+        if (!squad && IsInEnemyCapital(player))
         {
             char const* capital = CapitalZoneName(player->GetZoneId());
             SF_LOG_DEBUG("playerbots", "[CAPITAL] %s (team %u) is inside enemy capital zone %u (%s) - relocating",
@@ -892,7 +897,8 @@ bool RandomPlayerbotMgr::ProcessBot(Player* player)
         }
 
         uint32 teleport = GetEventValue(bot, "teleport");
-        if (!teleport)
+        // A Bug Squad bot is moved by its team's sweep only, never by the random teleport (Hub ADR 0038).
+        if (!teleport && !squad)
         {
             PerformanceMonitorOperation* pmo = sPerformanceMonitor->start(PERF_MON_RNDBOT, "RandomTeleportByLocations");
             // BT-019 (owner 2026-11-08): relocate only a bot no real player can see; a seen one is asked again later.
@@ -1209,7 +1215,7 @@ bool RandomTeleportToLocs(Player* bot, std::vector<WorldLocation> const& locs, b
 // the random bot list, so a map thread would read a map another map thread is updating (and create its grids). Bot AI
 // reaches a placement from a death (Revive), the periodic teleport and the level-up check; they run on the world thread
 // instead, one tick later (BT-848). The functions below call this first.
-enum class PlacementKind { ForLevel, Grind, HigherBatch };
+enum class PlacementKind { ForLevel, Grind, HigherBatch, BugSquad };
 // Not: the caller is on the world thread and places the bot itself. Queued: the world thread will. Refused: the queue was
 // full, the bot is asked for again soon (a higher batch caller schedules that itself when told "not placed").
 enum class Deferred { Not, Queued, Refused };
@@ -1311,6 +1317,32 @@ bool PlaceHigherBatchBot(Player* bot)
     return RandomTeleportToLocs(bot, locs, false, true);
 }
 
+// Hub ADR 0038: the first placement of a Bug Squad bot, on a level-fit spot of its own continent (phase 2 places a team
+// by zone from here).
+bool PlaceSquadBot(Player* bot)
+{
+    switch (DeferPlacement(bot, PlacementKind::BugSquad))
+    {
+        case Deferred::Queued:
+            return true;
+        case Deferred::Refused:
+            return false;
+        case Deferred::Not:
+            break;
+    }
+
+    uint32 const mapId = BugSquad::TargetMapOf(bot);
+    if (!mapId)
+        return false;
+
+    std::vector<WorldLocation> locs;
+    for (WorldLocation const& loc : sTravelMgr.GetTeleportLocations(bot))
+        if (loc.GetMapId() == mapId)
+            locs.push_back(loc);
+
+    return RandomTeleportToLocs(bot, locs, false, true);
+}
+
 class PlacementOperation : public PlayerbotOperation
 {
 public:
@@ -1347,6 +1379,9 @@ public:
             case PlacementKind::HigherBatch:
                 if (!PlaceHigherBatchBot(bot))
                     sRandomPlayerbotMgr->ScheduleTeleport(bot->GetGUIDLow(), 0);
+                break;
+            case PlacementKind::BugSquad:
+                PlaceSquadBot(bot);
                 break;
         }
         return true;
@@ -1390,7 +1425,11 @@ void RandomPlayerbotMgr::Revive(Player* player)
     // level-appropriate grind/hub spot from TravelMgr, never a city or a farm-zone point that can land on a
     // battleground/arena map (death-parity-followup.md Gap 2 - GetFarmZoneForPlayer handed out BG/arena maps
     // that Player::TeleportTo silently refuses, leaving the bot stuck at the graveyard).
-    RandomTeleportGrindForLevel(player);   // AC Revive (Bot/RandomPlayerbotMgr.cpp:1593)
+    // Hub ADR 0038: a Bug Squad bot comes back on its own continent.
+    if (BugSquad::IsBugSquadBot(player))
+        PlaceSquadBot(player);
+    else
+        RandomTeleportGrindForLevel(player);   // AC Revive (Bot/RandomPlayerbotMgr.cpp:1593)
 }
 
 void RandomPlayerbotMgr::Clear(Player* bot)
@@ -1452,12 +1491,30 @@ void RandomPlayerbotMgr::RandomizeFirst(Player* bot)
     if (higherBatch)
         level = RollHigherBatchStartLevel(bot);
 
+    // Hub ADR 0038: a Bug Squad bot is placed once, at the level its roster slot says. A character the roster does not know is
+    // left as it is.
+    bool const squad = BugSquad::IsBugSquadBot(bot);
+    if (squad)
+    {
+        level = BugSquad::PlacedLevelOf(bot);
+        if (!level)
+            return;
+    }
+
     bool const firstInitialization = GetEventValue(bot->GetGUIDLow(), "bt148_new_standard") != 0;
     SetValue(bot, "level", level);
-    BotFactory factory(bot, level, higherBatch ? uint32(sConfigMgr->GetIntDefault("AiPlayerbot.HigherBatchGearQuality", ITEM_QUALITY_UNCOMMON)) : 0);
+    uint32 const gearQuality = squad ? BugSquad::GearQuality()
+        : higherBatch ? uint32(sConfigMgr->GetIntDefault("AiPlayerbot.HigherBatchGearQuality", ITEM_QUALITY_UNCOMMON)) : 0;
+    BotFactory factory(bot, level, gearQuality);
     factory.Randomize(false);
 
-    if (higherBatch)
+    if (squad)
+    {
+        // A test bot's purse (decision 0035): money for flight paths, trainers and repairs while it sweeps.
+        bot->SetMoney(uint64(level) * BugSquad::CopperPerLevel());
+        bot->SaveToDB(false);
+    }
+    else if (higherBatch)
     {
         // design decision 0025: the higher batch receives its configured one-time purse.
         bot->SetMoney(uint64(level) * sConfigMgr->GetIntDefault("AiPlayerbot.HigherBatchGoldPerLevel", 20000));
@@ -1502,6 +1559,14 @@ void RandomPlayerbotMgr::RandomizeFirst(Player* bot)
         //sRandomItemMgr->FindBestItemForLevelAndEquip(bot, InventoryType(i));
     //}
 
+    if (squad)
+    {
+        // On its continent now; the periodic teleport never moves a squad bot (ProcessBot), and BugSquad::Update asks again
+        // when this placement is refused.
+        PlaceSquadBot(bot);
+        return;
+    }
+
     if (higherBatch)
     {
         // Placed on a continent of AiPlayerbot.HigherBatchMaps; the periodic teleport waits its full interval. If no cell
@@ -1529,7 +1594,7 @@ void RandomPlayerbotMgr::Randomize(Player* bot)
         // Design decision 0025: a higher batch bot is randomized once, from its creation level. After that it earns everything,
         // so the scheduled re-randomize (and the downgrade of a bot at the maximum level) leave it alone.
         bool const startingLevel = bot->getLevel() < 3 || (bot->getLevel() < 56 && bot->getClass() == CLASS_DEATH_KNIGHT);
-        if (!startingLevel && IsHigherBatchBot(bot))
+        if (!startingLevel && (IsHigherBatchBot(bot) || BugSquad::IsBugSquadBot(bot)))
             return;
 
         if (startingLevel)
@@ -1734,6 +1799,23 @@ void RandomPlayerbotMgr::AddCurrentBotForTest(uint32 guidLow)
 {
     if (std::find(_currentBots.begin(), _currentBots.end(), guidLow) == _currentBots.end())
         _currentBots.push_back(guidLow);
+}
+
+void RandomPlayerbotMgr::AddBugSquadBot(uint32 guidLow)
+{
+    if (std::find(_currentBots.begin(), _currentBots.end(), guidLow) != _currentBots.end())
+        return;
+
+    // The same rows a random login leaves: the bot is in for good and not on a break. It is a current bot from now on, so the
+    // random bots of its pool fill what is left of the target.
+    SetEventValue(guidLow, "add", 1, sPlayerbotAIConfig->permanentlyInWorldTime);
+    SetEventValue(guidLow, "logout", 0, 0);
+    _currentBots.push_back(guidLow);
+}
+
+bool RandomPlayerbotMgr::PlaceBugSquadBot(Player* bot)
+{
+    return bot && PlaceSquadBot(bot);
 }
 
 bool RandomPlayerbotMgr::IsRandomBot(Player* bot)
@@ -2961,7 +3043,8 @@ void RandomBotLevelMgr::ProcessPendingLevelResets()
         }
 
         // Defensive: never resolve a queue entry to anything but a random bot (design decision 0025: never a higher batch bot).
-        if (!sRandomPlayerbotMgr->IsRandomBot(bot) || sRandomPlayerbotMgr->IsHigherBatchBot(bot))
+        if (!sRandomPlayerbotMgr->IsRandomBot(bot) || sRandomPlayerbotMgr->IsHigherBatchBot(bot) ||
+            BugSquad::IsBugSquadBot(bot))
         {
             it = _pendingLevelResets.erase(it);
             continue;
@@ -3102,7 +3185,8 @@ void RandomBotLevelMgr::RunResetPlayedTimeCheck()
         Player* candidate = itr.second;
         if (!candidate || !candidate->IsInWorld())
             continue;
-        if (!sRandomPlayerbotMgr->IsRandomBot(candidate) || sRandomPlayerbotMgr->IsHigherBatchBot(candidate))
+        if (!sRandomPlayerbotMgr->IsRandomBot(candidate) || sRandomPlayerbotMgr->IsHigherBatchBot(candidate) ||
+            BugSquad::IsBugSquadBot(candidate))
             continue;
 
         if (IsNameInExcludeList(candidate, c.resetBotLevelExcludeNames))
@@ -3184,7 +3268,8 @@ void RandomBotLevelMgr::Update(uint32 diff)
 void RandomBotLevelMgr::OnBotLogin(Player* player)
 {
     RandomBotLevelConfig const& c = LevelCfg();
-    if (!sRandomPlayerbotMgr->IsRandomBot(player) || sRandomPlayerbotMgr->IsHigherBatchBot(player))
+    if (!sRandomPlayerbotMgr->IsRandomBot(player) || sRandomPlayerbotMgr->IsHigherBatchBot(player) ||
+        BugSquad::IsBugSquadBot(player))
         return;
 
     if (IsNameInExcludeList(player, c.resetBotLevelExcludeNames))
@@ -3237,7 +3322,8 @@ void RandomBotLevelMgr::OnBotLogin(Player* player)
 void RandomBotLevelMgr::OnBotLevelChanged(Player* player, uint8 oldLevel)
 {
     RandomBotLevelConfig const& c = LevelCfg();
-    if (!sRandomPlayerbotMgr->IsRandomBot(player) || sRandomPlayerbotMgr->IsHigherBatchBot(player))
+    if (!sRandomPlayerbotMgr->IsRandomBot(player) || sRandomPlayerbotMgr->IsHigherBatchBot(player) ||
+        BugSquad::IsBugSquadBot(player))
         return;
 
     // Only react to a natural level up.
@@ -3461,7 +3547,7 @@ void RandomPlayerbotMgr::OnBotLoginInternal(Player* const bot)
         // bot belongs there. A bot standing in a capital of the other faction is re-placed as well.
         bool const enemyCapital = IsInEnemyCapital(bot);
 
-        if (!known || !levelAppropriate || enemyCapital)
+        if (!BugSquad::IsBugSquadBot(bot) && (!known || !levelAppropriate || enemyCapital))
         {
             SF_LOG_DEBUG("playerbots",
                          "[QUEST] %s level %u in zone %u (known=%d appropriate=%d enemyCapital=%d) - re-placing for level",

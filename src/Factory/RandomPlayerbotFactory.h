@@ -53,6 +53,9 @@ public:
     // higher batch sets it so its sides stay balanced).
     uint32 CreateRandomBot(WorldSession* session, Classes cls, std::unordered_map<NameRaceAndGender, std::vector<std::string>>& names,
         int8 faction = -1);
+    // The character of a race, gender and name chosen by the caller, with a look a player could pick; returns its low GUID, 0 on
+    // failure. CreateRandomBot ends here.
+    uint32 CreateBotCharacter(WorldSession* session, Classes cls, uint8 race, uint8 gender, std::string const& name);
     static void CreateRandomBots();
     // #611 item 4: AC Bot/Factory/RandomPlayerbotFactory.h:56
     static std::string const CreateRandomGuildName();
