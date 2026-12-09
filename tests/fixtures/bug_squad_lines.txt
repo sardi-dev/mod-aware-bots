@@ -1,0 +1,5 @@
+2026-12-09_12:00:00 [BUGSQUAD] kind=quest_giver_missing entity=npc:42 map=1 pos=(1.0,2.0,3.0) bot=Scout evidence="nearby" reason="no giver found"
+2026-12-09_12:00:00 [BUGSQUAD] kind=objective_uncreditable entity=quest:5 map=1 pos=(1.0,2.0,3.0) bot=Scout evidence="actions=3 target=wolf" reason="no objective progress"
+2026-12-09_12:00:00 [BUGSQUAD] kind=quest_item_no_drop entity=npc:8 map=1 pos=(1.0,2.0,3.0) bot=Scout evidence="kills=3 target=wolf" reason="no quest item drop"
+2026-12-09_12:00:00 [BUGSQUAD] kind=vendor_empty entity=npc:42 map=1 pos=(1.0,2.0,3.0) bot=Scout evidence="vendor opened" reason="vendor list empty"
+2026-12-09_12:00:00 [BUGSQUAD] kind=unreachable_spot entity=spot:7 map=1 pos=(1.0,2.0,3.0) bot=Scout evidence="path:blocked target=hill" reason="no path to target"
