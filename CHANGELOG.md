@@ -438,6 +438,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Bots that run in place are logged, stale moving flags cleared** (2026-12-08)
+  - Summary: out of combat and not led by a human, a bot that launches four movements within 6 s without leaving a 2 yd
+    spot is logged with its movement generator, master and travel status (one `[RUNINPLACE]` line per bot and minute),
+    and moving flags left after a finished movement are cleared and sent to the players around (BT-955).
+  - Why: the owner saw bots running in place as he came near them. The review showed that stopping the bot blindly
+    would fight follow and chase movement, so the restart case is measured first and fixed once its cause is known.
 - **Level 1 bots no longer sent into the gnome start enclosure (BT-952)** (2026-12-08)
   - Summary: the level 1 to 5 camp and teleport hubs use the target of the start area's exit teleport ("Teleport to
     Surface", New Tinkertown) instead of the gnome start position, and a bot stuck in that area with no Hearthstone out

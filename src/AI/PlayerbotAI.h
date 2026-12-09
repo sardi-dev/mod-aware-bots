@@ -16,6 +16,7 @@
 #include "FarTripFlightPolicy.h"
 #include "FollowGapPolicy.h"
 #include "FoodRecoveryPolicy.h"
+#include "RunInPlacePolicy.h"
 #include "ForceRebuff.h"
 #include "GroupRejoinPolicy.h"
 #include "HealerSightPolicy.h"
@@ -259,6 +260,9 @@ public:
     bool DungeonRegroupDue();
     // Ticket 210: writes a [FOOD] line when a food or drink sit ended before the bot was full.
     void WatchFoodRecovery(bool recovering);
+    void WatchRunInPlace();
+    // BT-955: how often one bot may log running in place.
+    static constexpr uint32 RUN_IN_PLACE_LOG_MS = 60 * 1000;
     // Ticket 210: whether the bot's food or drink still holds it (FoodRecovery::HoldPosition), read once per AI tick.
     bool IsFoodRecovering();
     // BT-250: ms left on a walk this bot launched itself (point or path move, out of combat, acting fully), else 0.
@@ -505,6 +509,9 @@ protected:
     uint32 _questClockMs = 1;
     // Ticket 210: the food or drink sit seen on the last full tick, to name a sit that ended early.
     FoodRecoveryPolicy::Watch _foodWatch;
+    // BT-955: the run-in-place watch and the clock of its last log line.
+    RunInPlacePolicy::Watch _runInPlace;
+    uint32 _runInPlaceLogMs = 0;
     // The tick's IsFoodRecovering reading: -1 unread; reset before and after each UpdateAIInternal and after its action.
     int8 _foodRecoveringTick = -1;
     // Inside UpdateAIInternal: only there is the food reading kept.

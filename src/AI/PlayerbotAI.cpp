@@ -49,6 +49,7 @@
 #include "Chat.h"
 #include "CharacterCache.h"
 #include "CreatureAIImpl.h"
+#include "DungeonUnstuck.h"
 #include "Engine.h"
 #include "ExternalEventHelper.h"
 #include "Group.h"
@@ -1217,6 +1218,40 @@ namespace
 
 }
 
+// BT-955: out of combat and not led by a human (whose follow moves restart on purpose), a bot that keeps launching
+// movements without leaving its spot is logged with what moves it (the cause is not known yet, so nothing is stopped),
+// and moving flags left after a finished movement are cleared and sent. One [RUNINPLACE] line per bot and minute.
+void PlayerbotAI::WatchRunInPlace()
+{
+    if (bot->IsBeingTeleported() || !bot->IsAlive() || bot->IsInCombat() || bot->GetVehicle() || bot->GetTransport() ||
+        bot->IsInFlight() || bot->HasUnitState(UNIT_STATE_IN_FLIGHT) || HasRealPlayerMaster())
+    {
+        _runInPlace = RunInPlacePolicy::Watch{};
+        return;
+    }
+    RunInPlacePolicy::Kind const kind =
+        RunInPlacePolicy::Observe(_runInPlace, bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(),
+                                  bot->isMoving(), bot->movespline->Finalized(), bot->movespline->GetId(), getMSTime());
+    if (kind == RunInPlacePolicy::Kind::None)
+        return;
+    if (kind == RunInPlacePolicy::Kind::Leftover)
+    {
+        // Leftover needs a finished spline, so this SMSG_PLAYER_MOVE cannot make observers drop a running one.
+        bot->RemoveUnitMovementFlag(MOVEMENTFLAG_MASK_MOVING);
+        BotSendMovementFlagUpdate(bot);
+    }
+    uint32 const now = getMSTime();
+    if (_runInPlaceLogMs && now - _runInPlaceLogMs < RUN_IN_PLACE_LOG_MS)
+        return;
+    _runInPlaceLogMs = now ? now : 1;
+    Player* leader = GetMaster();
+    SF_LOG_INFO("playerbots", "[RUNINPLACE] %s %s at map %u zone %u (%.1f, %.1f, %.1f), generator %u, master %s, rpg %u",
+                bot->GetName().c_str(), RunInPlacePolicy::Name(kind), bot->GetMapId(), bot->GetZoneId(),
+                bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(),
+                uint32(bot->GetMotionMaster()->GetCurrentMovementGeneratorType()),
+                leader && leader != bot ? leader->GetName().c_str() : "-", uint32(_rpgInfo.GetStatus()));
+}
+
 void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
 {
     // Handle the AI check delay
@@ -1257,6 +1292,8 @@ void PlayerbotAI::UpdateAI(uint32 elapsed, bool minimal)
         bot->RemoveUnitMovementFlag(MOVEMENTFLAG_FALLING | MOVEMENTFLAG_FALLING_FAR);
         bot->SetFallInformation(0, bot->GetPositionZ());
     }
+
+    WatchRunInPlace();
 
     // #521 w14 (combat rogue, no finisher): AC evaluates AllowActivity() only after its early return for
     // bot->IsBeingTeleported() (AC Bot/PlayerbotAI.cpp:355-357 then :382), so a value cached during a near teleport
