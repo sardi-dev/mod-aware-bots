@@ -47,6 +47,14 @@ namespace StartEnclosurePolicy
                 return e.exitSpell;
         return 0;
     }
+
+    // BT-960: a home bind inside an enclosure. 41 characters kept the gnome start bind (-4983, 878, 274), so every
+    // Hearthstone put the bot back into the pocket BT-952 lets it out of (Ecink: level 1 after about 175 hours played).
+    // Such a bot never uses the Hearthstone; the stranded rule takes the exit teleport instead.
+    inline bool HearthLeadsInside(uint32_t bindMapId, float x, float y, float z)
+    {
+        return ExitSpellAt(bindMapId, x, y, z) != 0;
+    }
 }
 
 #endif

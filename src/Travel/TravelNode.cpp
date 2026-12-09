@@ -14,6 +14,7 @@
 #include "BudgetValues.h"
 #include "AStarOpenSet.h"
 #include "CrossMapTripPolicy.h"
+#include "StartEnclosurePolicy.h"  // BT-960
 #include "DBCStores.h"
 #include "DBCStructure.h"
 #include "GameObjectData.h"
@@ -1276,8 +1277,11 @@ TravelNodeRoute TravelNodeMap::getRoute(TravelNode* start, TravelNode* goal, Pla
             // HearthLegUsable). The route ends at the first walkable node on the goal's map (the A* exit below), so the
             // home node only marks where the spell lands the bot: the nearest walkable node within kHearthNodeRange of
             // the bind, instead of AC's 10 yd, which missed every inn without a node at the door.
+            // BT-960: no hearth leg while bound inside a closed start (it leads back into the pocket).
             else if (CrossMapTripPolicy::HearthLegUsable(true, bot->HasItemCount(CrossMapTripPolicy::HEARTHSTONE_ITEM, 1),
-                                                         false, home.GetMapId(), start->getMapId(), goal->getMapId()))
+                                                         false, home.GetMapId(), start->getMapId(), goal->getMapId()) &&
+                     !StartEnclosurePolicy::HearthLeadsInside(home.GetMapId(), home.GetPositionX(),
+                                                              home.GetPositionY(), home.GetPositionZ()))
             {
                 constexpr float kHearthNodeRange = 100.0f;
                 for (TravelNode* n : TravelNodeMap::instance().getNodes(home, kHearthNodeRange))

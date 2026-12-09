@@ -54,6 +54,7 @@
 #include "Transport.h"
 #include "TravelMgr.h"
 #include "CrossMapTripPolicy.h"
+#include "StartEnclosurePolicy.h"  // BT-960
 #include "LoopGuardPolicy.h"
 #include "RouteWalkPolicy.h"
 #include "TransportDockPolicy.h"
@@ -2089,6 +2090,10 @@ int32 NewRpgBaseAction::RoamTransportMove(WorldPosition const& dest, bool maySta
             Item* stone = bot->GetItemByEntry(CrossMapTripPolicy::HEARTHSTONE_ITEM);
             if (!stone || bot->HasSpellCooldown(CrossMapTripPolicy::HEARTHSTONE_SPELL) || bot->IsInCombat())
                 return abandon("hearth-not-ready");
+            // BT-960: bound inside a closed start, the stone leads back in.
+            if (StartEnclosurePolicy::HearthLeadsInside(bot->m_homebindMapId, bot->m_homebindX, bot->m_homebindY,
+                                                        bot->m_homebindZ))
+                return abandon("hearth-bound-in-closed-start");
             ++trip.hearthTries;
             trip.phase = TripPhase::Hearth;
             trip.phaseMs = trip.progressMs = now;

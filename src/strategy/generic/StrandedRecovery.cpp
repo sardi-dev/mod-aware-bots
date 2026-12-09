@@ -214,6 +214,10 @@ bool HearthReady(PlayerbotAI* botAI, Player* bot)
     WorldPosition const home = botAI->GetAiObjectContext()->GetValue<WorldPosition>("home bind")->Get();
     if (home == WorldPosition())
         return false;
+    // BT-960: bound inside a closed start, the stone leads back in (the live bind, not the 30 s cached value).
+    if (StartEnclosurePolicy::HearthLeadsInside(bot->m_homebindMapId, bot->m_homebindX, bot->m_homebindY,
+                                                bot->m_homebindZ))
+        return false;
     return home.GetMapId() != bot->GetMapId() ||
            bot->GetExactDist2d(home.GetPositionX(), home.GetPositionY()) >= HEARTH_USELESS_YARDS;
 }
@@ -444,6 +448,10 @@ bool StrandedRecoveryAction::CastHearthstone()
     StrandedPolicy::State& state = botAI->stranded;
     Item* stone = bot->GetItemByEntry(CrossMapTripPolicy::HEARTHSTONE_ITEM);
     if (!stone || bot->HasSpellCooldown(CrossMapTripPolicy::HEARTHSTONE_SPELL) || bot->IsInCombat())
+        return false;
+    // BT-960: bound inside a closed start, the stone leads back in.
+    if (StartEnclosurePolicy::HearthLeadsInside(bot->m_homebindMapId, bot->m_homebindX, bot->m_homebindY,
+                                                bot->m_homebindZ))
         return false;
 
     if (MotionMaster* mm = bot->GetMotionMaster())

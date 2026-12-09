@@ -438,6 +438,11 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **No Hearthstone back into the closed gnome start** (2026-12-09)
+  - Summary: a bot whose home bind lies inside a closed start area (the gnome start in Gnomeregan) no longer plans or
+    casts the Hearthstone; the stranded rule takes the exit teleport instead (BT-960).
+  - Why: 41 characters were bound inside, so every Hearthstone put a bot back into the pocket BT-952 lets it out of; one
+    bot was still level 1 after about 175 hours played.
 - **A failed hand-in at the ender names its real cause** (2026-12-09)
   - Summary: at the "ender not found at the spawn" timeout the bot logs one line with the first failed gate read from the
     nearest loaded ender (loaded, alive, phase, visible, reaction, questgiver flag, quest complete, reward allowed,
