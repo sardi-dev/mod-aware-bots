@@ -24,6 +24,8 @@
 #include <unordered_set>
 #include <vector>
 
+#include "BugSquad.h"
+#include "BugSquadChecks.h"
 #include "BotScenario.h"
 #include "BotAuction.h"
 #include "BotEventQuestPolicy.h"
@@ -1111,6 +1113,7 @@ bool NewRpgBaseAction::AcceptQuest(Quest const* quest, BotGuid guid)
         return false;
 
     QuestRetryPolicy::OnQuestEvent(botAI->GetQuestRetries(), quest->GetQuestId(), QuestRetryPolicy::QuestEvent::Accepted);
+    if (BugSquad::Enabled()) BugSquadChecks::OnQuestFinished(bot, quest->GetQuestId());
     BotAddQuestAndCheckCompletion(bot, quest, questGiver);
     return true;
 }
@@ -1249,6 +1252,7 @@ bool NewRpgBaseAction::TurnInQuest(Quest const* quest, BotGuid guid)
     bot->PlayDistanceSound(621, bot);
     bot->RewardQuest(quest, rewardItemId, questGiver);
     QuestRetryPolicy::OnQuestEvent(botAI->GetQuestRetries(), questId, QuestRetryPolicy::QuestEvent::Rewarded);
+    if (BugSquad::Enabled()) BugSquadChecks::OnQuestFinished(bot, questId);
     QuestHandInPolicy::Trip& trip = botAI->GetHandInTrip();
     if (trip.active && trip.questId == questId)
     {
@@ -1407,6 +1411,7 @@ bool NewRpgBaseAction::DropQuest(uint32 questId, bool evenComplete)
 
     botAI->GetRpgStatistic().questDropped++;
     QuestRetryPolicy::OnQuestEvent(botAI->GetQuestRetries(), questId, QuestRetryPolicy::QuestEvent::Dropped);
+    if (BugSquad::Enabled()) BugSquadChecks::OnQuestFinished(bot, questId);
     return true;
 }
 
@@ -1477,6 +1482,8 @@ bool NewRpgBaseAction::NoteHandInPointVisit(uint32 questId, WorldPosition const&
     SF_LOG_INFO("playerbots", "[QUEST] %s abandons completed quest %u %s: no ender in sight at its hand-in point on %u visits, not taken again for %u hours",
                 bot->GetName().c_str(), questId, quest->GetTitle().c_str(), visits,
                 QuestEnderGonePolicy::GONE_HOLD_MS / (60 * 60 * 1000));
+    if (BugSquad::Enabled())
+        BugSquadChecks::OnMissingEnder(bot, questId, visits);
     return true;
 }
 
@@ -1585,6 +1592,8 @@ void NewRpgBaseAction::LogGiverSkipped(BotGuid giver, char const* why)
                 bot->GetName().c_str(), object ? object->GetName().c_str() : "?", giver.GetEntry(),
                 QuestGiverDetourPolicy::BLOCK_MS / 60000, why, object ? bot->GetExactDist(object) : -1.0f, bot->GetMapId(),
                 bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ());
+    if (BugSquad::Enabled() && giver.IsCreature())
+        BugSquadChecks::OnGiver(bot, giver.GetEntry(), object, why, object ? bot->GetExactDist(object) : -1.0f);
 }
 
 bool NewRpgBaseAction::SearchQuestGiverAndAcceptOrReward()
@@ -2701,6 +2710,9 @@ void NewRpgBaseAction::FailHandInTrip(char const* why)
                     (botAI->GetQuestClockMs() - trip.startMs) / IN_MILLISECONDS, trip.budgetMs / IN_MILLISECONDS,
                     QuestTripDiagnostics(WorldPosition(trip.ender.map, trip.ender.x, trip.ender.y, trip.ender.z)).c_str(),
                     trip.startNoted && trip.startMap == bot->GetMapId() ? bot->GetExactDist2d(trip.startX, trip.startY) : -1.0f);
+    if (BugSquad::Enabled() && !std::strcmp(why, "no walk path and no flight"))
+        BugSquadChecks::OnObjective(bot, "quest", questId, why, failure.tries,
+                                    QuestTripDiagnostics(WorldPosition(trip.ender.map, trip.ender.x, trip.ender.y, trip.ender.z)), true);
     // BT-831: a trip that ended where it began says this spot is a trap for the bot, whatever the ender. BT-924: with
     // AiPlayerbot.QuestSpotEscalateEnable one give-up that ended here because the bot could not get on (a stuck reason,
     // no route out of here, out of time where it began) holds the spot, whether the trip walked here or began here, and
@@ -2901,6 +2913,8 @@ uint32 NewRpgBaseAction::FailQuestWorkStoodStill()
         SF_LOG_INFO("playerbots", "[QUEST] %s gives up the walk to the %s of %u %s: %s, failed tries %u%s",
                     bot->GetName().c_str(), complete ? "hand-in point" : "objective", questId,
                     quest ? quest->GetTitle().c_str() : "", why, tries, QuestTripDiagnostics(data->pos).c_str());
+        if (BugSquad::Enabled())
+            BugSquadChecks::OnObjective(bot, "quest", questId, why, tries, QuestTripDiagnostics(data->pos), true);
         // BT-963: a walk without any position: how often the action ran and where its last run stopped.
         if (data->pos == WorldPosition())
             SF_LOG_INFO("playerbots", "[QUEST] %s no-position check for %u: steps %u, objective %d, stopped at %s",
@@ -2908,7 +2922,8 @@ uint32 NewRpgBaseAction::FailQuestWorkStoodStill()
         // BT-931: it stood still on the hand-in point itself (Gilneas 14098: on the point, the ender phased away).
         if (complete && data->objectiveIdx == -1 && NoteHandInPointVisit(questId, data->pos))
             return questId;
-        if (abandon && bot->GetQuestStatus(questId) == QUEST_STATUS_INCOMPLETE && DropQuest(questId))
+        if (abandon && bot->GetQuestStatus(questId) == QUEST_STATUS_INCOMPLETE &&
+            (!BugSquad::Enabled() || BugSquadChecks::BeforeAbandon(bot, botAI, questId, why, &data->pos)) && DropQuest(questId))
         {
             botAI->GetRpgStatistic().questAbandoned++;
             SF_LOG_INFO("playerbots", "[QUEST] %s abandons %u %s after %u failed tries", bot->GetName().c_str(),

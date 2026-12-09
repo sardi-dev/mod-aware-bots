@@ -5,6 +5,8 @@
  */
 
 #include "NewRpgBaseAction.h"
+#include "BugSquad.h"
+#include "BugSquadChecks.h"
 #include "CheckMountStateAction.h"
 
 #include <algorithm>
@@ -820,6 +822,7 @@ void NewRpgBaseAction::FailInteractTrip(char const* why)
     uint32 const questId = trip.questId;
     uint32 const interaction = trip.spot.interaction;
     std::string const diagnostics = QuestTripDiagnostics(WorldPosition(trip.spot.map, trip.spot.x, trip.spot.y, trip.spot.z));
+    WorldPosition const goal(trip.spot.map, trip.spot.x, trip.spot.y, trip.spot.z);
     trip = QuestInteractPolicy::Trip();
     Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
     QuestRetryPolicy::Failure& failure = botAI->GetQuestRetries()[questId];
@@ -832,8 +835,15 @@ void NewRpgBaseAction::FailInteractTrip(char const* why)
                                    : std::string();
     SF_LOG_INFO("playerbots", "[QUEST] %s gives up on %s for %u %s: %s, failed tries %u%s", bot->GetName().c_str(),
                 target.c_str(), questId, quest ? quest->GetTitle().c_str() : "", why, tries, diagnostics.c_str());
+    if (BugSquad::Enabled())
+    {
+        bool const known = interaction < QuestInteractIndex::interactions.size();
+        BugSquadChecks::OnObjective(bot, known ? (QuestInteractIndex::interactions[interaction].object ? "gameobject" : "creature") : "quest",
+                                    known ? QuestInteractIndex::interactions[interaction].target : questId,
+                                    why, tries, diagnostics, QuestRetryPolicy::IsStuckReason(why));
+    }
     // The same three-strikes rule as an objective POI without progress (BT-208).
-    if (abandon && bot->GetQuestStatus(questId) == QUEST_STATUS_INCOMPLETE && DropQuest(questId))
+    if (abandon && bot->GetQuestStatus(questId) == QUEST_STATUS_INCOMPLETE && (!BugSquad::Enabled() || BugSquadChecks::BeforeAbandon(bot, botAI, questId, why, &goal)) && DropQuest(questId))
     {
         botAI->GetRpgStatistic().questAbandoned++;
         SF_LOG_INFO("playerbots", "[QUEST] %s abandons %u %s after %u failed tries", bot->GetName().c_str(), questId,

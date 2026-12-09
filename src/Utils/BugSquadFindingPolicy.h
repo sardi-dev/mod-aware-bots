@@ -202,6 +202,15 @@ inline RetryDecision NextRetry(std::vector<Attempt> const& history)
     return result;
 }
 
+// Reserve each method once; a later call means the previous retry did not finish the quest.
+inline RetryDecision ReserveRetry(std::vector<Attempt>& history, std::string const& error)
+{
+    if (history.empty()) history.push_back({Method::Path, false, error});
+    RetryDecision const decision = NextRetry(history);
+    if (!decision.giveUp && !decision.complete) history.push_back({decision.next, false, error});
+    return decision;
+}
+
 struct ReachabilityCheck
 {
     Entity entity;
@@ -245,6 +254,16 @@ inline bool ReportDue(std::vector<ReportStamp> const& stamps, std::string const&
     for (ReportStamp const& s : stamps)
         if (s.bot == bot && s.kind == finding.kind && s.entity.type == finding.entity.type && s.entity.id == finding.entity.id &&
             (nowMs < s.timeMs || nowMs - s.timeMs < cooldownMs)) return false;
+    return true;
+}
+
+// Keep a bounded report book for one bot. A zero capacity disables recording.
+inline bool RecordReport(std::vector<ReportStamp>& stamps, std::string const& bot, Finding const& finding,
+                         std::uint64_t nowMs, std::uint64_t cooldownMs, std::size_t capacity)
+{
+    if (!capacity || !ReportDue(stamps, bot, finding, nowMs, cooldownMs)) return false;
+    while (stamps.size() >= capacity) stamps.erase(stamps.begin());
+    stamps.push_back({bot, finding.kind, finding.entity, nowMs});
     return true;
 }
 

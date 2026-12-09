@@ -5,6 +5,8 @@
  */
 
 #include "NewRpgBaseAction.h"
+#include "BugSquad.h"
+#include "BugSquadChecks.h"
 
 #include <mutex>
 #include <unordered_map>
@@ -184,6 +186,8 @@ void NewRpgBaseAction::FailExploreTrip(char const* why)
         return;
     uint32 const questId = data->questId;
     uint32 const triggerId = data->exploreTrigger;
+    AreaTriggerEntry const* trigger = sAreaTriggerStore.LookupEntry(triggerId);
+    WorldPosition const goal = trigger ? WorldPosition(trigger->mapid, trigger->x, trigger->y, trigger->z) : data->pos;
     Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
     QuestRetryPolicy::Failure& failure = botAI->GetQuestRetries()[questId];
     bool const abandon = QuestRetryPolicy::RecordFailure(failure, getMSTime(), bot->GetZoneId(), bot->getLevel(), false,
@@ -192,7 +196,9 @@ void NewRpgBaseAction::FailExploreTrip(char const* why)
                 bot->GetName().c_str(), triggerId, questId, quest ? quest->GetTitle().c_str() : "", why, failure.tries,
                 QuestTripDiagnostics(botAI->GetRpgInfo().moveFarSerial == botAI->GetRpgInfo().serial ?
                                      botAI->GetRpgInfo().moveFarPos : data->pos).c_str());
-    if (abandon && bot->GetQuestStatus(questId) == QUEST_STATUS_INCOMPLETE && DropQuest(questId))
+    if (BugSquad::Enabled())
+        BugSquadChecks::OnObjective(bot, "areatrigger", triggerId, why, failure.tries, QuestTripDiagnostics(data->pos));
+    if (abandon && bot->GetQuestStatus(questId) == QUEST_STATUS_INCOMPLETE && (!BugSquad::Enabled() || BugSquadChecks::BeforeAbandon(bot, botAI, questId, why, &goal)) && DropQuest(questId))
     {
         botAI->GetRpgStatistic().questAbandoned++;
         SF_LOG_INFO("playerbots", "[QUEST] %s abandons %u %s after %u failed tries", bot->GetName().c_str(), questId,

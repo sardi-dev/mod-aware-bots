@@ -22,6 +22,8 @@
 #include "MotionMaster.h"
 #include "MoveSpline.h"
 #include "NewRpgBaseAction.h"
+#include "BugSquad.h"
+#include "BugSquadChecks.h"
 #include "QuestPoiHeight.h"  // BT-926
 #include "NewRpgDuelSpot.h"  // #201 (#612): sDuelSpotMgr
 #include "BroadcastHelper.h"
@@ -1764,6 +1766,7 @@ bool NewRpgDoQuestAction::Execute(Event /*event*/)
         case QUEST_STATUS_INCOMPLETE:
             return DoIncompleteQuest(*dataPtr);
         case QUEST_STATUS_COMPLETE:
+            if (BugSquad::Enabled()) BugSquadChecks::OnQuestFinished(bot, dataPtr->questId);
             return DoCompletedQuest(*dataPtr);
         default:
             break;
@@ -1905,7 +1908,8 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
             auto& failure = botAI->GetQuestRetries()[questId];
             bool const abandon = QuestRetryPolicy::RecordFailure(failure, getMSTime(), bot->GetZoneId(), bot->getLevel(), false);
             uint32 const tries = failure.tries;
-            if (abandon && bot->GetQuestStatus(questId) == QUEST_STATUS_INCOMPLETE && DropQuest(questId))
+            if (abandon && bot->GetQuestStatus(questId) == QUEST_STATUS_INCOMPLETE &&
+                (!BugSquad::Enabled() || BugSquadChecks::BeforeAbandon(bot, botAI, questId, "no progress at POI", &data.pos)) && DropQuest(questId))
             {
                 botAI->GetRpgStatistic().questAbandoned++;
                 SF_LOG_INFO("playerbots", "[QUEST] %s abandons %u %s after %u failed tries",

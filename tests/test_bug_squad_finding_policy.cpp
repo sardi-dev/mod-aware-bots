@@ -243,3 +243,29 @@ TEST(BugSquadFormatLineSecondGolden)
     Finding f = Fail("unreachable_spot", {"spot", 7}, "no path to target", "path:blocked");
     CHECK(FormatLine(c, f) == "[BUGSQUAD] kind=unreachable_spot entity=spot:7 map=530 pos=(-12.5,0.0,-99.2) bot=Scout evidence=\"path:blocked\" reason=\"no path to target\"");
 }
+
+TEST(BugSquadRecordReportBoundsAndDeduplicates)
+{
+    std::vector<ReportStamp> stamps;
+    Finding f = Fail("vendor_empty", {"npc", 1}, "empty", "");
+    CHECK(!RecordReport(stamps, "BugOne", f, 10, 100, 0));
+    CHECK(RecordReport(stamps, "BugOne", f, 10, 100, 2));
+    CHECK(!RecordReport(stamps, "BugOne", f, 11, 100, 2));
+    f.entity.id = 2; CHECK(RecordReport(stamps, "BugOne", f, 12, 100, 2));
+    f.entity.id = 3; CHECK(RecordReport(stamps, "BugOne", f, 13, 100, 2));
+    CHECK(stamps.size() == 2); CHECK(stamps.front().entity.id == 2);
+    f.entity.id = 1; CHECK(RecordReport(stamps, "BugOne", f, 14, 100, 2));
+    CHECK(stamps.size() == 2);
+}
+
+TEST(BugSquadReserveRetryLadder)
+{
+    using namespace BugSquadFindingPolicy;
+    std::vector<Attempt> attempts;
+    CHECK(ReserveRetry(attempts, "stuck").next == Method::AlternatePath);
+    CHECK(attempts.size() == 2);
+    CHECK(ReserveRetry(attempts, "still stuck").next == Method::MountOff);
+    CHECK(ReserveRetry(attempts, "still stuck").next == Method::UnseenHop);
+    CHECK(ReserveRetry(attempts, "still stuck").giveUp);
+    CHECK(attempts.size() == 4);
+}

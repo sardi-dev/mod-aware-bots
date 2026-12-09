@@ -16,6 +16,7 @@
 */
 
 #include "RandomPlayerbotMgr.h"
+#include "BugSquadChecks.h"
 #include "TradeChatter.h"
 #include "CheckMountStateAction.h"
 #include "ReputationMgr.h"
@@ -3613,6 +3614,8 @@ void RandomBotLevelMgrReloadConfig()
 void RandomPlayerbotMgr::OnPlayerLogout(Player* player)
 {
     TradeChatter::Logout(player);
+    if (BugSquad::Enabled())
+        BugSquadChecks::OnLogout(player);
     if (!player)
         return;
 

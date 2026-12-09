@@ -4,6 +4,8 @@
  */
 
 #include "NewRpgBaseAction.h"
+#include "BugSquad.h"
+#include "BugSquadChecks.h"
 
 #include <algorithm>
 #include <cmath>
@@ -427,6 +429,9 @@ void NewRpgBaseAction::FailItemFetch(char const* why)
     uint32 const questId = fetch.questId;
     uint32 const itemId = fetch.itemId;
     std::string const diagnostics = QuestTripDiagnostics(WorldPosition(fetch.spot.map, fetch.spot.x, fetch.spot.y, fetch.spot.z));
+    uint32 const needed = fetch.needed;
+    uint32 const held = bot->GetItemCount(itemId, false);
+    WorldPosition const goal(fetch.spot.map, fetch.spot.x, fetch.spot.y, fetch.spot.z);
     fetch = QuestItemSourcePolicy::Fetch();
     Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
     QuestRetryPolicy::Failure& failure = botAI->GetQuestRetries()[questId];
@@ -437,8 +442,10 @@ void NewRpgBaseAction::FailItemFetch(char const* why)
     SF_LOG_INFO("playerbots", "[QUEST] %s gives up fetching %s for %u %s: %s, failed tries %u%s", bot->GetName().c_str(),
                 QuestItemSourceIndex::ItemName(itemId).c_str(), questId, quest ? quest->GetTitle().c_str() : "", why,
                 tries, diagnostics.c_str());
+    if (BugSquad::Enabled())
+        BugSquadChecks::OnDrop(bot, itemId, why, tries, held, needed, diagnostics);
     // The same three-strikes rule as an objective POI without progress (BT-208).
-    if (abandon && bot->GetQuestStatus(questId) == QUEST_STATUS_INCOMPLETE && DropQuest(questId))
+    if (abandon && bot->GetQuestStatus(questId) == QUEST_STATUS_INCOMPLETE && (!BugSquad::Enabled() || BugSquadChecks::BeforeAbandon(bot, botAI, questId, why, &goal)) && DropQuest(questId))
     {
         botAI->GetRpgStatistic().questAbandoned++;
         SF_LOG_INFO("playerbots", "[QUEST] %s abandons %u %s after %u failed tries", bot->GetName().c_str(), questId,

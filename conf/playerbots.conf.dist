@@ -4988,6 +4988,9 @@ AiPlayerbot.BankErrands.MaxMoves = 8
 # Default: 0
 AiPlayerbot.BugSquad.Enable = 0
 
+# Allow squad bots to hop near a quest goal when neither endpoint is visible to a player.
+AiPlayerbot.BugSquad.UnseenHop = 1
+
 # The team of each continent, 0 through 10. Every group of five is a tank, a healer and three damage dealers, every class is in
 # the squad, and a group of five is one faction. Northrend and Outland share one group of five.
 # Default: 5 / 5 / 5 / 3 / 2
