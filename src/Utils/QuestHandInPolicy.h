@@ -17,6 +17,9 @@ namespace QuestHandInPolicy
 constexpr float ARRIVE_DIST = 10.0f;
 // At the spawn point this long without a turn-in: the ender is not there (phase, event, killed, wandering off).
 constexpr uint32_t ARRIVAL_WAIT_MS = 60 * 1000;
+// BT-959: a bot that goes this far from the spawn after arriving (a detour, a chase) starts the arrival wait again when
+// it comes back; walking up to a waypoint walker near the spawn keeps the clock.
+constexpr float LEFT_DIST = 100.0f;
 // From this far the trip first asks the travel graph for a route with a flight path or transport leg.
 constexpr float ROUTE_DIST = 1500.0f;
 // The time budget assumes a slow pace, since fights, eating and detours to quest givers happen on the way.
@@ -101,6 +104,44 @@ enum class Step
     Expired,
     NotThere
 };
+
+// BT-959: the first gate a hand-in at the ender failed, read at the "not found" timeout. Before it the label was the only
+// trace, and three enders it named (Ogron, Foreman Jinx, Warden Moi'bff Jill) stood visible to a player at the spot.
+struct EnderCheck
+{
+    bool objectEnder = false; // the quest ends at a game object (not probed)
+    bool loaded = false;      // a creature of an ender entry found by the search around the bot (it sees the bot's phase)
+    bool alive = false;
+    bool samePhase = false;
+    bool visible = false;     // CanSeeOrDetect from the bot: logged, not a gate (the target scan does not use it)
+    bool friendly = false;    // reaction above unfriendly
+    bool questGiver = false;  // the questgiver npc flag is set now
+    bool interact = false;    // the core's interaction check (reach, bot and npc state)
+    bool complete = false;    // the quest is complete in the bot's log
+    bool canReward = false;   // Player::CanRewardQuest without the reward choice
+};
+
+// The labels say what was checked: the probe cannot see the detour block, the quest menu or the reward choice.
+inline char const* FirstFailure(EnderCheck const& c)
+{
+    if (!c.loaded)
+        return c.objectEnder ? "the ender is an object, not probed" : "no ender found by the search around the bot";
+    if (!c.alive)
+        return "ender dead";
+    if (!c.samePhase)
+        return "ender in another phase";
+    if (!c.friendly)
+        return "ender hostile";
+    if (!c.questGiver)
+        return "ender has no questgiver flag now";
+    if (!c.complete)
+        return "quest not complete";
+    if (!c.canReward)
+        return "reward refused";
+    if (!c.interact)
+        return "core interaction check fails";
+    return "probed checks pass, detour block, menu and reward choice not checked";
+}
 
 inline float DistSq2d(Spawn const& spawn, float x, float y)
 {
@@ -247,6 +288,8 @@ inline Step Judge(Trip& trip, uint32_t now, float dist)
 {
     if (Expired(trip, now))
         return Step::Expired;
+    if (trip.arrivedMs && dist > LEFT_DIST)
+        trip.arrivedMs = 0;
     if (dist > ARRIVE_DIST && !trip.arrivedMs)
         return Step::Travel;
     if (!trip.arrivedMs)

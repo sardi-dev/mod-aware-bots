@@ -438,6 +438,13 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **A failed hand-in at the ender names its real cause** (2026-12-09)
+  - Summary: at the "ender not found at the spawn" timeout the bot logs one line with the first failed gate read from the
+    nearest loaded ender (loaded, alive, phase, visible, reaction, questgiver flag, quest complete, reward allowed,
+    interaction reach), and a bot that goes over 100 yd from the spawn after arriving starts the 60 s wait again on its
+    return (BT-959).
+  - Why: the Bug Squad review found three enders the label called missing (Ogron, Foreman Jinx, Warden Moi'bff Jill)
+    standing visible to a player at the spot; the label alone could not say why the bots failed.
 - **Bots that run in place are logged, stale moving flags cleared** (2026-12-08)
   - Summary: out of combat and not led by a human, a bot that launches four movements within 6 s without leaving a 2 yd
     spot is logged with its movement generator, master and travel status (one `[RUNINPLACE]` line per bot and minute),

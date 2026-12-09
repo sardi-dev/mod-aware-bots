@@ -1982,6 +1982,54 @@ bool NewRpgDoQuestAction::DoCompletedQuest(NewRpgInfo::DoQuest& data)
     return false;
 }
 
+// BT-959: at the "not found" timeout, one line with the first probed gate that failed, read from the nearest creature of
+// an ender entry the core's grid search around the bot returns (HAND_IN_PROBE_YARDS, loaded grids, the bot's phase).
+// The arrival clock restarts after a departure of LEFT_DIST, inside the trip's own budget, which still ends the trip.
+void NewRpgDoQuestAction::LogHandInTimeout(QuestHandInPolicy::Trip const& trip)
+{
+    Quest const* quest = sObjectMgr->GetQuestTemplate(trip.questId);
+    if (!quest)
+        return;
+    Creature* ender = nullptr;
+    float enderDist = 0.0f;
+    for (auto bounds = sObjectMgr->GetCreatureQuestInvolvedRelationReverseBounds(trip.questId);
+         bounds.first != bounds.second; ++bounds.first)
+    {
+        std::list<Creature*> found;
+        bot->GetCreatureListWithEntryInGrid(found, bounds.first->second, HAND_IN_PROBE_YARDS);
+        for (Creature* creature : found)
+        {
+            float const dist = bot->GetExactDist(creature);
+            if (!ender || dist < enderDist)
+            {
+                ender = creature;
+                enderDist = dist;
+            }
+        }
+    }
+    QuestHandInPolicy::EnderCheck check;
+    auto const objects = sObjectMgr->GetGOQuestInvolvedRelationReverseBounds(trip.questId);
+    check.objectEnder = objects.first != objects.second;
+    check.complete = bot->GetQuestStatus(trip.questId) == QUEST_STATUS_COMPLETE;
+    check.canReward = check.complete && bot->CanRewardQuest(quest, false);
+    if (ender)
+    {
+        check.loaded = true;
+        check.alive = ender->IsAlive();
+        check.samePhase = bot->InSamePhase(ender);
+        check.visible = bot->CanSeeOrDetect(ender);
+        check.friendly = ender->GetReactionTo(bot) > REP_UNFRIENDLY;
+        check.questGiver = ender->HasFlag(UNIT_FIELD_NPC_FLAGS, UNIT_NPC_FLAG_QUESTGIVER);
+        check.interact = bot->GetNPCIfCanInteractWith(ender->GetGUID(), UNIT_NPC_FLAG_QUESTGIVER) != nullptr;
+    }
+    SF_LOG_INFO("playerbots",
+                "[QUEST] %s hand-in check at the ender of %u: %s, ender %u at %.1f yd, alive %d phase %d visible %d "
+                "friendly %d questgiver %d interact %d complete %d reward %d",
+                bot->GetName().c_str(), trip.questId, QuestHandInPolicy::FirstFailure(check),
+                ender ? ender->GetEntry() : 0u, enderDist, check.alive, check.samePhase, check.visible, check.friendly,
+                check.questGiver, check.interact, check.complete, check.canReward);
+}
+
 bool NewRpgDoQuestAction::DoHandInTrip()
 {
     QuestHandInPolicy::Trip& trip = botAI->GetHandInTrip();
@@ -2017,8 +2065,10 @@ bool NewRpgDoQuestAction::DoHandInTrip()
     QuestHandInPolicy::Step const step = QuestHandInPolicy::Judge(trip, botAI->GetQuestClockMs(), bot->GetExactDist(&dest));
     switch (step)
     {
-        case QuestHandInPolicy::Step::Expired:
         case QuestHandInPolicy::Step::NotThere:
+            LogHandInTimeout(trip);
+            [[fallthrough]];
+        case QuestHandInPolicy::Step::Expired:
             FailHandInTrip(QuestHandInPolicy::StepName(step));
             return true;
         case QuestHandInPolicy::Step::Wait:

@@ -1,4 +1,6 @@
 #include "TestHarness.h"
+
+#include <string>
 #include "QuestHandInPolicy.h"
 
 using namespace QuestHandInPolicy;
@@ -78,6 +80,39 @@ TEST(hand_in_judge_travels_waits_and_gives_up)
     // Walking up to the ender from the spawn point keeps the arrival clock.
     CHECK(Judge(trip, 7000 + ARRIVAL_WAIT_MS - 1, 40.0f) == Step::Wait);
     CHECK(Judge(trip, 7000 + ARRIVAL_WAIT_MS, 5.0f) == Step::NotThere);
+}
+
+TEST(hand_in_judge_restarts_the_wait_after_leaving_far)
+{
+    Candidate c;
+    c.questId = 27306;
+    c.spawn = At(1, 0, 0.0f, 0.0f);
+    c.dist = 0.0f;
+    Trip trip = Start(c, 1, 1000);
+    CHECK(Judge(trip, 2000, 3.0f) == Step::Wait);
+    // A chase takes the bot 150 yd away: the wait starts again on its return.
+    CHECK(Judge(trip, 30000, 150.0f) == Step::Travel);
+    CHECK(trip.arrivedMs == 0);
+    CHECK(Judge(trip, 50000, 4.0f) == Step::Wait);
+    CHECK(Judge(trip, 50000 + ARRIVAL_WAIT_MS - 1, 4.0f) == Step::Wait);
+    CHECK(Judge(trip, 50000 + ARRIVAL_WAIT_MS, 4.0f) == Step::NotThere);
+}
+
+TEST(hand_in_first_failure_names_the_first_failed_gate)
+{
+    EnderCheck c;
+    CHECK(std::string(FirstFailure(c)) == "no ender found by the search around the bot");
+    c.objectEnder = true;
+    CHECK(std::string(FirstFailure(c)) == "the ender is an object, not probed");
+    c.loaded = c.alive = c.samePhase = true;
+    CHECK(std::string(FirstFailure(c)) == "ender hostile");
+    c.friendly = c.questGiver = c.complete = true;
+    CHECK(std::string(FirstFailure(c)) == "reward refused");
+    c.canReward = true;
+    CHECK(std::string(FirstFailure(c)) == "core interaction check fails");
+    c.interact = true;
+    // Visibility is logged only.
+    CHECK(std::string(FirstFailure(c)) == "probed checks pass, detour block, menu and reward choice not checked");
 }
 
 TEST(hand_in_judge_expires_and_survives_the_clock_wrap)

@@ -130,6 +130,9 @@ protected:
     bool DoCompletedQuest(NewRpgInfo::DoQuest& data);
     /// BT-210: the leg of a completed quest whose ender is far away (StartQuestHandInTrip).
     bool DoHandInTrip();
+    // BT-959: the first gate a hand-in failed at the "not found" timeout, as one log line.
+    void LogHandInTimeout(QuestHandInPolicy::Trip const& trip);
+    static constexpr float HAND_IN_PROBE_YARDS = 100.0f;
 
     const uint32 poiStayTime = 5 * MINUTE * IN_MILLISECONDS;
 };
