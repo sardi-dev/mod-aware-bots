@@ -348,7 +348,7 @@ namespace
         if (!bot || !bot->IsInWorld() || !sRandomPlayerbotMgr->IsRandomBot(bot) || bot->getLevel() < MIN_FINDER_LEVEL)
             return false;
 
-        // The Bug Squad never fills a player's finder group (Hub ADR 0038).
+        // The Bug Squad never fills a player's finder group.
         if (BugSquad::IsBugSquadBot(bot))
             return false;
 

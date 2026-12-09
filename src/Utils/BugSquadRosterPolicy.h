@@ -14,11 +14,12 @@
 #include <iterator>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "ArenaNames.h"
 
-// The roster of the Bug Squad (ADR 0038): which of the squad's characters are which class, role, faction, race and name, for
+// The roster of the Bug Squad: which of the squad's characters are which class, role, faction, race and name, for
 // a given set of team sizes. Free of game types, so tests/ can run it; the module maps the numbers to the game's enums.
 //
 // The same input always gives the same roster, so the characters can be matched to their slot again after a restart.
@@ -458,6 +459,113 @@ inline std::vector<Slot> BuildRoster(RosterConfig const& config)
         }
     }
     return roster;
+}
+
+// The continents whose configured faction is not the one their slots get, because they share a group of five with an earlier
+// continent (the group takes the faction of its first seat's continent). Empty for the default settings. The module logs one
+// warning per entry.
+inline std::vector<Continent> FactionConflicts(RosterConfig const& config)
+{
+    std::vector<Continent> conflicts;
+    for (Slot const& slot : BuildRoster(config))
+        if (slot.faction != config.factions[IndexOf(slot.continent)] &&
+            std::find(conflicts.begin(), conflicts.end(), slot.continent) == conflicts.end())
+            conflicts.push_back(slot.continent);
+    return conflicts;
+}
+
+// The characters of the squad's accounts matched to roster slots. A character is the one of a slot by the seat saved when it
+// was made (stored seat = slot index + 1, 0 = not a squad character), and only while it still fits the slot: the same class and
+// race. A roster that changed since leaves such a character stranded: it is never played and never deleted, and its slot is
+// missing, so the module can make a new one for it.
+struct Character
+{
+    std::uint32_t guid = 0;
+    std::uint32_t storedSeat = 0;
+    std::uint8_t classId = 0;
+    std::uint8_t race = 0;
+};
+
+struct Assignment
+{
+    std::vector<std::pair<std::uint32_t, std::uint32_t>> members;  // guid, slot index
+    std::vector<std::uint32_t> stranded;                           // guids
+    std::vector<std::uint32_t> missingSlots;                       // slot indexes with no character
+};
+
+inline Assignment AssignCharacters(std::vector<Slot> const& roster, std::vector<Character> const& characters)
+{
+    Assignment result;
+    std::vector<bool> taken(roster.size(), false);
+    for (Character const& character : characters)
+    {
+        std::uint32_t const slot = character.storedSeat ? character.storedSeat - 1 : roster.size();
+        if (slot >= roster.size() || taken[slot] || roster[slot].classId != character.classId ||
+            roster[slot].race != character.race)
+        {
+            result.stranded.push_back(character.guid);
+            continue;
+        }
+        taken[slot] = true;
+        result.members.emplace_back(character.guid, slot);
+    }
+    for (std::uint32_t slot = 0; slot < roster.size(); ++slot)
+        if (!taken[slot])
+            result.missingSlots.push_back(slot);
+    return result;
+}
+
+// What to do next with an online squad bot that was made at its placed level. Eastern Kingdoms is map 0, which is a real map:
+// whether the roster has a target map at all is a separate fact (`hasTargetMap`), never "map id is not 0".
+enum class PlacementStep : std::uint8_t
+{
+    NONE,         // nothing to do now (placed already, no target, too low a level, or busy)
+    MARK_PLACED,  // already standing on its continent: remember it
+    PLACE         // move it to its continent
+};
+
+inline PlacementStep NextPlacementStep(bool alreadyPlaced, bool hasTargetMap, std::uint32_t targetMap, std::uint32_t placedLevel,
+                                       std::uint32_t level, std::uint32_t currentMap, bool canBeMovedNow)
+{
+    if (alreadyPlaced || !hasTargetMap || !placedLevel || level < placedLevel)
+        return PlacementStep::NONE;
+    if (currentMap == targetMap)
+        return PlacementStep::MARK_PLACED;
+    return canBeMovedNow ? PlacementStep::PLACE : PlacementStep::NONE;
+}
+
+// The bot budget. The squad counts inside the standard pool's target: it reserves its slots first (all of the roster, but never
+// more than the target itself) and the random bots fill what is left, so online bots never pass the target. A pool that is
+// already above its reduced target (the random selection was restored or made before the squad was switched on) drops the
+// surplus once.
+inline std::uint32_t SquadReserve(std::uint32_t rosterSize, std::uint32_t poolTarget)
+{
+    return std::min(rosterSize, poolTarget);
+}
+
+inline std::uint32_t RandomPoolTarget(std::uint32_t poolTarget, std::uint32_t reserve)
+{
+    return poolTarget > reserve ? poolTarget - reserve : 0;
+}
+
+inline std::uint32_t SurplusToDrop(std::uint32_t randomSelected, std::uint32_t randomTarget)
+{
+    return randomSelected > randomTarget ? randomSelected - randomTarget : 0;
+}
+
+// True when `name` is `prefix` followed by a number below `count`, the way the bot accounts of a prefix are named. The squad
+// refuses an account name a random bot account already has.
+inline bool NameIsNumbered(std::string const& name, std::string const& prefix, std::uint32_t count)
+{
+    if (name.size() <= prefix.size() || name.compare(0, prefix.size(), prefix) != 0)
+        return false;
+    std::string const digits = name.substr(prefix.size());
+    if (digits.size() > 9 || (digits.size() > 1 && digits[0] == '0'))
+        return false;
+    for (char const c : digits)
+        if (!std::isdigit(static_cast<unsigned char>(c)))
+            return false;
+    return std::stoul(digits) < count;
 }
 
 // The faction of a group of the roster (all its slots share it).

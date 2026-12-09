@@ -88,7 +88,7 @@ void BotGroupSweep::Update()
         return;
     }
 
-    // A squad group is the squad's own (Hub ADR 0038).
+    // A squad group is the squad's own.
     std::vector<Player*> const bots = BugSquad::WithoutSquad(sRandomPlayerbotMgr->GetPlayerBotsSnapshot());
     std::set<uint32> stillApart;
     std::set<uint64> judged;

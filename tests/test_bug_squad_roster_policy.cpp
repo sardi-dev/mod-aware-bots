@@ -503,3 +503,112 @@ TEST(bug_squad_the_two_guilds_have_different_names)
     CHECK(GuildNameFor(Faction::ALLIANCE, "Bug Squad", "") == DEFAULT_ALLIANCE_GUILD);
     CHECK(GuildNameFor(Faction::HORDE, "!!", "Bug Squad Alliance") == "Bug Squad");
 }
+
+TEST(bug_squad_eastern_kingdoms_is_map_zero_and_a_valid_placement_target)
+{
+    CHECK(MapOf(Continent::EASTERN_KINGDOMS) == 0);
+    std::set<std::uint32_t> maps;
+    for (Continent const continent : CONTINENTS)
+        maps.insert(MapOf(continent));
+    CHECK(maps.size() == CONTINENT_COUNT);  // map 0 is one of five different maps, not "no map"
+
+    // Initial placement: a level 10 bot made in Kalimdor (map 1) goes to Eastern Kingdoms (map 0).
+    CHECK(NextPlacementStep(false, true, 0, 10, 10, 1, true) == PlacementStep::PLACE);
+    // Retry: it could not be moved a moment ago, and can now; and not while it cannot.
+    CHECK(NextPlacementStep(false, true, 0, 10, 10, 1, false) == PlacementStep::NONE);
+    CHECK(NextPlacementStep(false, true, 0, 10, 10, 1, true) == PlacementStep::PLACE);
+    // Arrived: the marker is saved, whatever else it is doing.
+    CHECK(NextPlacementStep(false, true, 0, 10, 10, 0, false) == PlacementStep::MARK_PLACED);
+    // Revive and later passes: the saved marker ends it.
+    CHECK(NextPlacementStep(true, true, 0, 10, 10, 1, true) == PlacementStep::NONE);
+    // A character the roster does not know has no target map, whatever map id it stands on.
+    CHECK(NextPlacementStep(false, false, 0, 10, 10, 0, true) == PlacementStep::NONE);
+    CHECK(NextPlacementStep(false, true, 0, 0, 10, 1, true) == PlacementStep::NONE);
+    // Not leveled to its placed level yet.
+    CHECK(NextPlacementStep(false, true, 0, 10, 3, 1, true) == PlacementStep::NONE);
+}
+
+TEST(bug_squad_the_squad_reserves_its_slots_inside_the_pool_target)
+{
+    CHECK(SquadReserve(20, 800) == 20);
+    CHECK(RandomPoolTarget(800, 20) == 780);
+    CHECK(SquadReserve(20, 12) == 12);  // never more than the target: online bots never pass the cap
+    CHECK(RandomPoolTarget(12, SquadReserve(20, 12)) == 0);
+    CHECK(RandomPoolTarget(0, SquadReserve(20, 0)) == 0);
+    // Full pool before the squad: the surplus is dropped once, then the pool stays at its reduced target.
+    CHECK(SurplusToDrop(800, RandomPoolTarget(800, 20)) == 20);
+    CHECK(SurplusToDrop(780, 780) == 0);
+    CHECK(SurplusToDrop(500, 780) == 0);
+    // The squad and the random bots together never pass the target.
+    for (std::uint32_t target : { 0u, 5u, 20u, 21u, 800u })
+        CHECK(SquadReserve(20, target) + RandomPoolTarget(target, SquadReserve(20, target)) <= target);
+}
+
+TEST(bug_squad_characters_keep_their_seats_when_the_roster_changes)
+{
+    RosterConfig config;
+    std::vector<Slot> const roster = BuildRoster(config);
+    std::vector<Character> characters;
+    for (Slot const& slot : roster)
+        characters.push_back({ 100 + slot.index, slot.index + 1, slot.classId, slot.race });
+
+    Assignment whole = AssignCharacters(roster, characters);
+    CHECK(whole.members.size() == roster.size());
+    CHECK(whole.stranded.empty());
+    CHECK(whole.missingSlots.empty());
+
+    // A smaller first team shifts the later slots: characters whose slot changed class or race are stranded, the others stay.
+    RosterConfig smaller = config;
+    smaller.sizes = { 3, 5, 5, 3, 2 };
+    std::vector<Slot> const shifted = BuildRoster(smaller);
+    Assignment moved = AssignCharacters(shifted, characters);
+    CHECK(moved.members.size() + moved.stranded.size() == characters.size());
+    CHECK(!moved.stranded.empty());
+    for (auto const& member : moved.members)
+    {
+        CHECK(member.second < shifted.size());
+        CHECK(shifted[member.second].classId == roster[member.second].classId);
+        CHECK(shifted[member.second].race == roster[member.second].race);
+        CHECK(characters[member.second].guid == member.first);
+    }
+    // Every slot of the new roster has a character or is reported missing, none twice.
+    CHECK(moved.members.size() + moved.missingSlots.size() == shifted.size());
+
+    // A character without a saved seat is no squad member; two on one seat: the first keeps it.
+    std::vector<Character> odd = { { 1, 0, ClassId::WARRIOR, RaceId::HUMAN },
+                                   { 2, roster[0].index + 1, roster[0].classId, roster[0].race },
+                                   { 3, roster[0].index + 1, roster[0].classId, roster[0].race },
+                                   { 4, 999, ClassId::MAGE, RaceId::HUMAN } };
+    Assignment strange = AssignCharacters(roster, odd);
+    CHECK(strange.members.size() == 1);
+    CHECK(strange.members[0].first == 2);
+    CHECK(strange.stranded.size() == 3);
+    CHECK(strange.missingSlots.size() == roster.size() - 1);
+}
+
+TEST(bug_squad_a_continent_that_shares_a_group_with_another_is_reported)
+{
+    RosterConfig config;
+    CHECK(FactionConflicts(config).empty());
+
+    config.factions = { Faction::HORDE, Faction::ALLIANCE, Faction::HORDE, Faction::HORDE, Faction::ALLIANCE };
+    std::vector<Continent> const conflicts = FactionConflicts(config);
+    CHECK(conflicts.size() == 1);  // Outland shares Northrend's group, so it follows Northrend
+    CHECK(conflicts[0] == Continent::OUTLAND);
+
+    config.sizes = { 5, 5, 5, 5, 5 };  // every continent has its own groups: nothing to report
+    CHECK(FactionConflicts(config).empty());
+}
+
+TEST(bug_squad_an_account_name_that_a_random_bot_account_has_is_refused)
+{
+    CHECK(NameIsNumbered("rndbot12", "rndbot", 100));
+    CHECK(!NameIsNumbered("rndbot120", "rndbot", 100));
+    CHECK(!NameIsNumbered("bugsquad0", "rndbot", 100));
+    CHECK(!NameIsNumbered("rndbot", "rndbot", 100));
+    CHECK(!NameIsNumbered("rndbotx", "rndbot", 100));
+    CHECK(!NameIsNumbered("rndbot012", "rndbot", 100));
+    CHECK(NameIsNumbered("rndbot0", "rndbot", 1));
+    CHECK(!NameIsNumbered("rndbot1", "rndbot", 1));
+    CHECK(!NameIsNumbered("rndbot99999999999", "rndbot", 4000000000u));
+}

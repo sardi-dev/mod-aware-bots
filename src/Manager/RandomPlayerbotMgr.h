@@ -3,6 +3,7 @@
 
 #include "PlayerbotMgr.h"
 #include <mutex>
+#include <set>
 #include <shared_mutex>
 #include <unordered_map>
 
@@ -116,9 +117,19 @@ public:
     // Test harness (.botscenario <bot> login): make a bot the harness logged in count as a current random
     // bot, so IsRandomBot() is true and it gets the random-bot strategies, as a manager login would.
     void AddCurrentBotForTest(uint32 guidLow);
-    // Hub ADR 0038 (BugSquad.h): a Bug Squad character becomes a current bot, which logs it in and keeps it in; and its first
-    // placement on a level-fit spot of its continent (false when it could not be placed now). World thread.
-    void AddBugSquadBot(uint32 guidLow);
+    // The Bug Squad (BugSquad.h), all on the world thread:
+    //  - SelectBugSquad: exactly these squad characters are current bots (added, with a selection that does not expire); any
+    //    other squad member that was selected is retired. They are logged in by LoginBugSquad before the random bots.
+    //  - ReleaseBugSquad: retires every selected squad character (by its saved seat) that is not one of `members`.
+    //  - RetireBugSquad: retires every selected squad character, for a configuration reload that switched the squad off.
+    //  - DropRandomSurplus: the standard pool gives up selections above `target` (offline ones first), once.
+    //  - PlaceBugSquadBot: the first placement on a level-fit spot of the bot's continent (false when it could not be placed now).
+    void SelectBugSquad(std::vector<uint32> const& selected);
+    void ReleaseBugSquad(std::set<uint32> const& members);
+    void RetireBugSquad();
+    void RetireBugSquadBot(uint32 guid);
+    void DropRandomSurplus(uint32 target);
+    void LoginBugSquad();
     bool PlaceBugSquadBot(Player* bot);
     bool IsRandomBot(BotGuid::LowType bot);
     /// Design decision 0025: true for a character of a higher batch account. Also true for a random bot (IsRandomBot);

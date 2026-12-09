@@ -623,7 +623,7 @@ bool LfgJoinAction::isUseful()
     if (!sPlayerbotAIConfig->randomBotJoinLfg)
         return false;
 
-    // The Bug Squad never queues for the finder (Hub ADR 0038).
+    // The Bug Squad never queues for the finder.
     if (BugSquad::IsBugSquadBot(bot))
         return false;
 

@@ -610,7 +610,7 @@ void RandomPlayerbotFactory::CreateRandomBots()
         accountSpecs.push_back({ sPlayerbotAIConfig->randomBotAccountPrefix + std::to_string(accountNumber), accountNumber, false, false });
     for (uint32 accountNumber = 0; accountNumber < sPlayerbotAIConfig->higherBatchAccountCount; ++accountNumber)
         accountSpecs.push_back({ sPlayerbotAIConfig->higherBatchAccountPrefix + std::to_string(accountNumber), accountNumber, true, false });
-    // Hub ADR 0038: the Bug Squad's accounts come last; none while AiPlayerbot.BugSquad.Enable is 0.
+    // The Bug Squad's accounts come last; none while AiPlayerbot.BugSquad.Enable is 0.
     BugSquad::LoadSettings();
     for (uint32 accountNumber = 0; accountNumber < BugSquad::AccountCount(); ++accountNumber)
         accountSpecs.push_back({ BugSquad::AccountNameOf(accountNumber), accountNumber, false, true });
@@ -682,12 +682,15 @@ void RandomPlayerbotFactory::CreateRandomBots()
         Field* fields = result->Fetch();
         uint32 accountId = fields[0].GetUInt32();
 
+        // A squad account that the squad cannot use (a random bot account's name, or characters that are not the squad's) is
+        // left alone entirely.
+        if (spec.squad && !BugSquad::RegisterAccount(spec.number, accountId))
+            continue;
+
+        // The squad is also in randomBotAccounts, like the higher batch: it plays with the random-bot strategies (BugSquad.h).
         sPlayerbotAIConfig->randomBotAccounts.push_back(accountId);
         if (spec.higherBatch)
             sPlayerbotAIConfig->higherBatchAccounts.push_back(accountId);
-        // Also in randomBotAccounts, like the higher batch: the squad plays with the random-bot strategies (BugSquad.h).
-        if (spec.squad)
-            BugSquad::RegisterAccount(spec.number, accountId);
 
         uint32 character_count = AccountMgr::GetCharactersCount(accountId);
         if (character_count >= 10)

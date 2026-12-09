@@ -69,6 +69,7 @@
 #include "WorldThreadPolicy.h"
 #include "BotGuilds.h"
 #include "BugSquad.h"
+#include "BugSquadRosterPolicy.h"
 #include "BotSkillPromotion.h"
 #include "BotTierLines.h"
 #include "LikingStore.h"
@@ -146,6 +147,15 @@ RandomPlayerbotMgr::RandomPlayerbotMgr()
 }
 
 RandomPlayerbotMgr::~RandomPlayerbotMgr() {}
+
+namespace
+{
+// The standard pool's target without the slots the Bug Squad reserves (BugSquad.h); the target itself while it is off.
+uint32 StandardPoolTarget(uint32 base)
+{
+    return BugSquad::Enabled() ? BugSquadRosterPolicy::RandomPoolTarget(base, BugSquad::Reserve(base)) : base;
+}
+}  // namespace
 
 void RandomPlayerbotMgr::Reserve(const uint32 size)
 {
@@ -269,12 +279,17 @@ void RandomPlayerbotMgr::UpdateAIInternal(uint32 elapsed, bool /*minimal*/)
     GatherLog::Update();
 
     GetBots();
-    // Hub ADR 0038: the Bug Squad's characters become current bots before the pools count and fill (no-op while it is off).
-    BugSquad::Update();
+    // The Bug Squad's characters become current bots before the pools count and fill, and the standard pool gives up the slots
+    // they reserve (one flag read while the squad is off).
+    if (BugSquad::Enabled())
+    {
+        BugSquad::Update();
+        DropRandomSurplus(StandardPoolTarget(maxAllowedBotCount));
+    }
     std::vector<uint32> availableBots = _currentBots;
     uint32 onlineBotCount = playerBots.size();
     // BT-147: each pool must fill its own target, even if the other pool is already full.
-    uint32 poolTargets[2] = { maxAllowedBotCount, sPlayerbotAIConfig->higherBatchBots };
+    uint32 poolTargets[2] = { StandardPoolTarget(maxAllowedBotCount), sPlayerbotAIConfig->higherBatchBots };
     uint32 poolOnline[2] = { CountOnlinePoolBots(false), CountOnlinePoolBots(true) };
 
     uint32 onlineBotFocus = 75;
@@ -301,6 +316,10 @@ void RandomPlayerbotMgr::UpdateAIInternal(uint32 elapsed, bool /*minimal*/)
     {
         AddRandomBots();
     }
+
+    // The squad logs in first: its slots are reserved, so they are never taken from the random bots' allowance.
+    if (BugSquad::Enabled())
+        LoginBugSquad();
 
     uint32 updateBots = sPlayerbotAIConfig->randomBotsPerInterval * onlineBotFocus / 100;
     uint32 poolNewBots[2] = {
@@ -338,6 +357,9 @@ void RandomPlayerbotMgr::UpdateAIInternal(uint32 elapsed, bool /*minimal*/)
             for (auto bot : availableBots)
             {
                 if (GetPlayerBot(bot))
+                    continue;
+
+                if (BugSquad::IsMember(bot))  // logged in by LoginBugSquad
                     continue;
 
                 uint32 pool = IsHigherBatchBot(bot) ? 1 : 0;
@@ -393,7 +415,7 @@ uint32 RandomPlayerbotMgr::CountOnlinePoolBots(bool higherBatch)
 {
     uint32 count = 0;
     for (auto const& entry : playerBots)
-        if (entry.second && IsHigherBatchBot(entry.second) == higherBatch)
+        if (entry.second && IsHigherBatchBot(entry.second) == higherBatch && !BugSquad::IsBugSquadBot(entry.second))
             ++count;
 
     return count;
@@ -403,7 +425,7 @@ uint32 RandomPlayerbotMgr::CountSelectedPoolBots(bool higherBatch)
 {
     uint32 count = 0;
     for (uint32 bot : _currentBots)
-        if (IsHigherBatchBot(bot) == higherBatch)
+        if (IsHigherBatchBot(bot) == higherBatch && !BugSquad::IsMember(bot))
             ++count;
 
     return count;
@@ -411,7 +433,7 @@ uint32 RandomPlayerbotMgr::CountSelectedPoolBots(bool higherBatch)
 
 void RandomPlayerbotMgr::AddRandomBotsFromPool(bool higherBatch)
 {
-    uint32 maxAllowedBotCount = higherBatch ? sPlayerbotAIConfig->higherBatchBots : GetEventValue(0, "bot_count");
+    uint32 maxAllowedBotCount = higherBatch ? sPlayerbotAIConfig->higherBatchBots : StandardPoolTarget(GetEventValue(0, "bot_count"));
     static time_t missingBotsTimer[2] = { 0, 0 };
     time_t& poolMissingBotsTimer = missingBotsTimer[higherBatch ? 1 : 0];
 
@@ -897,7 +919,7 @@ bool RandomPlayerbotMgr::ProcessBot(Player* player)
         }
 
         uint32 teleport = GetEventValue(bot, "teleport");
-        // A Bug Squad bot is moved by its team's sweep only, never by the random teleport (Hub ADR 0038).
+        // A Bug Squad bot is moved by its team's sweep only, never by the random teleport.
         if (!teleport && !squad)
         {
             PerformanceMonitorOperation* pmo = sPerformanceMonitor->start(PERF_MON_RNDBOT, "RandomTeleportByLocations");
@@ -1317,8 +1339,7 @@ bool PlaceHigherBatchBot(Player* bot)
     return RandomTeleportToLocs(bot, locs, false, true);
 }
 
-// Hub ADR 0038: the first placement of a Bug Squad bot, on a level-fit spot of its own continent (phase 2 places a team
-// by zone from here).
+// The first placement of a Bug Squad bot, on a level-fit spot of its own continent (phase 2 places a team by zone from here).
 bool PlaceSquadBot(Player* bot)
 {
     switch (DeferPlacement(bot, PlacementKind::BugSquad))
@@ -1331,13 +1352,14 @@ bool PlaceSquadBot(Player* bot)
             break;
     }
 
-    uint32 const mapId = BugSquad::TargetMapOf(bot);
+    // Map 0 (Eastern Kingdoms) is a map: whether there is a target is the optional, not the map id.
+    std::optional<uint32> const mapId = BugSquad::TargetMapOf(bot);
     if (!mapId)
         return false;
 
     std::vector<WorldLocation> locs;
     for (WorldLocation const& loc : sTravelMgr.GetTeleportLocations(bot))
-        if (loc.GetMapId() == mapId)
+        if (loc.GetMapId() == *mapId)
             locs.push_back(loc);
 
     return RandomTeleportToLocs(bot, locs, false, true);
@@ -1425,7 +1447,7 @@ void RandomPlayerbotMgr::Revive(Player* player)
     // level-appropriate grind/hub spot from TravelMgr, never a city or a farm-zone point that can land on a
     // battleground/arena map (death-parity-followup.md Gap 2 - GetFarmZoneForPlayer handed out BG/arena maps
     // that Player::TeleportTo silently refuses, leaving the bot stuck at the graveyard).
-    // Hub ADR 0038: a Bug Squad bot comes back on its own continent.
+    // A Bug Squad bot comes back on its own continent.
     if (BugSquad::IsBugSquadBot(player))
         PlaceSquadBot(player);
     else
@@ -1491,8 +1513,7 @@ void RandomPlayerbotMgr::RandomizeFirst(Player* bot)
     if (higherBatch)
         level = RollHigherBatchStartLevel(bot);
 
-    // Hub ADR 0038: a Bug Squad bot is placed once, at the level its roster slot says. A character the roster does not know is
-    // left as it is.
+    // A Bug Squad bot is placed once, at the level its roster slot says. A character the roster does not know is left as it is.
     bool const squad = BugSquad::IsBugSquadBot(bot);
     if (squad)
     {
@@ -1510,7 +1531,7 @@ void RandomPlayerbotMgr::RandomizeFirst(Player* bot)
 
     if (squad)
     {
-        // A test bot's purse (decision 0035): money for flight paths, trainers and repairs while it sweeps.
+        // A test bot's purse: money for flight paths, trainers and repairs while it sweeps.
         bot->SetMoney(uint64(level) * BugSquad::CopperPerLevel());
         bot->SaveToDB(false);
     }
@@ -1801,16 +1822,108 @@ void RandomPlayerbotMgr::AddCurrentBotForTest(uint32 guidLow)
         _currentBots.push_back(guidLow);
 }
 
-void RandomPlayerbotMgr::AddBugSquadBot(uint32 guidLow)
+namespace
 {
-    if (std::find(_currentBots.begin(), _currentBots.end(), guidLow) != _currentBots.end())
+// A squad selection is for good: ten years, so its "add" event never runs out the way a random bot's does.
+uint32 const SQUAD_SELECTION_SECONDS = 10u * 365u * 24u * 3600u;
+// At most this many squad logins are started in one tick, like the random bots' own per-tick login allowance.
+uint32 const SQUAD_LOGINS_PER_TICK = 5;
+}  // namespace
+
+void RandomPlayerbotMgr::SelectBugSquad(std::vector<uint32> const& selected)
+{
+    for (uint32 guid : selected)
+    {
+        if (std::find(_currentBots.begin(), _currentBots.end(), guid) == _currentBots.end())
+        {
+            // The same rows a random login leaves: the bot is in for good and not on a break.
+            SetEventValue(guid, "add", 1, SQUAD_SELECTION_SECONDS);
+            SetEventValue(guid, "logout", 0, 0);
+            _currentBots.push_back(guid);
+        }
+        else if (!GetEventValue(guid, "add"))
+            SetEventValue(guid, "add", 1, SQUAD_SELECTION_SECONDS);
+    }
+
+    // A member beyond the reserved slots (the target is smaller than the roster) is not kept.
+    std::vector<uint32> const current = _currentBots;
+    for (uint32 guid : current)
+        if (BugSquad::IsMember(guid) && std::find(selected.begin(), selected.end(), guid) == selected.end())
+            RetireBugSquadBot(guid);
+}
+
+void RandomPlayerbotMgr::RetireBugSquadBot(uint32 guid)
+{
+    SetEventValue(guid, "add", 0, 0);
+    _currentBots.erase(std::remove(_currentBots.begin(), _currentBots.end(), guid), _currentBots.end());
+    if (GetPlayerBot(guid))
+        LogoutPlayerBot(BotGuid::Create<BotHighGuid::Player>(guid));
+}
+
+void RandomPlayerbotMgr::ReleaseBugSquad(std::set<uint32> const& members)
+{
+    std::vector<uint32> const current = _currentBots;
+    for (uint32 guid : current)
+        if (!members.count(guid) && BugSquad::IsMarked(guid))
+            RetireBugSquadBot(guid);
+}
+
+void RandomPlayerbotMgr::RetireBugSquad()
+{
+    std::vector<uint32> const current = _currentBots;
+    for (uint32 guid : current)
+        if (BugSquad::IsMarked(guid))
+            RetireBugSquadBot(guid);
+}
+
+void RandomPlayerbotMgr::LoginBugSquad()
+{
+    if (!botLoading.empty())
         return;
 
-    // The same rows a random login leaves: the bot is in for good and not on a break. It is a current bot from now on, so the
-    // random bots of its pool fill what is left of the target.
-    SetEventValue(guidLow, "add", 1, sPlayerbotAIConfig->permanentlyInWorldTime);
-    SetEventValue(guidLow, "logout", 0, 0);
-    _currentBots.push_back(guidLow);
+    uint32 started = 0;
+    std::vector<uint32> const current = _currentBots;
+    for (uint32 guid : current)
+    {
+        if (started >= SQUAD_LOGINS_PER_TICK)
+            break;
+        if (!BugSquad::IsMember(guid) || GetPlayerBot(guid))
+            continue;
+        if (ProcessBot(guid))
+            ++started;
+    }
+}
+
+void RandomPlayerbotMgr::DropRandomSurplus(uint32 target)
+{
+    uint32 const surplus = BugSquadRosterPolicy::SurplusToDrop(CountSelectedPoolBots(false), target);
+    if (!surplus)
+        return;
+
+    // Offline selections go first, then the ones online that came last: the surplus is dropped once, so the pool then stays at
+    // its reduced target and nothing logs in and out again.
+    std::vector<uint32> offline;
+    std::vector<uint32> online;
+    for (uint32 guid : _currentBots)
+    {
+        if (IsHigherBatchBot(guid) || BugSquad::IsMember(guid))
+            continue;
+        (GetPlayerBot(guid) ? online : offline).push_back(guid);
+    }
+
+    uint32 dropped = 0;
+    for (uint32 guid : offline)
+    {
+        if (dropped >= surplus)
+            break;
+        SetEventValue(guid, "add", 0, 0);
+        _currentBots.erase(std::remove(_currentBots.begin(), _currentBots.end(), guid), _currentBots.end());
+        ++dropped;
+    }
+    for (auto it = online.rbegin(); it != online.rend() && dropped < surplus; ++it, ++dropped)
+        SetEventValue(*it, "add", 0, 0);  // ProcessBot logs it out and unselects it
+
+    SF_LOG_INFO("playerbots", "[SQUAD] the standard pool gives up %u selections for the squad's reserved slots", dropped);
 }
 
 bool RandomPlayerbotMgr::PlaceBugSquadBot(Player* bot)
@@ -1888,8 +2001,19 @@ void RandomPlayerbotMgr::GetBots()
         {
             Field* fields = result->Fetch();
             uint32 bot = fields[0].GetUInt32();
-            if (GetEventValue(bot, "add"))
-                _currentBots.push_back(bot);
+            if (!GetEventValue(bot, "add"))
+                continue;
+
+            // A squad character is never restored as an ordinary bot, whether the squad is on or off: while it is on,
+            // BugSquad::Update selects it again (inside its reserved slots); while it is off, the saved selection is cleared.
+            if (BugSquad::IsMarked(bot))
+            {
+                if (!BugSquad::Enabled())
+                    SetEventValue(bot, "add", 0, 0);
+                continue;
+            }
+
+            _currentBots.push_back(bot);
 
         } while (result->NextRow());
     }
@@ -4227,7 +4351,7 @@ void RandomPlayerbotMgr::CheckBgQueue()
     // #582 (AC Bot/RandomPlayerbotMgr.cpp:1130-1131): like upstream, wait until every random bot is logged in
     // before seeding, for the battlegrounds and the rated arenas alike.
     if (!sPlayerbotAIConfig->randomBotAutoJoinBG ||
-        CountOnlinePoolBots(false) < GetEventValue(0, "bot_count") ||
+        CountOnlinePoolBots(false) < StandardPoolTarget(GetEventValue(0, "bot_count")) ||
         CountOnlinePoolBots(true) < sPlayerbotAIConfig->higherBatchBots)
     {
         LogBgQueueState();

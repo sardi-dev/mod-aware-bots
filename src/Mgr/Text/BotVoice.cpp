@@ -245,7 +245,7 @@ namespace
         if (text.empty())
             return false;
 
-        // The Bug Squad speaks in its own party and answers whispers; no public, guild or finder chat (Hub ADR 0038).
+        // The Bug Squad speaks in its own party and answers whispers; no public, guild or finder chat.
         if (channel != BotVoice::Channel::PARTY && channel != BotVoice::Channel::WHISPER && BugSquad::IsBugSquadBot(bot))
             return false;
 

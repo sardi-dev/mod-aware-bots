@@ -43,7 +43,7 @@ bool AcceptDuelAction::Execute([[maybe_unused]] Event event)
 
     BotGuid opponentGuid = bot->duel->opponent->GetGUID();
 
-    // The Bug Squad does not duel (Hub ADR 0038).
+    // The Bug Squad does not duel.
     if (BugSquad::IsBugSquadBot(bot))
     {
         SendDuelResponse(bot, opponentGuid, false);

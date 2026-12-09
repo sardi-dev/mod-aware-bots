@@ -4974,12 +4974,14 @@ AiPlayerbot.ArenaChat.PerDay = 12
 AiPlayerbot.BankErrands.Enable = 0
 AiPlayerbot.BankErrands.MaxMoves = 8
 
-# Bug Squad (Hub ADR 0038): 20 test bots that play the server the way a player would and write down the bugs they run into. They
+# Bug Squad: 20 test bots that play the server the way a player would and write down the bugs they run into. They
 # live on their own accounts (AccountPrefix + a number, ten characters each, made at the first start), have no part in the random
 # bot pools and count inside the bot budget: the random bots fill what is left of the targets. They keep to themselves: no
 # invites to or from other players, no finder groups, no battleground or arena queues, no duels, no auction house, no public chat (whispers are answered).
-# Everything below is read when the server starts; with Enable = 0 nothing is created or changed. Switching it off later leaves
-# the accounts, characters and guilds where they are.
+# Everything below is read when the server starts or the configuration is reloaded; with Enable = 0 nothing is created or
+# changed and the only cost left is one flag check. Switching it off later logs the squad out (also at a reload) and leaves the
+# accounts, characters and guilds where they are. The squad's slots come out of the standard pool's target (MinRandomBots to
+# MaxRandomBots): the random bots fill the rest, and a pool that was already full gives the surplus up once.
 # Default: 0
 AiPlayerbot.BugSquad.Enable = 0
 
@@ -4994,8 +4996,9 @@ AiPlayerbot.BugSquad.Size.Outland = 2
 
 # The faction of each continent's team, Horde or Alliance. A mixed group or guild would need the core's AllowTwoSide options,
 # so a team is one faction; set a continent to the other faction to flip it. A group takes the faction of the continent of its
-# first seat, so with the default sizes Outland follows Northrend (they are one group of five). Characters that exist keep their
-# race: after a flip, delete the squad's characters so they are made again.
+# first seat, so with the default sizes Outland follows Northrend (they are one group of five) and its own key is not used; the
+# server log names such a continent at the start. Characters that exist keep their race: after a flip they no longer fit their
+# slot and are left alone (logged), so delete them to have them made again.
 # Default: Horde / Alliance / Horde / Alliance / Alliance
 AiPlayerbot.BugSquad.Faction.Pandaria = "Horde"
 AiPlayerbot.BugSquad.Faction.EasternKingdoms = "Alliance"
@@ -5015,7 +5018,8 @@ AiPlayerbot.BugSquad.Levels.Outland = 58
 # Names are NamePrefix (letters only, at most 5) plus a word, for example Bugwidget. Each faction has its own guild, made by the
 # first member of that faction that is online and joined by the others. A guild name is letters and single spaces, 2 through 24
 # characters, no letter three times in a row; anything else (and an Alliance name equal to the Horde one) is replaced by the
-# default. Account names are AccountPrefix (letters and digits) plus 0, 1, 2 and so on.
+# default. Account names are AccountPrefix (letters and digits) plus 0, 1, 2 and so on; an account that a random bot account
+# already has the name of, or that holds a character that is not the squad's, is not used.
 # Default: Bug / Bug Squad / Bug Squad Alliance / bugsquad
 AiPlayerbot.BugSquad.NamePrefix = "Bug"
 AiPlayerbot.BugSquad.GuildName.Horde = "Bug Squad"

@@ -74,7 +74,7 @@ bool InviteToGroupAction::InviteNow(Player* inviter, Player* player)
     if (!inviter || !player || inviter == player)
         return false;
 
-    // The Bug Squad invites and is invited by its own members only (Hub ADR 0038).
+    // The Bug Squad invites and is invited by its own members only.
     if (BugSquad::IsBugSquadBot(inviter) != BugSquad::IsBugSquadBot(player))
         return false;
 

@@ -392,7 +392,7 @@ namespace BotBreak
         if (!settings.enable)
             return;
 
-        // The Bug Squad is always on: no breaks and no log-offs for it (Hub ADR 0038).
+        // The Bug Squad is always on: no breaks and no log-offs for it.
         std::vector<Player*> const bots = BugSquad::WithoutSquad(sRandomPlayerbotMgr->GetPlayerBotsSnapshot());
         if (bots.empty())
             return;

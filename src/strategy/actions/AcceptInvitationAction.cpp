@@ -370,7 +370,7 @@ bool AcceptInvitationAction::AnswerInvite(uint64 inviterGuid)
     if (!inviter)
         return false;
 
-    // A Bug Squad bot joins a squad group only, and nobody else's bot joins the squad's (Hub ADR 0038). Declined without a word.
+    // A Bug Squad bot joins a squad group only, and nobody else's bot joins the squad's. Declined without a word.
     if (BugSquad::IsBugSquadBot(bot) != BugSquad::IsBugSquadBot(inviter))
     {
         Decline(botAI, bot, inviter, DeclineReason::GENERIC, false);

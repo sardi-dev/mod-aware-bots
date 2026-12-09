@@ -263,7 +263,7 @@ namespace
     // AC Bot/PlayerbotAI.cpp:2983-3004
     bool SayToGuild(Player* bot, std::string const& msg)
     {
-        if (msg.empty())
+        if (msg.empty() || BugSquad::IsBugSquadBot(bot))  // the squad never speaks in a public channel or its guild
             return false;
 
         if (bot->GetGuildId())
@@ -282,7 +282,7 @@ namespace
     // AC Bot/PlayerbotAI.cpp:3006-3025 (+ the join from AC Bot/PlayerbotMgr.cpp:604-619, see file header)
     bool SayToWorld(Player* bot, std::string const& msg)
     {
-        if (msg.empty())
+        if (msg.empty() || BugSquad::IsBugSquadBot(bot))
             return false;
 
         ChannelMgr* cMgr = ChannelMgr::forTeam(bot->GetTeam());
@@ -309,7 +309,7 @@ namespace
     // candidate name is rebuilt like Player::UpdateLocalChannels (Player.cpp:5654-5680) does.
     bool BroadcastSayToChannel(Player* bot, std::string const& msg, uint32 chanId)
     {
-        if (msg.empty())
+        if (msg.empty() || BugSquad::IsBugSquadBot(bot))
             return false;
 
         ChannelMgr* cMgr = ChannelMgr::forTeam(bot->GetTeam());
@@ -442,6 +442,8 @@ bool BroadcastHelper::BroadcastToChannelWithGlobalChance(PlayerbotAI* ai, std::s
     }
 
     Player* bot = ai->GetBot();
+    if (BugSquad::IsBugSquadBot(bot))  // the one entry of every broadcast: guild, world and channel sends are all below it
+        return false;
 
     for (auto const& pair : toChannels)
     {

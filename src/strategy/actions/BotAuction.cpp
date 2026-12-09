@@ -1188,7 +1188,7 @@ void BotAuction::OnErrandArrival(PlayerbotAI* botAI, Player* bot, WorldObject* t
 
 bool BotAuction::Participates(Player* bot)
 {
-    // The Bug Squad has no economy (Hub ADR 0038).
+    // The Bug Squad has no economy.
     return bot && !BugSquad::IsBugSquadBot(bot) && AuctionParticipationPolicy::Participates(sPlayerbotAIConfig->auctionOnlyBots, bot->GetName(), bot->GetGUID(),
         bot->getLevel(), sPlayerbotAIConfig->auctionParticipantPercent, sPlayerbotAIConfig->auctionMinLevel);
 }

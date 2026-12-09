@@ -18,6 +18,7 @@
  */
 
 #include "PetitionSignAction.h"
+#include "BugSquad.h"
 
 #include "DatabaseEnv.h"
 #include "Event.h"
@@ -200,7 +201,8 @@ bool PetitionSignAction::Execute(Event event)
     data.WriteByteSeq(petitionGuid[4]);
     data.rpos(0);
     bot->GetSession()->HandlePetitionSignOpcode(data);
-    bot->Say("Thanks for the invite!", Language::LANG_UNIVERSAL);
+    if (!BugSquad::IsBugSquadBot(bot))
+        bot->Say("Thanks for the invite!", Language::LANG_UNIVERSAL);
     SF_LOG_INFO("playerbots", "Bot %s <%s> accepts %s invite", BotGuid(bot->GetGUID()).ToString().c_str(),
                 bot->GetName().c_str(), isArena ? "Arena" : "Guild");
     return true;

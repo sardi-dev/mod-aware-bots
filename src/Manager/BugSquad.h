@@ -1,8 +1,10 @@
 /*
  * This file is part of mod-aware-bots-548 (GPL-2.0-or-later, see LICENSE).
  *
- * The Bug Squad (design decision 0038): a small group of test bots that hunt server bugs. Off by default
- * (AiPlayerbot.BugSquad.Enable = 0): with it off nothing here runs and no account, character or guild is created.
+ * The Bug Squad: a small group of test bots that hunt server bugs. Off by default (AiPlayerbot.BugSquad.Enable = 0): with it
+ * off nothing here runs. The only cost left in the existing code paths is one atomic flag read, Enabled(), which every
+ * function below that other code calls does first, inline; no mutex, no setting and no list is touched. No account, character
+ * or guild is created while it is off.
  *
  * Phase 1 (this file): the roster and its life.
  *  - The roster comes from src/Utils/BugSquadRosterPolicy.h: per continent a team, every group of five a tank, a healer and
@@ -12,22 +14,26 @@
  *    the last two being one group). Races are every race a class may be on its side, worgen, goblin and pandaren included; a
  *    pandaren is made as a Horde or Alliance pandaren (races 26 and 25), never the neutral race 24 that picks a side later.
  *  - The characters live on their own accounts (AiPlayerbot.BugSquad.AccountPrefix + a number, ten characters each), made
- *    by RandomPlayerbotFactory::CreateRandomBots like the other bot accounts. Like the higher batch (decision 0025) the
- *    accounts are also in the random bot account list, so the bots play with the random-bot strategies; this module takes
- *    them out of everything else a random bot is part of (the random pool, the level managers, groups, the finder,
+ *    by RandomPlayerbotFactory::CreateRandomBots like the other bot accounts. A character is a squad member by the seat saved
+ *    in its own bot event row (squad_seat = roster slot + 1, set when it is made), so a changed roster strands characters
+ *    instead of mixing them up, and a squad selection can be told from a random one even while the squad is off.
+ *  - The squad accounts are also in the random bot account list, so the bots play with the random-bot strategies; this module
+ *    takes them out of everything else a random bot is part of (the random pool, the level managers, groups, the finder,
  *    battleground and arena queues, duels, the auction house, chat, guilds of other bots). IsBugSquadBot is the one test for
- *    that.
- *    This departs from the wording of decision 0035 ("outside the random population"), on purpose: the random bot AI, its
- *    strategies and its movement all key on the account being in the random account list (IsInRandomAccountList), so a squad
- *    account outside the list would not play like a player at all. What decision 0035 protects, a test bot is never part of
- *    the random population (it is never drawn into a pool, reset, moved by the random teleport, counted as a random bot's
- *    social partner or shown to players as one), holds through IsBugSquadBot and the pool exclusion instead.
- *  - They are always on and count inside the bot budget: Update() puts every roster character into the manager's current
- *    bots before the pool is filled, so the random bots fill the rest of AiPlayerbot.MinRandomBots..MaxRandomBots.
- *  - Their level is placed (a test bot, decision 0035), once, by RandomPlayerbotMgr::RandomizeFirst, with gear of
- *    AiPlayerbot.BugSquad.GearQuality and a purse; the first placement puts the bot on its continent at a level-fit spot.
- *  - They join the guild of their faction (AiPlayerbot.BugSquad.GuildName.Horde / .Alliance, two guilds), each made by the
- *    first member of it that is online.
+ *    that. This departs from the rule "a test bot is outside the random population" in its letter, on purpose: the random bot
+ *    AI, its strategies and its movement all key on the account being in the random account list, so a squad account outside
+ *    the list would not play like a player at all. What that rule protects, that a test bot is never drawn into a pool, reset,
+ *    moved by the random teleport or counted as a random bot, holds through IsBugSquadBot and the pool exclusion instead.
+ *  - Budget: the squad counts inside the standard pool's target. Its slots are reserved first (Reserve), the random bots fill
+ *    the rest, and a pool that was already above its reduced target drops the surplus once. Squad bots are selected by
+ *    RandomPlayerbotMgr::SelectBugSquad and are never removed by the expiry of a random selection.
+ *  - Their level is placed once by RandomPlayerbotMgr::RandomizeFirst, with gear of AiPlayerbot.BugSquad.GearQuality and a
+ *    purse; the first placement puts the bot on its continent at a level-fit spot. Eastern Kingdoms is map 0: a target map is a
+ *    separate fact (TargetMapOf returns whether there is one), never "map id is not 0".
+ *  - They join the guild of their faction (AiPlayerbot.BugSquad.GuildName.Horde / .Alliance), each made by the first member of
+ *    it that is online. A guild of that name is only adopted when its leader is a squad character of the same faction.
+ *  - Switching it off: at a restart the saved selections are skipped (RandomPlayerbotMgr::GetBots) and cleared; at a
+ *    configuration reload every squad bot is logged out and unselected once (RetireBugSquad).
  *
  * Phase 2 hooks (not written yet):
  *  - Update() ends at a marked spot where the zone placement and the sweep of each team go: pick the zone for the team's
@@ -36,7 +42,8 @@
  *  - ReportFinding() is the one place a finding is logged: the finished [BUGSQUAD] line of a failed check is built elsewhere
  *    (BugSquadFindingPolicy::FormatLine, src/Utils/BugSquadFindingPolicy.h) and logged as it is, at info level.
  *
- * Settings are AiPlayerbot.BugSquad.* (conf/playerbots.conf.dist). World thread unless said otherwise.
+ * Settings are AiPlayerbot.BugSquad.* (conf/playerbots.conf.dist). World thread unless said otherwise. The state behind the
+ * functions is guarded by one shared mutex: every full lookup holds it shared, a configuration load holds it exclusively.
  */
 
 #ifndef MOD_AWARE_BOTS_BUGSQUAD_H
@@ -44,6 +51,8 @@
 
 #include "Define.h"
 
+#include <atomic>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -53,44 +62,89 @@ class WorldSession;
 
 namespace BugSquad
 {
-    // AiPlayerbot.BugSquad.Enable. Read when the configuration loads.
-    bool Enabled();
+    namespace detail
+    {
+        // AiPlayerbot.BugSquad.Enable as of the last configuration load. Written by the world thread, read by any thread.
+        extern std::atomic<bool> gEnabled;
 
-    // Reads the settings and forgets the accounts of an earlier load (a configuration reload runs the factory again).
+        bool IsAccount(uint32 accountId);
+        bool IsBot(Player* player);
+        bool IsMember(uint32 guid);
+        int SpecRoleOf(Player* bot);
+        uint32 PlacedLevelOf(Player* bot);
+        std::optional<uint32> TargetMapOf(Player* bot);
+        int SlotOf(Player* bot);
+        uint32 GearQuality();
+        uint32 CopperPerLevel();
+        uint32 Reserve(uint32 poolTarget);
+        void Update();
+        void WithoutSquad(std::vector<Player*>& bots);
+    }
+
+    // AiPlayerbot.BugSquad.Enable, as of the last configuration load: the one check of every integration point.
+    inline bool Enabled()
+    {
+        return detail::gEnabled.load(std::memory_order_relaxed);
+    }
+
+    // Reads AiPlayerbot.BugSquad.Enable and, only when it is on, the rest of the settings. Turning it off after it ran retires
+    // the squad (see above). Called by RandomPlayerbotFactory::CreateRandomBots, before the accounts.
     void LoadSettings();
 
-    // The accounts the roster needs (0 while the squad is off), their names, and the ones the factory found or made.
+    // The accounts the roster needs (0 while the squad is off) and their names.
     uint32 AccountCount();
     std::string AccountNameOf(uint32 accountNumber);
-    void RegisterAccount(uint32 accountNumber, uint32 accountId);
 
-    // Makes the characters of one squad account that do not exist yet, in roster order, and adds their guids to createdGuids.
-    // Returns how many were made.
+    // A squad account the factory found or made. False when it cannot be used: its name is the name of a random bot account, or
+    // it holds a character that is not a squad character. The factory then leaves it alone.
+    bool RegisterAccount(uint32 accountNumber, uint32 accountId);
+
+    // Makes the characters of one squad account whose slots have none yet, in slot order, saves their seats and adds their
+    // guids to createdGuids. Returns how many were made.
     uint32 CreateCharacters(RandomPlayerbotFactory& factory, WorldSession* session, uint32 accountId, uint32 accountNumber,
                             std::vector<uint32>& createdGuids);
 
-    // Any thread. The account test is a short list read; the player test needs the session.
-    bool IsBugSquadAccount(uint32 accountId);
-    bool IsBugSquadBot(Player* player);
+    // Any thread. All of these answer "no" / "unknown" at once while the squad is off.
+    inline bool IsBugSquadAccount(uint32 accountId) { return Enabled() && detail::IsAccount(accountId); }
+    inline bool IsBugSquadBot(Player* player) { return Enabled() && detail::IsBot(player); }
+    // A character matched to a roster slot (the squad bots the manager selects and logs in).
+    inline bool IsMember(uint32 guid) { return Enabled() && detail::IsMember(guid); }
 
     // The list without the squad, for a pass of the module that works on the bots as a whole.
-    std::vector<Player*> WithoutSquad(std::vector<Player*> bots);
+    inline std::vector<Player*> WithoutSquad(std::vector<Player*> bots)
+    {
+        if (Enabled())
+            detail::WithoutSquad(bots);
+        return bots;
+    }
 
-    // What the roster says about a squad bot; -1 / 0 when the roster does not know it (not loaded yet, or the character does not
-    // match its slot). SpecRoleOf is a SpecRolePolicy::Role (0 tank, 1 healer, 2 damage).
-    int SpecRoleOf(Player* bot);
-    uint32 PlacedLevelOf(Player* bot);
-    uint32 TargetMapOf(Player* bot);
+    // What the roster says about a squad bot; -1 / 0 / nothing when the roster does not know it (not loaded yet, or the
+    // character does not match its slot). SpecRoleOf is a SpecRolePolicy::Role (0 tank, 1 healer, 2 damage).
+    inline int SpecRoleOf(Player* bot) { return Enabled() ? detail::SpecRoleOf(bot) : -1; }
+    inline uint32 PlacedLevelOf(Player* bot) { return Enabled() ? detail::PlacedLevelOf(bot) : 0; }
+    // The map of the bot's continent when the roster has one (Eastern Kingdoms is map 0, which is a map).
+    inline std::optional<uint32> TargetMapOf(Player* bot) { return Enabled() ? detail::TargetMapOf(bot) : std::nullopt; }
     // The slot's index in the roster, or -1.
-    int SlotOf(Player* bot);
+    inline int SlotOf(Player* bot) { return Enabled() ? detail::SlotOf(bot) : -1; }
 
     // The gear quality (an item quality) and the purse per level (copper) of the placed bots.
-    uint32 GearQuality();
-    uint32 CopperPerLevel();
+    inline uint32 GearQuality() { return Enabled() ? detail::GearQuality() : 0; }
+    inline uint32 CopperPerLevel() { return Enabled() ? detail::CopperPerLevel() : 0; }
 
-    // From RandomPlayerbotMgr::UpdateAIInternal, after the manager has restored its current bots and before it fills the
+    // The slots the squad takes out of the standard pool's target (0 while off).
+    inline uint32 Reserve(uint32 poolTarget) { return Enabled() ? detail::Reserve(poolTarget) : 0; }
+
+    // True when the bot's event rows say it is a squad character, whether or not the squad is on. For the restoration of saved
+    // selections only (RandomPlayerbotMgr::GetBots).
+    bool IsMarked(uint32 guid);
+
+    // From RandomPlayerbotMgr::UpdateAIInternal, after the manager has restored its current bots and before it counts the
     // pools. Throttles itself (AiPlayerbot.BugSquad.IntervalSeconds).
-    void Update();
+    inline void Update()
+    {
+        if (Enabled())
+            detail::Update();
+    }
 
     // The one place a finding is written to the log: the finished [BUGSQUAD] line of one failed check, logged as it is with the
     // playerbots logger at info level.

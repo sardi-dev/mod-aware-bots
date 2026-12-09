@@ -287,7 +287,7 @@ void PlayerbotArena::LogCensus()
 
 bool BGJoinAction::isUseful()
 {
-    // The Bug Squad never queues for a battleground or an arena (Hub ADR 0038).
+    // The Bug Squad never queues for a battleground or an arena.
     if (BugSquad::IsBugSquadBot(bot))
         return false;
 

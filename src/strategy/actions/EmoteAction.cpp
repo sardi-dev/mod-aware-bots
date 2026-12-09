@@ -556,7 +556,7 @@ bool EmoteAction::ReceiveEmote(Player* source, uint32 emote, bool verbal, bool s
     if (source && !bot->isMoving() && !BotHasInArcAC(bot, static_cast<float>(M_PI), source, sPlayerbotAIConfig->farDistance))
         sServerFacade->SetFacingTo(bot, source);
 
-    if (verbal)
+    if (verbal && !BugSquad::IsBugSquadBot(bot))
     {
         if (!emoteText.empty())
             bot->Say(emoteText, bot->GetTeamId() == TEAM_ALLIANCE ? Language::LANG_COMMON : Language::LANG_ORCISH);
@@ -681,7 +681,7 @@ bool EmoteAction::Execute(Event event)
         // Random bots answer a human's emote through the social reply (when it is on): only a gesture, whoever the emote
         // was aimed at is judged there. Everything below is AC's own behaviour, switched on by AiPlayerbot.RandomBotEmote.
         if (BugSquad::IsBugSquadBot(bot))
-            return false;  // no social life for the Bug Squad (Hub ADR 0038)
+            return false;  // no social life for the Bug Squad
         if (sPlayerbotAIConfig->socialEmoteRepliesEnable && IsHumanPlayer(source) && sRandomPlayerbotMgr->IsRandomBot(bot))
             return ReplyToHumanEmote(source, textEmote, T);
         if (!LegacyEmoteReactions())

@@ -17,6 +17,7 @@
 
 #include "CcDutyTargetValue.h"
 #include "PlayerbotAI.h"
+#include "BugSquad.h"
 #include "SlowInactivePolicy.h"
 #include "InstanceStrategyPolicy.h"
 #include "TradeChatter.h"
@@ -3528,6 +3529,9 @@ bool PlayerbotAI::SayToRaid(const std::string& msg)
 
 bool PlayerbotAI::Yell(const std::string& msg)
 {
+    if (BugSquad::IsBugSquadBot(bot))  // the squad does not speak in public (party and whispers only)
+        return false;
+
     if (bot->GetTeamId() == TeamId::TEAM_ALLIANCE)
     {
         bot->Yell(msg, LANG_COMMON);
@@ -3542,6 +3546,9 @@ bool PlayerbotAI::Yell(const std::string& msg)
 
 bool PlayerbotAI::Say(const std::string& msg)
 {
+    if (BugSquad::IsBugSquadBot(bot))
+        return false;
+
     if (bot->GetTeamId() == TeamId::TEAM_ALLIANCE)
     {
         bot->Say(msg, LANG_COMMON);
@@ -3618,7 +3625,7 @@ bool PlayerbotAI::TellMasterNoFacing(std::string const text, PlayerbotSecurityLe
     if (master)
         masterBotAI = GET_PLAYERBOT_AI(master);
 
-    if ((!master || (masterBotAI && !masterBotAI->IsRealPlayer())) &&
+    if ((!master || (masterBotAI && !masterBotAI->IsRealPlayer())) && !BugSquad::IsBugSquadBot(bot) &&
         (sPlayerbotAIConfig->randomBotSayWithoutMaster || HasStrategy("debug", BOT_STATE_NON_COMBAT)))
     {
         bot->Say(text, (bot->GetTeamId() == TEAM_ALLIANCE ? LANG_COMMON : LANG_ORCISH));
