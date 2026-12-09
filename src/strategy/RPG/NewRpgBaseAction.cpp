@@ -2901,6 +2901,10 @@ uint32 NewRpgBaseAction::FailQuestWorkStoodStill()
         SF_LOG_INFO("playerbots", "[QUEST] %s gives up the walk to the %s of %u %s: %s, failed tries %u%s",
                     bot->GetName().c_str(), complete ? "hand-in point" : "objective", questId,
                     quest ? quest->GetTitle().c_str() : "", why, tries, QuestTripDiagnostics(data->pos).c_str());
+        // BT-963: a walk without any position: how often the action ran and where its last run stopped.
+        if (data->pos == WorldPosition())
+            SF_LOG_INFO("playerbots", "[QUEST] %s no-position check for %u: steps %u, objective %d, stopped at %s",
+                        bot->GetName().c_str(), questId, data->steps, data->objectiveIdx, data->stop);
         // BT-931: it stood still on the hand-in point itself (Gilneas 14098: on the point, the ender phased away).
         if (complete && data->objectiveIdx == -1 && NoteHandInPointVisit(questId, data->pos))
             return questId;

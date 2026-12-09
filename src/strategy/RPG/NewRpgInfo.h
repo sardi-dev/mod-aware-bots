@@ -88,6 +88,10 @@ struct NewRpgInfo
         // BT-372: the area trigger of an exploration objective the bot walks into, and when it reached its centre
         uint32 exploreTrigger{0};
         uint32 exploreArrivedMs{0};
+        // BT-963: how often the do-quest action ran and where its last run stopped, recorded where it stops (never
+        // looked up again later, so the record changes nothing); read when the stand-still watchdog ends a walk
+        uint32 steps{0};
+        char const* stop{"never ran"};
     };
     // RPG_TRAVEL_FLIGHT
     struct TravelFlight

@@ -438,6 +438,12 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **A do-quest walk without a position names where its step stopped** (2026-12-09)
+  - Summary: the do-quest action counts its runs and records where each run stops (quest giver detour, exploration,
+    item fetch, interaction, a POI without a surface height, a complete quest without a hand-in position); when the
+    stand-still watchdog ends a walk that never had a position, the bot logs that record (BT-963).
+  - Why: 589 walks in four days stood 180 s with no position at all, on quests with a spawned ender and a valid POI.
+    The record is taken where the step stops, so reading it changes nothing (no second POI lookup).
 - **No Hearthstone back into the closed gnome start** (2026-12-09)
   - Summary: a bot whose home bind lies inside a closed start area (the gnome start in Gnomeregan) no longer plans or
     casts the Hearthstone; the stranded rule takes the exit teleport instead (BT-960).

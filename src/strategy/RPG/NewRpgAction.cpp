@@ -1732,6 +1732,11 @@ bool NewRpgWanderNpcAction::Execute(Event /*event*/)
 
 bool NewRpgDoQuestAction::Execute(Event /*event*/)
 {
+    if (auto* step = std::get_if<NewRpgInfo::DoQuest>(&botAI->GetRpgInfo().data))
+    {
+        ++step->steps;  // BT-963
+        step->stop = "quest giver detour";
+    }
     // #890 pattern: no quest-giver detour while a roam trip holds the bot for a transport leg (a hand-in trip's route).
     if (!RoamTransport::HoldsForTransportLeg(bot) && SearchQuestGiverAndAcceptOrReward())
         return true;
@@ -1740,6 +1745,7 @@ bool NewRpgDoQuestAction::Execute(Event /*event*/)
     auto* dataPtr = std::get_if<NewRpgInfo::DoQuest>(&info.data);
     if (!dataPtr)
         return false;
+    dataPtr->stop = "the step, past the detour";  // BT-963: the stops below name themselves
 
     // BT-211: an item fetch ends with its quest's objectives (or when another quest is picked), so the grind pick stops
     // preferring its mobs.
@@ -1811,6 +1817,8 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
     }
 
     // BT-372: an open exploration objective goes into its area trigger, where a client would report it.
+    // BT-963: each label is set before its helper, since a failed trip turns the state idle and frees `data`.
+    data.stop = "exploration";
     bool exploreHandled = false;
     bool const explored = DoQuestExploration(quest, data, exploreHandled);
     if (exploreHandled)
@@ -1819,6 +1827,7 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
     // BT-211: an open item objective with a usable source (a mob, a chest, a vendor, a recipe) goes there instead of
     // the quest POI. A fetch starts only where a new POI would be picked, so the POI walk keeps the quests whose items
     // have no source.
+    data.stop = "item fetch";  // BT-963
     bool fetchHandled = false;
     bool const fetched = DoQuestItemFetch(quest, data.pos == WorldPosition(), fetchHandled);
     if (fetchHandled)
@@ -1826,6 +1835,7 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
 
     // BT-212: an open creature objective whose credit comes from talking, clicking, a quest item or an object (and not
     // from a kill) goes to that creature or object; the core gives the credit for the act.
+    data.stop = "interaction";  // BT-963
     bool interactHandled = false;
     bool const interacted = DoQuestInteraction(quest, data.pos == WorldPosition(), interactHandled);
     if (interactHandled)
@@ -1850,7 +1860,10 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
         float dz = 0.f;
         if (!QuestPoiHeight::Surface(bot->GetMap()->GetHeight(bot->GetPhaseMask(), dx, dy, MAX_HEIGHT),
                                      bot->GetMap()->GetWaterLevel(dx, dy), dz))
+        {
+            data.stop = "objective POI without a surface height";  // BT-963
             return false;
+        }
 
         data.lastReachPOI = 0;
         data.pos = WorldPosition(bot->GetMapId(), dx, dy, dz);
@@ -1907,6 +1920,7 @@ bool NewRpgDoQuestAction::DoIncompleteQuest(NewRpgInfo::DoQuest& data)
         data.lastReachPOI = 0;
         data.pos = WorldPosition();
         data.objectiveIdx = 0;
+        data.stop = "progress at the POI, next POI not picked yet";  // BT-963
         return true;
     }
 
@@ -1945,7 +1959,10 @@ bool NewRpgDoQuestAction::DoCompletedQuest(NewRpgInfo::DoQuest& data)
         float dz = 0.f;
         if (!QuestPoiHeight::Surface(bot->GetMap()->GetHeight(bot->GetPhaseMask(), dx, dy, MAX_HEIGHT),
                                      bot->GetMap()->GetWaterLevel(dx, dy), dz))
+        {
+            data.stop = "hand-in POI without a surface height";  // BT-963
             return false;
+        }
 
         data.lastReachPOI = 0;
         data.pos = WorldPosition(bot->GetMapId(), dx, dy, dz);
@@ -1953,7 +1970,10 @@ bool NewRpgDoQuestAction::DoCompletedQuest(NewRpgInfo::DoQuest& data)
     }
 
     if (data.pos == WorldPosition())
+    {
+        data.stop = "complete without a hand-in position";  // BT-963
         return false;
+    }
 
     if (bot->GetDistance(data.pos) > 10.0f && !data.lastReachPOI)
     {
