@@ -40,12 +40,12 @@
  *    deletes the "add" rows), the squad accounts are not in the random account list any more, so nobody logs the squad in as
  *    ordinary bots. The accounts, characters and guilds stay where they are.
  *
- * Phase 2 hooks (not written yet):
- *  - Update() ends at a marked spot where the zone placement and the sweep of each team go: pick the zone for the team's
- *    level, move the team there, sweep it, move up. Placement helpers: RandomPlayerbotMgr::PlaceBugSquadBot (a level-fit
- *    spot on the bot's continent), TargetMapOf / PlacedLevelOf / SlotOf (what the roster says about a bot).
- *  - ReportFinding() is the one place a finding is logged: the finished [BUGSQUAD] line of a failed check is built elsewhere
- *    (BugSquadFindingPolicy::FormatLine, src/Utils/BugSquadFindingPolicy.h) and logged as it is, at info level.
+ * Zone sweep: each continent team works one level-fit outdoor zone at a time. Its current zone, presence time and timed-out
+ * zones are kept in the first member's bot event rows. A timeout is an attempted sweep, not proof of quest completion. Teams
+ * wait until all their members are online and placed, and time only counts while they are all present in their zone.
+ *
+ * Phase 2 hook: ReportFinding() is the one place a finding is logged: the finished [BUGSQUAD] line of a failed check is built
+ * elsewhere (BugSquadFindingPolicy::FormatLine, src/Utils/BugSquadFindingPolicy.h) and logged as it is, at info level.
  *
  * Settings are AiPlayerbot.BugSquad.* (conf/playerbots.conf.dist). World thread unless said otherwise. The state behind the
  * functions is guarded by one shared mutex: every full lookup holds it shared, a configuration load holds it exclusively.

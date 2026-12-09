@@ -580,6 +580,8 @@ public:
     /// appropriate zone. Empty when the bot is not at a flight master or nothing suitable exists.
     std::vector<std::vector<uint32>> GetOptimalFlightDestinations(Player* bot);
 
+    std::map<uint32, LevelBracket> const& GetZoneLevelBrackets() const { return zone2LevelBracket; }
+
     /// Innkeeper/flight-master "hub" spots appropriate for the bot's level and faction.
     std::vector<WorldLocation> const& GetTravelHubs(Player* bot);
 

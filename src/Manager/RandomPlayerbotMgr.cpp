@@ -1135,7 +1135,7 @@ void OrderBySpread(Player* bot, std::vector<WorldLocation>& tlocs, SpreadWeight:
 // Design decision 0025: skipStarterCheck is for the one placement of a higher batch bot, which is level-fit and may start on any
 // continent; the low-level start-area limit would send a level 15 or 16 draenei or blood elf nowhere.
 bool RandomTeleportToLocs(Player* bot, std::vector<WorldLocation> const& locs, bool hearth = false,
-    bool skipStarterCheck = false)
+    bool skipStarterCheck = false, bool allowSquadMap = false)
 {
     if (bot->IsBeingTeleported() || !bot->IsInWorld())
         return false;
@@ -1154,7 +1154,7 @@ bool RandomTeleportToLocs(Player* bot, std::vector<WorldLocation> const& locs, b
     std::vector<uint32> const& maps = sPlayerbotAIConfig->randomBotMaps;
     std::vector<WorldLocation> tlocs;
     for (WorldLocation const& loc : locs)
-        if (std::find(maps.begin(), maps.end(), loc.GetMapId()) != maps.end())
+        if (allowSquadMap || std::find(maps.begin(), maps.end(), loc.GetMapId()) != maps.end())
             tlocs.push_back(loc);
     if (tlocs.empty())
     {
@@ -1362,7 +1362,7 @@ bool PlaceSquadBot(Player* bot)
         if (loc.GetMapId() == *mapId)
             locs.push_back(loc);
 
-    return RandomTeleportToLocs(bot, locs, false, true);
+    return RandomTeleportToLocs(bot, locs, false, true, true);
 }
 
 class PlacementOperation : public PlayerbotOperation
@@ -1948,6 +1948,22 @@ void RandomPlayerbotMgr::DropRandomSurplus(uint32 target)
 bool RandomPlayerbotMgr::PlaceBugSquadBot(Player* bot)
 {
     return bot && PlaceSquadBot(bot);
+}
+
+bool RandomPlayerbotMgr::PlaceBugSquadBotInZone(Player* bot, uint32 zoneId)
+{
+    if (!bot || !BugSquad::IsBugSquadBot(bot))
+        return false;
+    std::optional<uint32> const mapId = BugSquad::TargetMapOf(bot);
+    if (!mapId)
+        return false;
+    auto const& locations = sTravelMgr.GetLocsPerLevelCache(uint8(bot->getLevel()));
+    auto const& terrain = sTravelMgr.GetLocTerrainPerLevelCache(uint8(bot->getLevel()));
+    std::vector<WorldLocation> candidates;
+    for (size_t i = 0; i < locations.size() && i < terrain.size(); ++i)
+        if (locations[i].GetMapId() == *mapId && terrain[i].zoneId == zoneId && !terrain[i].inWater)
+            candidates.push_back(locations[i]);
+    return RandomTeleportToLocs(bot, candidates, false, true, true);
 }
 
 bool RandomPlayerbotMgr::IsRandomBot(Player* bot)

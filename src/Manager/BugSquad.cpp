@@ -8,6 +8,7 @@
 
 #include "AccountMgr.h"
 #include "BugSquadRosterPolicy.h"
+#include "BugSquadZonePolicy.h"
 #include "Config.h"
 #include "DatabaseEnv.h"
 #include "Guild.h"
@@ -19,11 +20,14 @@
 #include "Playerbots.h"
 #include "RandomPlayerbotFactory.h"
 #include "RandomPlayerbotMgr.h"
+#include "TravelMgr.h"
 #include "WorldSession.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <ctime>
+#include <map>
 #include <mutex>
 #include <set>
 #include <shared_mutex>
@@ -58,6 +62,7 @@ namespace
         uint32 gearQuality = ITEM_QUALITY_UNCOMMON;
         uint32 copperPerLevel = 20000;
         uint32 intervalSeconds = 10;
+        uint32 zoneCapSeconds = 3600;
     };
 
     // Everything the squad knows. Written under the exclusive lock (a configuration load, the registration of an account, a
@@ -77,6 +82,11 @@ namespace
     // Only the world thread touches these two.
     time_t sLastPass = 0;
     std::set<std::string> sGuildConflictsLogged;
+    std::array<time_t, Roster::CONTINENT_COUNT> sZonePresentSince = {};
+    // When each squad bot was first seen outside its team's zone. Quest trips cross zone borders all the time (a hand-in in
+    // the next zone, a flight), so a bot is only brought back after it has stayed out for ZONE_RETURN_GRACE_SECONDS.
+    std::map<uint32, time_t> sOutsideZoneSince;
+    constexpr time_t ZONE_RETURN_GRACE_SECONDS = 300;
 
     std::string KeyOf(char const* group, Roster::Continent continent)
     {
@@ -288,6 +298,146 @@ namespace
         }
     }
 
+    void SweepZones(Settings const& settings, std::vector<Player*> const& online, time_t now)
+    {
+        namespace ZonePolicy = BugSquadZonePolicy;
+        State const state = Snapshot();
+        auto const members = MembersBySlot();
+        for (Roster::Continent const continent : Roster::CONTINENTS)
+        {
+            size_t const team = Roster::IndexOf(continent);
+            std::vector<Player*> bots;
+            uint32 anchor = 0, expected = 0;
+            for (Roster::Slot const& slot : state.roster)
+                if (slot.continent == continent)
+                {
+                    ++expected;
+                    auto const member = std::find_if(members.begin(), members.end(), [&](auto const& m) { return m.first == slot.index; });
+                    if (member == members.end())
+                        continue;
+                    if (!anchor)
+                        anchor = member->second;
+                    for (Player* bot : online)
+                        if (bot->GetGUIDLow() == member->second && bot->getLevel() >= slot.level &&
+                            sRandomPlayerbotMgr->GetValue(member->second, EVENT_PLACED))
+                            bots.push_back(bot);
+                }
+            if (!anchor || bots.size() != expected || bots.empty())
+            {
+                sZonePresentSince[team] = 0;
+                continue;
+            }
+
+            uint32 const map = Roster::MapOf(continent);
+            std::vector<uint32> levels;
+            for (Player* bot : bots)
+                levels.push_back(bot->getLevel());
+            std::vector<ZonePolicy::Zone> zones;
+            for (auto const& entry : sTravelMgr.GetZoneLevelBrackets())
+            {
+                bool allowed = true;
+                for (auto const& farm : sRandomPlayerbotMgr->GetFarmCacheData())
+                    if (farm.zone_id == entry.first && (farm.map_id != map || farm.zone_type != 0 ||
+                        farm.team_disabled == bots.front()->GetTeam()))
+                    { allowed = false; break; }
+                if (allowed)
+                    zones.push_back({entry.first, map, entry.second.low, entry.second.high});
+            }
+
+            std::set<uint32> covered;
+            for (auto const& zone : zones)
+                if (sRandomPlayerbotMgr->GetValue(anchor, "squad_done_" + std::to_string(zone.id)))
+                    covered.insert(zone.id);
+            uint32 current = sRandomPlayerbotMgr->GetValue(anchor, "squad_zone");
+            auto const old = std::find_if(zones.begin(), zones.end(), [&](auto const& zone) { return zone.id == current; });
+            if (current && old == zones.end())
+            {
+                sZonePresentSince[team] = 0;
+                continue;
+            }
+            bool present = current && !covered.count(current);
+            for (Player* bot : bots)
+                present = present && bot->GetMapId() == map && bot->GetZoneId() == current && !bot->IsBeingTeleported();
+            uint32 elapsed = sRandomPlayerbotMgr->GetValue(anchor, "squad_zone_time");
+            if (present && sZonePresentSince[team] && now > sZonePresentSince[team])
+            {
+                uint32 const delta = uint32(std::min<time_t>(now - sZonePresentSince[team], settings.intervalSeconds));
+                elapsed = std::min(settings.zoneCapSeconds, elapsed + std::min(delta, settings.zoneCapSeconds - std::min(elapsed, settings.zoneCapSeconds)));
+                sRandomPlayerbotMgr->SetValueFor(anchor, "squad_zone_time", elapsed, STORED_SECONDS, "");
+            }
+            sZonePresentSince[team] = present ? now : 0;
+            if (present && ZonePolicy::Done(elapsed, 0, settings.zoneCapSeconds, false, false))
+            {
+                sRandomPlayerbotMgr->SetValueFor(anchor, "squad_done_" + std::to_string(current), 1, STORED_SECONDS, "");
+                covered.insert(current);
+                sZonePresentSince[team] = 0;
+                SF_LOG_INFO("playerbots", "[BUGSQUAD] kind=zone team=%s map=%u zone=%u status=timeout seconds=%u",
+                            Roster::NameOf(continent), map, current, elapsed);
+            }
+            if (!current || covered.count(current))
+            {
+                // Only offer zones for which every member has a cached, dry landing point at their own level.
+                std::set<uint32> sharedSpots;
+                bool first = true;
+                for (Player* bot : bots)
+                {
+                    auto const& locs = sTravelMgr.GetLocsPerLevelCache(uint8(bot->getLevel()));
+                    auto const& terrain = sTravelMgr.GetLocTerrainPerLevelCache(uint8(bot->getLevel()));
+                    std::set<uint32> spots;
+                    for (size_t i = 0; i < locs.size() && i < terrain.size(); ++i)
+                        if (locs[i].GetMapId() == map && terrain[i].zoneId && !terrain[i].inWater)
+                            spots.insert(terrain[i].zoneId);
+                    if (first)
+                    {
+                        sharedSpots = std::move(spots);
+                        first = false;
+                    }
+                    else
+                    {
+                        for (auto it = sharedSpots.begin(); it != sharedSpots.end(); )
+                            if (!spots.count(*it))
+                                it = sharedSpots.erase(it);
+                            else
+                                ++it;
+                    }
+                }
+                std::vector<ZonePolicy::Zone> reachable;
+                for (auto const& zone : zones)
+                    if (sharedSpots.count(zone.id))
+                        reachable.push_back(zone);
+                std::optional<ZonePolicy::Zone> previous;
+                if (current)
+                    previous = *old;
+                auto const next = ZonePolicy::Choose(reachable, map, levels, covered, previous);
+                if (next)
+                {
+                    current = next->id;
+                    sRandomPlayerbotMgr->SetValueFor(anchor, "squad_zone_time", 0, 0, "");
+                    sRandomPlayerbotMgr->SetValueFor(anchor, "squad_zone", current, STORED_SECONDS, "");
+                    sZonePresentSince[team] = 0;
+                    SF_LOG_INFO("playerbots", "[BUGSQUAD] kind=zone team=%s map=%u zone=%u status=started",
+                                Roster::NameOf(continent), map, current);
+                }
+                else
+                    continue;
+            }
+            for (Player* bot : bots)
+            {
+                if (bot->GetMapId() == map && bot->GetZoneId() == current)
+                {
+                    sOutsideZoneSince.erase(bot->GetGUIDLow());
+                    continue;
+                }
+                auto const since = sOutsideZoneSince.try_emplace(bot->GetGUIDLow(), now).first->second;
+                Map* botMap = bot->GetMap();
+                if (now - since >= ZONE_RETURN_GRACE_SECONDS && botMap && !botMap->Instanceable() && !bot->GetGroup() &&
+                    !bot->IsInCombat() && bot->IsAlive() && !bot->IsInFlight() && !bot->IsBeingTeleported() &&
+                    !bot->InBattleground() && sRandomPlayerbotMgr->PlaceBugSquadBotInZone(bot, current))
+                    sOutsideZoneSince.erase(bot->GetGUIDLow());
+            }
+        }
+    }
+
 }  // namespace
 
 void BugSquad::LoadSettings()
@@ -326,6 +476,8 @@ void BugSquad::LoadSettings()
     settings.copperPerLevel = uint32(std::max(0, sConfigMgr->GetIntDefault("AiPlayerbot.BugSquad.CopperPerLevel", 20000)));
     settings.intervalSeconds =
         uint32(std::max<int>(MIN_INTERVAL_SECONDS, sConfigMgr->GetIntDefault("AiPlayerbot.BugSquad.IntervalSeconds", 10)));
+
+    settings.zoneCapSeconds = uint32(std::max(60, sConfigMgr->GetIntDefault("AiPlayerbot.BugSquad.ZoneCapSeconds", 3600)));
 
     std::vector<Roster::Slot> roster = Roster::BuildRoster(settings.roster);
     // A continent that shares a group of five with an earlier continent cannot have its own faction: its key is refused and the
@@ -608,8 +760,7 @@ void BugSquad::detail::Update()
     TendGuild(settings, Roster::Faction::ALLIANCE, online);
     PlaceStragglers(online);
 
-    // PHASE 2 HOOK: the zone placement and the sweep of each team go here (pick the zone for the team's level, move the team
-    // there, sweep it, move up one zone), working on `online` and on SlotOf / TargetMapOf / PlacedLevelOf.
+    SweepZones(settings, online, now);
 }
 
 void BugSquad::ReportFinding(std::string const& line)

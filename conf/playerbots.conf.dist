@@ -5040,3 +5040,7 @@ AiPlayerbot.BugSquad.CopperPerLevel = 20000
 # At least 2.
 # Default: 10
 AiPlayerbot.BugSquad.IntervalSeconds = 10
+
+# Seconds all members must be present in a zone before its sweep is recorded as timed out.
+# Time while any member is offline or outside the zone does not count. Minimum 60.
+AiPlayerbot.BugSquad.ZoneCapSeconds = 3600

@@ -131,6 +131,7 @@ public:
     void DropRandomSurplus(uint32 target);
     void LoginBugSquad();
     bool PlaceBugSquadBot(Player* bot);
+    bool PlaceBugSquadBotInZone(Player* bot, uint32 zoneId);
     bool IsRandomBot(BotGuid::LowType bot);
     /// Design decision 0025: true for a character of a higher batch account. Also true for a random bot (IsRandomBot);
     /// it only marks the bots that started at a level from the batch's range and must never be re-levelled.
