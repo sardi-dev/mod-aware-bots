@@ -28,8 +28,13 @@
 //  - A slot's class is the least used one of its role's classes that is not in its group yet (ties go to the order of the
 //    list), so every class appears once a roster has enough slots, and a group never has a class twice while it can avoid it.
 //  - A death knight needs level 55, so it is only drawn for a continent whose start level allows it.
-//  - Faction alternates along each continent, shifted by the continent, so every continent with two or more slots has both.
-//  - Races are the original ten (no worgen, goblin or neutral pandaren: those start in their own phased start areas).
+//  - A dungeon group is one faction (a mixed group or guild needs the core's two-side options, which the realm leaves off).
+//    Each continent has a configured faction; a group takes the faction of the continent of its first seat, so the 3
+//    Northrend and 2 Outland slots of the default roster are one faction whatever Outland is set to. Both factions play
+//    when the continents are set to both.
+//  - Races are every race the client lets a class be on its side, worgen, goblin and the two pandaren sides included. The
+//    neutral pandaren (race 24, which picks a side in the Wandering Isle) is never used: a placed bot is a Horde or an
+//    Alliance pandaren from the start (races 25 and 26, as the core's faction and race change make them).
 namespace BugSquadRosterPolicy
 {
 enum class Continent : std::uint8_t
@@ -94,8 +99,15 @@ constexpr std::uint8_t UNDEAD = 5;
 constexpr std::uint8_t TAUREN = 6;
 constexpr std::uint8_t GNOME = 7;
 constexpr std::uint8_t TROLL = 8;
+constexpr std::uint8_t GOBLIN = 9;
 constexpr std::uint8_t BLOOD_ELF = 10;
 constexpr std::uint8_t DRAENEI = 11;
+constexpr std::uint8_t WORGEN = 22;
+constexpr std::uint8_t PANDAREN_NEUTRAL = 24;  // never used for a squad character
+constexpr std::uint8_t PANDAREN_ALLIANCE = 25;
+constexpr std::uint8_t PANDAREN_HORDE = 26;
+// One more than the highest race id, for the use counters.
+constexpr std::uint32_t COUNT = 27;
 }  // namespace RaceId
 
 constexpr std::uint8_t GENDER_MALE = 0;
@@ -150,11 +162,33 @@ struct RosterConfig
     // The level each continent's team is placed at; the sweep moves it up zone by zone (phase 2).
     std::array<std::uint32_t, CONTINENT_COUNT> levels = { 85, 10, 10, 68, 58 };
     std::string namePrefix = "Bug";
+    // The faction of each continent's team; a group takes the faction of its first seat's continent. Alternating by team.
+    std::array<Faction, CONTINENT_COUNT> factions = { Faction::HORDE, Faction::ALLIANCE, Faction::HORDE, Faction::ALLIANCE,
+                                                      Faction::ALLIANCE };
 };
 
 inline std::size_t IndexOf(Continent continent)
 {
     return static_cast<std::size_t>(continent);
+}
+
+inline char const* FactionName(Faction faction)
+{
+    return faction == Faction::HORDE ? "Horde" : "Alliance";
+}
+
+// The faction named in the configuration ("Horde" or "Alliance", any case); `fallback` for anything else.
+inline Faction ParseFaction(std::string const& text, Faction fallback)
+{
+    std::string lower;
+    for (char const c : text)
+        if (!std::isspace(static_cast<unsigned char>(c)))
+            lower += char(std::tolower(static_cast<unsigned char>(c)));
+    if (lower == "horde")
+        return Faction::HORDE;
+    if (lower == "alliance")
+        return Faction::ALLIANCE;
+    return fallback;
 }
 
 // The size read from the configuration, kept inside what one team can hold.
@@ -214,65 +248,45 @@ inline std::vector<std::uint8_t> CandidatesOf(Role role)
     return std::vector<std::uint8_t>(DAMAGE_CLASSES.begin(), DAMAGE_CLASSES.end());
 }
 
-// The races a class may be on each side (5.4.8, the original ten races).
+// The races a class may be on each side: the 5.4.8 character creation table (the world database's playercreateinfo rows),
+// worgen, goblin and the Horde and Alliance pandaren included, never the neutral pandaren.
 inline std::vector<std::uint8_t> RacesOf(std::uint8_t classId, Faction faction)
 {
     using namespace RaceId;
-    if (faction == Faction::ALLIANCE)
-    {
-        switch (classId)
-        {
-            case ClassId::WARRIOR:
-                return { HUMAN, DWARF, NIGHT_ELF, GNOME, DRAENEI };
-            case ClassId::PALADIN:
-                return { HUMAN, DWARF, DRAENEI };
-            case ClassId::HUNTER:
-                return { HUMAN, DWARF, NIGHT_ELF, DRAENEI };
-            case ClassId::ROGUE:
-                return { HUMAN, DWARF, NIGHT_ELF, GNOME };
-            case ClassId::PRIEST:
-                return { HUMAN, DWARF, NIGHT_ELF, GNOME, DRAENEI };
-            case ClassId::DEATH_KNIGHT:
-                return { HUMAN, DWARF, NIGHT_ELF, GNOME, DRAENEI };
-            case ClassId::SHAMAN:
-                return { DWARF, DRAENEI };
-            case ClassId::MAGE:
-                return { HUMAN, DWARF, NIGHT_ELF, GNOME, DRAENEI };
-            case ClassId::WARLOCK:
-                return { HUMAN, DWARF, GNOME };
-            case ClassId::MONK:
-                return { HUMAN, DWARF, NIGHT_ELF, GNOME, DRAENEI };
-            case ClassId::DRUID:
-                return { NIGHT_ELF };
-            default:
-                return {};
-        }
-    }
-
+    bool const alliance = faction == Faction::ALLIANCE;
     switch (classId)
     {
         case ClassId::WARRIOR:
-            return { ORC, UNDEAD, TAUREN, TROLL, BLOOD_ELF };
+            return alliance ? std::vector<std::uint8_t>{ HUMAN, DWARF, NIGHT_ELF, GNOME, DRAENEI, WORGEN, PANDAREN_ALLIANCE }
+                            : std::vector<std::uint8_t>{ ORC, UNDEAD, TAUREN, TROLL, GOBLIN, BLOOD_ELF, PANDAREN_HORDE };
         case ClassId::PALADIN:
-            return { TAUREN, BLOOD_ELF };
+            return alliance ? std::vector<std::uint8_t>{ HUMAN, DWARF, DRAENEI } : std::vector<std::uint8_t>{ TAUREN, BLOOD_ELF };
         case ClassId::HUNTER:
-            return { ORC, UNDEAD, TAUREN, TROLL, BLOOD_ELF };
+            return alliance ? std::vector<std::uint8_t>{ HUMAN, DWARF, NIGHT_ELF, DRAENEI, WORGEN, PANDAREN_ALLIANCE }
+                            : std::vector<std::uint8_t>{ ORC, UNDEAD, TAUREN, TROLL, GOBLIN, BLOOD_ELF, PANDAREN_HORDE };
         case ClassId::ROGUE:
-            return { ORC, UNDEAD, TROLL, BLOOD_ELF };
+            return alliance ? std::vector<std::uint8_t>{ HUMAN, DWARF, NIGHT_ELF, GNOME, WORGEN, PANDAREN_ALLIANCE }
+                            : std::vector<std::uint8_t>{ ORC, UNDEAD, TROLL, GOBLIN, BLOOD_ELF, PANDAREN_HORDE };
         case ClassId::PRIEST:
-            return { UNDEAD, TAUREN, TROLL, BLOOD_ELF };
+            return alliance ? std::vector<std::uint8_t>{ HUMAN, DWARF, NIGHT_ELF, GNOME, DRAENEI, WORGEN, PANDAREN_ALLIANCE }
+                            : std::vector<std::uint8_t>{ UNDEAD, TAUREN, TROLL, GOBLIN, BLOOD_ELF, PANDAREN_HORDE };
         case ClassId::DEATH_KNIGHT:
-            return { ORC, UNDEAD, TAUREN, TROLL, BLOOD_ELF };
+            return alliance ? std::vector<std::uint8_t>{ HUMAN, DWARF, NIGHT_ELF, GNOME, DRAENEI, WORGEN }
+                            : std::vector<std::uint8_t>{ ORC, UNDEAD, TAUREN, TROLL, GOBLIN, BLOOD_ELF };
         case ClassId::SHAMAN:
-            return { ORC, TAUREN, TROLL };
+            return alliance ? std::vector<std::uint8_t>{ DWARF, DRAENEI, PANDAREN_ALLIANCE }
+                            : std::vector<std::uint8_t>{ ORC, TAUREN, TROLL, GOBLIN, PANDAREN_HORDE };
         case ClassId::MAGE:
-            return { ORC, UNDEAD, TROLL, BLOOD_ELF };
+            return alliance ? std::vector<std::uint8_t>{ HUMAN, DWARF, NIGHT_ELF, GNOME, DRAENEI, WORGEN, PANDAREN_ALLIANCE }
+                            : std::vector<std::uint8_t>{ ORC, UNDEAD, TROLL, GOBLIN, BLOOD_ELF, PANDAREN_HORDE };
         case ClassId::WARLOCK:
-            return { ORC, UNDEAD, TROLL, BLOOD_ELF };
+            return alliance ? std::vector<std::uint8_t>{ HUMAN, DWARF, GNOME, WORGEN }
+                            : std::vector<std::uint8_t>{ ORC, UNDEAD, TROLL, GOBLIN, BLOOD_ELF };
         case ClassId::MONK:
-            return { ORC, UNDEAD, TAUREN, TROLL, BLOOD_ELF };
+            return alliance ? std::vector<std::uint8_t>{ HUMAN, DWARF, NIGHT_ELF, GNOME, DRAENEI, PANDAREN_ALLIANCE }
+                            : std::vector<std::uint8_t>{ ORC, UNDEAD, TAUREN, TROLL, BLOOD_ELF, PANDAREN_HORDE };
         case ClassId::DRUID:
-            return { TAUREN, TROLL };
+            return alliance ? std::vector<std::uint8_t>{ NIGHT_ELF, WORGEN } : std::vector<std::uint8_t>{ TAUREN, TROLL };
         default:
             return {};
     }
@@ -366,13 +380,6 @@ inline Role RoleOfSeat(std::uint32_t seat)
     return seat == 0 ? Role::TANK : seat == 1 ? Role::HEALER : Role::DAMAGE;
 }
 
-// The side of the member `memberOfContinent` of a continent: alternating, shifted by the continent so that each side leads
-// on every other continent.
-inline Faction FactionOf(Continent continent, std::uint32_t memberOfContinent)
-{
-    return (memberOfContinent + std::uint32_t(IndexOf(continent))) % 2 == 0 ? Faction::ALLIANCE : Faction::HORDE;
-}
-
 inline std::uint8_t PickClass(Role role, std::uint32_t level, std::array<std::uint32_t, 16> const& used,
                               std::set<std::uint8_t> const& inGroup)
 {
@@ -396,7 +403,7 @@ inline std::uint8_t PickClass(Role role, std::uint32_t level, std::array<std::ui
     return best;
 }
 
-inline std::uint8_t PickRace(std::uint8_t classId, Faction faction, std::array<std::uint32_t, 16> const& used)
+inline std::uint8_t PickRace(std::uint8_t classId, Faction faction, std::array<std::uint32_t, RaceId::COUNT> const& used)
 {
     std::uint8_t best = 0;
     std::uint32_t bestUse = 0;
@@ -414,8 +421,9 @@ inline std::vector<Slot> BuildRoster(RosterConfig const& config)
 {
     std::vector<Slot> roster;
     std::array<std::uint32_t, 16> classUse = {};
-    std::array<std::uint32_t, 16> raceUse = {};
+    std::array<std::uint32_t, RaceId::COUNT> raceUse = {};
     std::set<std::uint8_t> groupClasses;
+    Faction groupFaction = Faction::ALLIANCE;
     std::uint32_t index = 0;
 
     for (Continent const continent : CONTINENTS)
@@ -430,12 +438,15 @@ inline std::vector<Slot> BuildRoster(RosterConfig const& config)
             slot.seat = index % GROUP_SIZE;
             slot.role = RoleOfSeat(slot.seat);
             if (slot.seat == 0)
+            {
                 groupClasses.clear();
+                groupFaction = config.factions[IndexOf(continent)];
+            }
 
             std::uint32_t const level = ClampLevel(config.levels[IndexOf(continent)]);
             slot.classId = PickClass(slot.role, level, classUse, groupClasses);
             slot.level = EffectiveLevel(slot.classId, level);
-            slot.faction = FactionOf(continent, member);
+            slot.faction = groupFaction;
             slot.race = PickRace(slot.classId, slot.faction, raceUse);
             slot.gender = index % 2 == 0 ? GENDER_MALE : GENDER_FEMALE;
             slot.name = NameFor(config.namePrefix, index, 0);
@@ -447,6 +458,15 @@ inline std::vector<Slot> BuildRoster(RosterConfig const& config)
         }
     }
     return roster;
+}
+
+// The faction of a group of the roster (all its slots share it).
+inline bool GroupIsOneFaction(std::vector<Slot const*> const& group)
+{
+    for (Slot const* slot : group)
+        if (slot->faction != group.front()->faction)
+            return false;
+    return true;
 }
 
 // The slots of one dungeon group, in seat order.
@@ -474,6 +494,62 @@ inline bool GroupIsDungeonReady(std::vector<Slot const*> const& group)
         damage = damage || slot->role == Role::DAMAGE;
     }
     return tank && healer && damage;
+}
+
+// The longest guild name the game takes, and the names the squad's two guilds get unless the configuration says otherwise.
+constexpr std::size_t GUILD_NAME_MAX_LENGTH = 24;
+constexpr char const* DEFAULT_HORDE_GUILD = "Bug Squad";
+constexpr char const* DEFAULT_ALLIANCE_GUILD = "Bug Squad Alliance";
+
+// A guild name the game takes (the charter name rules: letters and single spaces, 2 to 24 characters, no letter three times
+// in a row), or `fallback` when the text is none. Text that is only spaces or has other characters is turned down rather
+// than mended, so a typo shows up as the default name.
+inline std::string CleanGuildName(std::string const& text, std::string const& fallback)
+{
+    std::string name;
+    bool previousSpace = true;
+    for (char const c : text)
+    {
+        if (c == ' ')
+        {
+            if (!previousSpace)
+                name += c;
+            previousSpace = true;
+        }
+        else if (std::isalpha(static_cast<unsigned char>(c)) && static_cast<unsigned char>(c) < 128)
+        {
+            name += c;
+            previousSpace = false;
+        }
+        else
+            return fallback;
+    }
+    while (!name.empty() && name.back() == ' ')
+        name.pop_back();
+
+    bool valid = name.size() >= 2 && name.size() <= GUILD_NAME_MAX_LENGTH;
+    for (std::size_t i = 2; valid && i < name.size(); ++i)
+        if (std::tolower(static_cast<unsigned char>(name[i])) == std::tolower(static_cast<unsigned char>(name[i - 1])) &&
+            std::tolower(static_cast<unsigned char>(name[i])) == std::tolower(static_cast<unsigned char>(name[i - 2])))
+            valid = false;
+    return valid ? name : fallback;
+}
+
+// The guild of a faction: its name from the configuration, cleaned. The two names must differ (a game has one guild per name),
+// so an Alliance name equal to the Horde one (case aside) is replaced by the default Alliance name.
+inline std::string GuildNameFor(Faction faction, std::string const& horde, std::string const& alliance)
+{
+    std::string const hordeName = CleanGuildName(horde, DEFAULT_HORDE_GUILD);
+    if (faction == Faction::HORDE)
+        return hordeName;
+
+    std::string allianceName = CleanGuildName(alliance, DEFAULT_ALLIANCE_GUILD);
+    if (allianceName.size() == hordeName.size() &&
+        std::equal(allianceName.begin(), allianceName.end(), hordeName.begin(), [](char a, char b) {
+            return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+        }))
+        allianceName = DEFAULT_ALLIANCE_GUILD == hordeName ? "Bug Squad Allies" : DEFAULT_ALLIANCE_GUILD;
+    return allianceName;
 }
 
 inline std::string LowerCase(std::string text)

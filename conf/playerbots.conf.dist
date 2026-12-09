@@ -4977,20 +4977,31 @@ AiPlayerbot.BankErrands.MaxMoves = 8
 # Bug Squad (Hub ADR 0038): 20 test bots that play the server the way a player would and write down the bugs they run into. They
 # live on their own accounts (AccountPrefix + a number, ten characters each, made at the first start), have no part in the random
 # bot pools and count inside the bot budget: the random bots fill what is left of the targets. They keep to themselves: no
-# invites to or from other players, no finder groups, no duels, no auction house, no public chat (whispers are answered).
+# invites to or from other players, no finder groups, no battleground or arena queues, no duels, no auction house, no public chat (whispers are answered).
 # Everything below is read when the server starts; with Enable = 0 nothing is created or changed. Switching it off later leaves
-# the accounts, characters and guild where they are.
+# the accounts, characters and guilds where they are.
 # Default: 0
 AiPlayerbot.BugSquad.Enable = 0
 
 # The team of each continent, 0 through 10. Every group of five is a tank, a healer and three damage dealers, every class is in
-# the squad and both factions play on every continent. Northrend and Outland share one group of five.
+# the squad, and a group of five is one faction. Northrend and Outland share one group of five.
 # Default: 5 / 5 / 5 / 3 / 2
 AiPlayerbot.BugSquad.Size.Pandaria = 5
 AiPlayerbot.BugSquad.Size.EasternKingdoms = 5
 AiPlayerbot.BugSquad.Size.Kalimdor = 5
 AiPlayerbot.BugSquad.Size.Northrend = 3
 AiPlayerbot.BugSquad.Size.Outland = 2
+
+# The faction of each continent's team, Horde or Alliance. A mixed group or guild would need the core's AllowTwoSide options,
+# so a team is one faction; set a continent to the other faction to flip it. A group takes the faction of the continent of its
+# first seat, so with the default sizes Outland follows Northrend (they are one group of five). Characters that exist keep their
+# race: after a flip, delete the squad's characters so they are made again.
+# Default: Horde / Alliance / Horde / Alliance / Alliance
+AiPlayerbot.BugSquad.Faction.Pandaria = "Horde"
+AiPlayerbot.BugSquad.Faction.EasternKingdoms = "Alliance"
+AiPlayerbot.BugSquad.Faction.Kalimdor = "Horde"
+AiPlayerbot.BugSquad.Faction.Northrend = "Alliance"
+AiPlayerbot.BugSquad.Faction.Outland = "Alliance"
 
 # The level each team is made and placed at (1 through 90): the start level of its continent. The squad levels up like any bot.
 # A death knight team needs 56 or more.
@@ -5001,11 +5012,14 @@ AiPlayerbot.BugSquad.Levels.Kalimdor = 10
 AiPlayerbot.BugSquad.Levels.Northrend = 68
 AiPlayerbot.BugSquad.Levels.Outland = 58
 
-# Names are NamePrefix (letters only, at most 5) plus a word, for example Bugwidget. The guild is made by the first member that
-# is online and joined by all the others. Account names are AccountPrefix (letters and digits) plus 0, 1, 2 and so on.
-# Default: Bug / Bug Squad / bugsquad
+# Names are NamePrefix (letters only, at most 5) plus a word, for example Bugwidget. Each faction has its own guild, made by the
+# first member of that faction that is online and joined by the others. A guild name is letters and single spaces, 2 through 24
+# characters, no letter three times in a row; anything else (and an Alliance name equal to the Horde one) is replaced by the
+# default. Account names are AccountPrefix (letters and digits) plus 0, 1, 2 and so on.
+# Default: Bug / Bug Squad / Bug Squad Alliance / bugsquad
 AiPlayerbot.BugSquad.NamePrefix = "Bug"
-AiPlayerbot.BugSquad.GuildName = "Bug Squad"
+AiPlayerbot.BugSquad.GuildName.Horde = "Bug Squad"
+AiPlayerbot.BugSquad.GuildName.Alliance = "Bug Squad Alliance"
 AiPlayerbot.BugSquad.AccountPrefix = "bugsquad"
 
 # Gear and purse when a character is placed: the best item quality it is given (0 grey through 4 epic) and the copper per level

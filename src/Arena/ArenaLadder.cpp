@@ -18,6 +18,7 @@
 #include "DatabaseEnv.h"
 
 #include "ArenaChat.h"
+#include "BugSquad.h"
 #include "ArenaComp.h"
 #include "ArenaLadder.h"
 #include "ArenaNames.h"
@@ -129,7 +130,7 @@ Roster RosterOf(Team const& team)
 // a harness scenario.
 bool IsFreeBot(Player* bot)
 {
-    if (!bot || !bot->IsInWorld() || !sRandomPlayerbotMgr->IsRandomBot(bot))
+    if (!bot || !bot->IsInWorld() || !sRandomPlayerbotMgr->IsRandomBot(bot) || BugSquad::IsBugSquadBot(bot))
         return false;
 
     PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);
@@ -299,7 +300,7 @@ std::vector<PoolBot> CollectPool(Config const& cfg, std::set<uint32> const& inTe
     for (auto const& entry : sRandomPlayerbotMgr->GetAllBots())
     {
         Player* bot = entry.second;
-        if (!bot || !bot->IsInWorld() || !sRandomPlayerbotMgr->IsRandomBot(bot))
+        if (!bot || !bot->IsInWorld() || !sRandomPlayerbotMgr->IsRandomBot(bot) || BugSquad::IsBugSquadBot(bot))
             continue;
 
         PlayerbotAI* botAI = GET_PLAYERBOT_AI(bot);

@@ -17,6 +17,7 @@
 #include "AiChat.h"
 #include "ArenaLadder.h"
 #include "BotScenario.h"
+#include "BugSquad.h"
 #include "BgFillPolicy.h"
 
 // DatabaseEnv.h must precede BattlegroundQueue.h: the latter pulls in RatedPvp.h, which uses
@@ -286,6 +287,10 @@ void PlayerbotArena::LogCensus()
 
 bool BGJoinAction::isUseful()
 {
+    // The Bug Squad never queues for a battleground or an arena (Hub ADR 0038).
+    if (BugSquad::IsBugSquadBot(bot))
+        return false;
+
     // .botscenario bg stage isolation (harness hook, no-op unless a bg stage runs).
     if (BotScenario::BgJoinBlocked(bot))
         return false;
@@ -575,7 +580,7 @@ bool BGJoinAction::gatherArenaParty(uint8 arenaType)
             break;
 
         Player* member = itr.second;
-        if (!member || member == bot || !member->IsInWorld())  // AC :77-81, :103
+        if (!member || member == bot || !member->IsInWorld() || BugSquad::IsBugSquadBot(member))  // AC :77-81, :103
             continue;
 
         PlayerbotAI* memberBotAI = GET_PLAYERBOT_AI(member);

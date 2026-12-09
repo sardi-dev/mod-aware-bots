@@ -61,16 +61,77 @@ TEST(bug_squad_every_class_appears_at_least_once)
         CHECK(classes.count(classId) == 1);
 }
 
-TEST(bug_squad_every_continent_has_both_factions)
+TEST(bug_squad_each_continent_has_one_faction_and_both_play_overall)
 {
     std::vector<Slot> const roster = BuildRoster(RosterConfig());
+    // The decided defaults: Pandaria Horde, Eastern Kingdoms Alliance, Kalimdor Horde, Northrend and Outland Alliance.
+    Faction const expected[CONTINENT_COUNT] = { Faction::HORDE, Faction::ALLIANCE, Faction::HORDE, Faction::ALLIANCE,
+                                                Faction::ALLIANCE };
+    std::set<Faction> overall;
     for (Continent const continent : CONTINENTS)
-    {
-        std::set<Faction> sides;
         for (Slot const* slot : OnContinent(roster, continent))
-            sides.insert(slot->faction);
-        CHECK(sides.size() == 2);
+        {
+            CHECK(slot->faction == expected[IndexOf(continent)]);
+            overall.insert(slot->faction);
+        }
+    CHECK(overall.size() == 2);
+}
+
+TEST(bug_squad_every_group_is_one_faction_and_dungeon_ready)
+{
+    std::vector<Slot> const roster = BuildRoster(RosterConfig());
+    for (std::uint32_t group = 0; group < 4; ++group)
+    {
+        std::vector<Slot const*> const slots = GroupSlots(roster, group);
+        CHECK(slots.size() == GROUP_SIZE);
+        CHECK(GroupIsOneFaction(slots));
+        CHECK(GroupIsDungeonReady(slots));
     }
+}
+
+TEST(bug_squad_the_faction_of_a_continent_can_be_flipped)
+{
+    RosterConfig config;
+    config.factions = { Faction::ALLIANCE, Faction::HORDE, Faction::ALLIANCE, Faction::HORDE, Faction::HORDE };
+    std::vector<Slot> const roster = BuildRoster(config);
+    for (Slot const* slot : OnContinent(roster, Continent::PANDARIA))
+        CHECK(slot->faction == Faction::ALLIANCE);
+    for (Slot const* slot : OnContinent(roster, Continent::EASTERN_KINGDOMS))
+        CHECK(slot->faction == Faction::HORDE);
+    for (Slot const* slot : OnContinent(roster, Continent::OUTLAND))
+        CHECK(slot->faction == Faction::HORDE);
+    for (std::uint32_t group = 0; group < 4; ++group)
+        CHECK(GroupIsOneFaction(GroupSlots(roster, group)));
+}
+
+TEST(bug_squad_a_shared_group_follows_the_faction_of_its_first_continent)
+{
+    RosterConfig config;  // Northrend 3 + Outland 2 are one group
+    config.factions = { Faction::HORDE, Faction::HORDE, Faction::HORDE, Faction::HORDE, Faction::ALLIANCE };
+    std::vector<Slot> const roster = BuildRoster(config);
+    for (Slot const* slot : OnContinent(roster, Continent::NORTHREND))
+        CHECK(slot->faction == Faction::HORDE);
+    for (Slot const* slot : OnContinent(roster, Continent::OUTLAND))
+        CHECK(slot->faction == Faction::HORDE);
+}
+
+TEST(bug_squad_all_factions_on_one_side_still_make_a_roster)
+{
+    RosterConfig config;
+    config.factions = { Faction::HORDE, Faction::HORDE, Faction::HORDE, Faction::HORDE, Faction::HORDE };
+    std::vector<Slot> const roster = BuildRoster(config);
+    CHECK(roster.size() == 20);
+    for (Slot const& slot : roster)
+        CHECK(slot.faction == Faction::HORDE);
+}
+
+TEST(bug_squad_a_faction_is_read_from_text)
+{
+    CHECK(ParseFaction("Horde", Faction::ALLIANCE) == Faction::HORDE);
+    CHECK(ParseFaction(" alliance ", Faction::HORDE) == Faction::ALLIANCE);
+    CHECK(ParseFaction("HORDE", Faction::ALLIANCE) == Faction::HORDE);
+    CHECK(ParseFaction("neutral", Faction::HORDE) == Faction::HORDE);
+    CHECK(ParseFaction("", Faction::ALLIANCE) == Faction::ALLIANCE);
 }
 
 TEST(bug_squad_every_group_is_a_tank_a_healer_and_three_damage_dealers)
@@ -128,7 +189,10 @@ TEST(bug_squad_a_group_never_repeats_a_class)
 
 TEST(bug_squad_a_class_is_always_on_a_race_it_may_be)
 {
-    for (RosterConfig const& config : { RosterConfig(), RosterConfig{ { 10, 10, 10, 10, 10 }, { 90, 90, 90, 90, 90 }, "Bug" } })
+    RosterConfig largest;
+    largest.sizes = { 10, 10, 10, 10, 10 };
+    largest.levels = { 90, 90, 90, 90, 90 };
+    for (RosterConfig const& config : { RosterConfig(), largest })
         for (Slot const& slot : BuildRoster(config))
         {
             std::vector<std::uint8_t> const races = RacesOf(slot.classId, slot.faction);
@@ -338,4 +402,104 @@ TEST(bug_squad_the_races_are_spread_inside_a_side)
     CHECK(count.size() >= 7);
     for (auto const& entry : count)
         CHECK(entry.second <= 4);
+}
+
+namespace
+{
+bool IsAllianceRace(std::uint8_t race)
+{
+    using namespace RaceId;
+    return race == HUMAN || race == DWARF || race == NIGHT_ELF || race == GNOME || race == DRAENEI || race == WORGEN ||
+        race == PANDAREN_ALLIANCE;
+}
+}  // namespace
+
+TEST(bug_squad_every_class_has_races_on_both_sides_and_none_on_the_wrong_side)
+{
+    for (std::uint8_t classId = 1; classId <= CLASS_COUNT; ++classId)
+        for (Faction const faction : { Faction::ALLIANCE, Faction::HORDE })
+        {
+            std::vector<std::uint8_t> const races = RacesOf(classId, faction);
+            CHECK(!races.empty());
+            std::set<std::uint8_t> unique(races.begin(), races.end());
+            CHECK(unique.size() == races.size());
+            for (std::uint8_t const race : races)
+                CHECK(IsAllianceRace(race) == (faction == Faction::ALLIANCE));
+        }
+}
+
+TEST(bug_squad_pandaren_are_never_the_neutral_race)
+{
+    for (std::uint8_t classId = 1; classId <= CLASS_COUNT; ++classId)
+        for (Faction const faction : { Faction::ALLIANCE, Faction::HORDE })
+            for (std::uint8_t const race : RacesOf(classId, faction))
+            {
+                CHECK(race != RaceId::PANDAREN_NEUTRAL);
+                CHECK(race != RaceId::PANDAREN_ALLIANCE || faction == Faction::ALLIANCE);
+                CHECK(race != RaceId::PANDAREN_HORDE || faction == Faction::HORDE);
+            }
+    RosterConfig largest;
+    largest.sizes = { 10, 10, 10, 10, 10 };
+    for (Slot const& slot : BuildRoster(largest))
+        CHECK(slot.race != RaceId::PANDAREN_NEUTRAL);
+}
+
+TEST(bug_squad_the_new_races_are_offered_to_the_classes_that_may_be_them)
+{
+    using namespace RaceId;
+    auto has = [](std::uint8_t classId, Faction faction, std::uint8_t race) {
+        std::vector<std::uint8_t> const races = RacesOf(classId, faction);
+        return std::find(races.begin(), races.end(), race) != races.end();
+    };
+    CHECK(has(ClassId::DRUID, Faction::ALLIANCE, WORGEN));
+    CHECK(has(ClassId::WARRIOR, Faction::HORDE, GOBLIN));
+    CHECK(has(ClassId::MONK, Faction::HORDE, PANDAREN_HORDE));
+    CHECK(has(ClassId::MONK, Faction::ALLIANCE, PANDAREN_ALLIANCE));
+    // 5.4.8 character creation: no worgen paladin or monk, no goblin druid or monk, no pandaren death knight or druid.
+    CHECK(!has(ClassId::PALADIN, Faction::ALLIANCE, WORGEN));
+    CHECK(!has(ClassId::MONK, Faction::ALLIANCE, WORGEN));
+    CHECK(!has(ClassId::DRUID, Faction::HORDE, GOBLIN));
+    CHECK(!has(ClassId::MONK, Faction::HORDE, GOBLIN));
+    CHECK(!has(ClassId::DEATH_KNIGHT, Faction::ALLIANCE, PANDAREN_ALLIANCE));
+    CHECK(!has(ClassId::DRUID, Faction::HORDE, PANDAREN_HORDE));
+}
+
+TEST(bug_squad_a_large_roster_uses_the_new_races)
+{
+    RosterConfig largest;
+    largest.sizes = { 10, 10, 10, 10, 10 };
+    std::set<std::uint8_t> races;
+    for (Slot const& slot : BuildRoster(largest))
+        races.insert(slot.race);
+    CHECK(races.count(RaceId::WORGEN) == 1);
+    CHECK(races.count(RaceId::GOBLIN) == 1);
+    CHECK(races.count(RaceId::PANDAREN_ALLIANCE) == 1);
+    CHECK(races.count(RaceId::PANDAREN_HORDE) == 1);
+}
+
+TEST(bug_squad_guild_names_follow_the_charter_rules)
+{
+    CHECK(CleanGuildName("Bug Squad", "x") == "Bug Squad");
+    CHECK(CleanGuildName("  Bug   Squad  ", "x") == "Bug Squad");
+    CHECK(CleanGuildName("Bug Squad 2", "x") == "x");
+    CHECK(CleanGuildName("Bug-Squad", "x") == "x");
+    CHECK(CleanGuildName("", "x") == "x");
+    CHECK(CleanGuildName("A", "x") == "x");
+    CHECK(CleanGuildName("Buuug Squad", "x") == "x");
+    CHECK(CleanGuildName("Abcdefghijklmnopqrstuvwxy", "x") == "x");  // 25 letters
+    CHECK(CleanGuildName("Abcdefghijklmnopqrstuvwx", "x") == "Abcdefghijklmnopqrstuvwx");  // 24
+    CHECK(CleanGuildName("Bug Squ\xC3\xA4" "d", "x") == "x");
+    CHECK(!HasDash(DEFAULT_HORDE_GUILD) && !HasDash(DEFAULT_ALLIANCE_GUILD));
+    CHECK(CleanGuildName(DEFAULT_HORDE_GUILD, "x") == DEFAULT_HORDE_GUILD);
+    CHECK(CleanGuildName(DEFAULT_ALLIANCE_GUILD, "x") == DEFAULT_ALLIANCE_GUILD);
+}
+
+TEST(bug_squad_the_two_guilds_have_different_names)
+{
+    CHECK(GuildNameFor(Faction::HORDE, "Bug Squad", "Bug Squad Alliance") == "Bug Squad");
+    CHECK(GuildNameFor(Faction::ALLIANCE, "Bug Squad", "Bug Squad Alliance") == "Bug Squad Alliance");
+    CHECK(GuildNameFor(Faction::ALLIANCE, "Bug Squad", "bug squad") == DEFAULT_ALLIANCE_GUILD);
+    CHECK(GuildNameFor(Faction::ALLIANCE, "Bug Squad Alliance", "Bug Squad Alliance") == "Bug Squad Allies");
+    CHECK(GuildNameFor(Faction::ALLIANCE, "Bug Squad", "") == DEFAULT_ALLIANCE_GUILD);
+    CHECK(GuildNameFor(Faction::HORDE, "!!", "Bug Squad Alliance") == "Bug Squad");
 }

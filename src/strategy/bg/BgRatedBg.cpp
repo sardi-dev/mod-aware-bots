@@ -6,6 +6,7 @@
 #include "BgRatedBg.h"
 #include "BotLfg.h"
 #include "BotScenario.h"
+#include "BugSquad.h"
 
 // Playerbots.h/Player.h first: Battleground.h -> BattlegroundQueue.h -> RatedPvp.h needs BotGuid and the DBC/Item types.
 #include "Playerbots.h"
@@ -145,7 +146,7 @@ void PlayerbotRatedBg::LogCensus()
 
 bool PlayerbotRatedBg::CanLead(Player* bot)
 {
-    if (!Enabled() || !sRandomPlayerbotMgr->IsRandomBot(bot))
+    if (!Enabled() || !sRandomPlayerbotMgr->IsRandomBot(bot) || BugSquad::IsBugSquadBot(bot))
         return false;
 
     // level-max leaders only (the rated BG is a max-level queue)
@@ -204,7 +205,7 @@ bool PlayerbotRatedBg::GatherAndQueue(Player* bot)
             break;
 
         Player* member = itr.second;
-        if (!member || member == bot || !member->IsInWorld())
+        if (!member || member == bot || !member->IsInWorld() || BugSquad::IsBugSquadBot(member))
             continue;
 
         PlayerbotAI* memberBotAI = GET_PLAYERBOT_AI(member);

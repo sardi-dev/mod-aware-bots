@@ -37,7 +37,6 @@ namespace
     char const* const EVENT_PLACED = "squad_placed";
     // A marker outlives the eight hours SetValue keeps one: ten years, which fits the column (a signed INT).
     uint32 const STORED_SECONDS = 10u * 365u * 24u * 3600u;
-    uint32 const GUILD_NAME_MAX_LENGTH = 24;
     // A pass adds at most this many members to the guild, so the first pass after a start does not stall the world thread.
     uint32 const GUILD_JOINS_PER_PASS = 5;
     // The roster is read again this often while some character is not matched to its slot.
@@ -48,7 +47,8 @@ namespace
     {
         bool enable = false;
         Roster::RosterConfig roster;
-        std::string guildName = "Bug Squad";
+        std::string hordeGuildName = Roster::DEFAULT_HORDE_GUILD;
+        std::string allianceGuildName = Roster::DEFAULT_ALLIANCE_GUILD;
         std::string accountPrefix = "bugsquad";
         uint32 gearQuality = ITEM_QUALITY_UNCOMMON;
         uint32 copperPerLevel = 20000;
@@ -107,7 +107,8 @@ namespace
     }
 
     // Reads the characters of the squad accounts and matches them to the roster: the k-th character (by guid, which is the
-    // order they were made in) of account number a is slot 10a + k, as long as its class is the slot's class.
+    // order they were made in) of account number a is slot 10a + k, as long as its class and race are the slot's (a roster that
+    // changed since the characters were made, a flipped faction for instance, leaves the old characters alone).
     // Callers hold sLock.
     void LoadRosterLocked(time_t now)
     {
@@ -118,7 +119,7 @@ namespace
             if (!sAccounts[number])
                 continue;
 
-            QueryResult result = CharacterDatabase.PQuery("SELECT guid, class FROM characters WHERE account = %u ORDER BY guid",
+            QueryResult result = CharacterDatabase.PQuery("SELECT guid, class, race FROM characters WHERE account = %u ORDER BY guid",
                                                           sAccounts[number]);
             if (!result)
                 continue;
@@ -128,7 +129,8 @@ namespace
             {
                 Field* fields = result->Fetch();
                 uint32 const slotIndex = number * Roster::CHARACTERS_PER_ACCOUNT + seat++;
-                if (slotIndex >= sRoster.size() || sRoster[slotIndex].classId != fields[1].GetUInt8())
+                if (slotIndex >= sRoster.size() || sRoster[slotIndex].classId != fields[1].GetUInt8() ||
+                    sRoster[slotIndex].race != fields[2].GetUInt8())
                 {
                     SF_LOG_ERROR("playerbots", "[SQUAD] character %u of account number %u does not match roster slot %u, it is left alone",
                                  fields[0].GetUInt32(), number, slotIndex);
@@ -152,29 +154,37 @@ namespace
         return members;
     }
 
-    // The guild: made by the first member that is online and has no guild, then every member without one is added. The
-    // squad is no random-bot guild (BotGuilds leaves it alone), so nobody else is recruited into it.
-    void TendGuild(std::vector<Player*> const& online)
+    // The guild of one faction: made by the first member of it that is online and has no guild, then every member without one is
+    // added. A group is one faction (BugSquadRosterPolicy), so each guild holds whole groups, and the squad is no random-bot
+    // guild (BotGuilds leaves it alone), so nobody else is recruited into either.
+    void TendGuild(Roster::Faction faction, std::vector<Player*> const& online)
     {
-        if (online.empty() || sSettings.guildName.empty())
+        std::string const name = Roster::GuildNameFor(faction, sSettings.hordeGuildName, sSettings.allianceGuildName);
+        TeamId const team = faction == Roster::Faction::HORDE ? TEAM_HORDE : TEAM_ALLIANCE;
+
+        std::vector<Player*> members;
+        for (Player* bot : online)
+            if (bot->GetTeamId() == team)
+                members.push_back(bot);
+        if (members.empty())
             return;
 
-        Guild* guild = sGuildMgr->GetGuildByName(sSettings.guildName);
+        Guild* guild = sGuildMgr->GetGuildByName(name);
         if (!guild)
         {
-            for (Player* candidate : online)
+            for (Player* candidate : members)
             {
                 if (candidate->GetGuildId() || candidate->GetGuildIdInvited())
                     continue;
 
                 Guild* created = new Guild();
-                if (!created->Create(candidate, sSettings.guildName))
+                if (!created->Create(candidate, name))
                 {
                     delete created;
                     return;
                 }
                 sGuildMgr->AddGuild(created);
-                SF_LOG_INFO("playerbots", "[SQUAD] %s founds <%s>", candidate->GetName().c_str(), sSettings.guildName.c_str());
+                SF_LOG_INFO("playerbots", "[SQUAD] %s founds <%s>", candidate->GetName().c_str(), name.c_str());
                 guild = created;
                 break;
             }
@@ -183,7 +193,7 @@ namespace
         }
 
         uint32 joins = 0;
-        for (Player* bot : online)
+        for (Player* bot : members)
         {
             if (joins >= GUILD_JOINS_PER_PASS)
                 break;
@@ -240,10 +250,17 @@ void BugSquad::LoadSettings()
         settings.roster.sizes[i] = Roster::ClampSize(sConfigMgr->GetIntDefault(KeyOf("Size.", continent).c_str(), int(defaults.sizes[i])));
         settings.roster.levels[i] =
             Roster::ClampLevel(sConfigMgr->GetIntDefault(KeyOf("Levels.", continent).c_str(), int(defaults.levels[i])));
+        settings.roster.factions[i] = Roster::ParseFaction(
+            sConfigMgr->GetStringDefault(KeyOf("Faction.", continent).c_str(), Roster::FactionName(defaults.factions[i])),
+            defaults.factions[i]);
     }
     settings.roster.namePrefix = Roster::NormalizePrefix(sConfigMgr->GetStringDefault("AiPlayerbot.BugSquad.NamePrefix", "Bug"));
     settings.accountPrefix = CleanAccountPrefix(sConfigMgr->GetStringDefault("AiPlayerbot.BugSquad.AccountPrefix", "bugsquad"));
-    settings.guildName = sConfigMgr->GetStringDefault("AiPlayerbot.BugSquad.GuildName", "Bug Squad").substr(0, GUILD_NAME_MAX_LENGTH);
+    settings.hordeGuildName = Roster::CleanGuildName(
+        sConfigMgr->GetStringDefault("AiPlayerbot.BugSquad.GuildName.Horde", Roster::DEFAULT_HORDE_GUILD), Roster::DEFAULT_HORDE_GUILD);
+    settings.allianceGuildName = Roster::CleanGuildName(
+        sConfigMgr->GetStringDefault("AiPlayerbot.BugSquad.GuildName.Alliance", Roster::DEFAULT_ALLIANCE_GUILD),
+        Roster::DEFAULT_ALLIANCE_GUILD);
     settings.gearQuality = uint32(std::max(0, sConfigMgr->GetIntDefault("AiPlayerbot.BugSquad.GearQuality", int(ITEM_QUALITY_UNCOMMON))));
     settings.copperPerLevel = uint32(std::max(0, sConfigMgr->GetIntDefault("AiPlayerbot.BugSquad.CopperPerLevel", 20000)));
     settings.intervalSeconds =
@@ -396,7 +413,8 @@ void BugSquad::Update()
             online.push_back(bot);
     }
 
-    TendGuild(online);
+    TendGuild(Roster::Faction::HORDE, online);
+    TendGuild(Roster::Faction::ALLIANCE, online);
     PlaceStragglers(online);
 
     // PHASE 2 HOOK: the zone placement and the sweep of each team go here (pick the zone for the team's level, move the team
@@ -405,6 +423,6 @@ void BugSquad::Update()
 
 void BugSquad::ReportFinding(std::string const& line)
 {
-    // PHASE 2 HOOK: the checks hand their [BUGSQUAD] line (BugSquadFindingPolicy) to this function.
+    // The line is finished (BugSquadFindingPolicy::FormatLine); the log adds its own time and level.
     SF_LOG_INFO("playerbots", "%s", line.c_str());
 }
