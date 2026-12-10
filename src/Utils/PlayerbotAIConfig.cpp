@@ -605,6 +605,8 @@ bool PlayerbotAIConfig::Initialize()
     // per talent tier (levels 15/30/45/60/75/90): '0'-'2' = Talent.dbc ColumnIndex, any other character = no
     // preference (InitTalentsTree then picks at random, as AC's InitTalents spends every free point). The loop bound
     // is MAX_SPECIALIZATIONS - 1, the arrays' size (it was MAX_SPECIALIZATIONS, one past the end).
+    retiredTalents.clear();
+    LoadSet<std::set<uint32>>(sConfigMgr->GetStringDefault("AiPlayerbot.RetiredTalents", ""), retiredTalents);
     pvpTalentSets = sConfigMgr->GetBoolDefault("AiPlayerbot.PvpTalentSets", true);
     for (uint32 cls = 1; cls < MAX_CLASSES; ++cls)
     {

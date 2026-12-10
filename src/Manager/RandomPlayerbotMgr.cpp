@@ -3662,7 +3662,7 @@ void RandomPlayerbotMgr::OnBotLoginInternal(Player* const bot)
         factory.InitClassSpells();
         // #734 repair, same idea as #59 above: until #734 no bot ever learned a talent or a glyph (empty premade
         // links), and a level-90 bot only re-randomizes every 2 h - 14 days. Fill the missing tiers and the empty
-        // unlocked glyph slots now; both are idempotent, so an already talented bot is untouched.
+        // unlocked glyph slots now; retired talents can also be replaced by the configured pick.
         factory.InitTalentTiers();
         factory.InitGlyphs(true);
     }

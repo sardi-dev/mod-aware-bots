@@ -3159,6 +3159,10 @@ AiPlayerbot.RandomBotInWorldWithRotationDisabled = 31104000
 # (fetched 2026-10-08); minor glyphs the guides do not list are utility/cosmetic picks so every slot is configured.
 # The previous entries were AzerothCore WotLK talent-calculator links, which the 5.4.8 talent system cannot use.
 
+# Comma separated talent spell ids to replace with the configured premade pick for random bots.
+# Only the primary talent group is changed, outside combat. Empty disables replacements.
+AiPlayerbot.RetiredTalents = ""
+
 #
 #
 #

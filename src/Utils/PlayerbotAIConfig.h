@@ -164,6 +164,7 @@ public:
     // talent tier (levels 15/30/45/60/75/90), PREMADE_SPEC_NO_CHOICE = no preference; premadeSpecGlyph holds glyph
     // item ids (AC AiPlayerbot.PremadeSpecGlyph, parsedSpecGlyph).
     static constexpr uint16 PREMADE_SPEC_NO_CHOICE = 0xFFFF;
+    std::set<uint32> retiredTalents;
     std::string premadeSpecName[MAX_CLASSES][MAX_SPECIALIZATIONS - 1];
     std::vector<uint16> premadeSpecLink[MAX_CLASSES][MAX_SPECIALIZATIONS - 1];
     std::vector<uint32> premadeSpecGlyph[MAX_CLASSES][MAX_SPECIALIZATIONS - 1];

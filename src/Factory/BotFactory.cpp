@@ -6,6 +6,7 @@
 #include "LfgFill.h"
 #include "SpecRolePolicy.h"
 #include "RidingPolicy.h"
+#include "RetiredTalentPolicy.h"
 
 #include <algorithm>
 #include <map>
@@ -1308,7 +1309,7 @@ static uint32 GetSpecTabPage(Player* bot)
 /// column (AiPlayerbot.PremadeSpecLink.<class>.<tab>), or a random column when none is configured, through
 /// Player::LearnTalent - the CMSG_LEARN_TALENT path - so the talent lands in the talent map as PLAYERSPELL_NEW and
 /// Player::_SaveTalents writes character_talent, which inspect (Player::SendInspectResult) reads back.
-/// Idempotent: a tier that already holds a talent is left alone.
+/// Idempotent: a tier that already holds a talent is left alone unless it is retired.
 void BotFactory::InitTalentTiers()
 {
     uint32 const tab = GetSpecTabPage(bot);
@@ -1341,12 +1342,20 @@ void BotFactory::InitTalentTiers()
     std::ostringstream learned;
     for (uint32 tier = 0; tier < tiers; ++tier)
     {
-        bool hasTier = false;
+        TalentEntry const* held = nullptr;
         for (TalentEntry const* talent : grid[tier])
             if (talent && bot->HasTalent(talent->SpellId, activeSpec))
-                hasTier = true;
-        if (hasTier)
-            continue;
+                held = talent;
+
+        uint32 column = (tier < link.size() && link[tier] < MOP_TALENT_COLUMNS) ? link[tier] : MOP_TALENT_COLUMNS;
+        TalentEntry const* pick = column < MOP_TALENT_COLUMNS ? grid[tier][column] : nullptr;
+        if (held)
+        {
+            if (activeSpec != 0 || pvpLink || bot->IsInCombat() || !sRandomPlayerbotMgr->IsRandomBot(bot) ||
+                !RetiredTalentPolicy::ShouldSwap(held->SpellId, pick ? pick->SpellId : 0, sPlayerbotAIConfig->retiredTalents) ||
+                !bot->RemoveTalent(held->TalentID))
+                continue;
+        }
 
         // A tier spell known outside the talent map (never through a talent) would make LearnTalent refuse the
         // whole tier (its same-tier HasSpell check) and leave the tier grey on inspect; drop it so the tier is learned.
@@ -1357,12 +1366,17 @@ void BotFactory::InitTalentTiers()
                 learned << " t" << tier << "stray=" << talent->SpellId;
             }
 
-        uint32 column = (tier < link.size() && link[tier] < MOP_TALENT_COLUMNS) ? link[tier] : urand(0, MOP_TALENT_COLUMNS - 1);
-        TalentEntry const* pick = grid[tier][column];
+        if (column == MOP_TALENT_COLUMNS)
+        {
+            column = urand(0, MOP_TALENT_COLUMNS - 1);
+            pick = grid[tier][column];
+        }
         if (!pick)
             continue;
 
         bool const ok = bot->LearnTalent(uint16(pick->TalentID));
+        if (held && ok)
+            SF_LOG_INFO("playerbots", "[TALENT] %s retired %u -> %u", bot->GetName().c_str(), held->SpellId, pick->SpellId);
         learned << " t" << tier << "c" << column << "=" << pick->SpellId << (ok ? "" : "!");
     }
 
