@@ -3304,20 +3304,23 @@ AiPlayerbot.PremadeSpecGlyph.5.2 = 42400,77101,42398,87392,43342,45753
 #
 #
 
-# blood: Plague Leech / Purgatory / Death's Advance / Death Siphon / Runic Corruption / Gorefiend's Grasp
+# Tier 2 (level 57) is Lichborne, not the guides' Purgatory (owner decision 2026-12-09): solo, Purgatory saves a bot from one
+# killing blow every three minutes at most, and every bot found alive at zero health had it. Talent columns checked with
+# the server's data (tier 1 column 0 Lichborne 49039, column 2 Purgatory 114556).
+# blood: Plague Leech / Lichborne / Death's Advance / Death Siphon / Runic Corruption / Gorefiend's Grasp
 #   glyphs: Festering Blood, Army of the Dead, Pestilence, the Long Winter, Path of Frost, Anti-Magic Shell (source: wowtbc.gg/mop/class-guides/blood-tank-death-knight/)
 AiPlayerbot.PremadeSpecName.6.0 = blood pve
-AiPlayerbot.PremadeSpecLink.6.0 = 120120
+AiPlayerbot.PremadeSpecLink.6.0 = 100120
 AiPlayerbot.PremadeSpecGlyph.6.0 = 104049,43550,43548,104101,43671,43533
-# frost: Roiling Blood / Purgatory / Death's Advance / Death Pact / Runic Corruption / Remorseless Winter
+# frost: Roiling Blood / Lichborne / Death's Advance / Death Pact / Runic Corruption / Remorseless Winter
 #   glyphs: Pestilence, Army of the Dead, Dark Succor, Tranquil Grip, the Long Winter, Anti-Magic Shell (source: wowtbc.gg/mop/class-guides/frost-death-knight/)
 AiPlayerbot.PremadeSpecName.6.1 = frost pve
-AiPlayerbot.PremadeSpecLink.6.1 = 020021
+AiPlayerbot.PremadeSpecLink.6.1 = 000021
 AiPlayerbot.PremadeSpecGlyph.6.1 = 43548,43550,68793,45806,104101,43533
-# unholy: Roiling Blood / Purgatory / Death's Advance / Death Pact / Runic Corruption / Gorefiend's Grasp
+# unholy: Roiling Blood / Lichborne / Death's Advance / Death Pact / Runic Corruption / Gorefiend's Grasp
 #   glyphs: Pestilence, Army of the Dead, Dark Succor, Tranquil Grip, the Long Winter, Unholy Frenzy (source: wowtbc.gg/mop/class-guides/unholy-death-knight/)
 AiPlayerbot.PremadeSpecName.6.2 = unholy pve
-AiPlayerbot.PremadeSpecLink.6.2 = 020020
+AiPlayerbot.PremadeSpecLink.6.2 = 000020
 AiPlayerbot.PremadeSpecGlyph.6.2 = 43548,43550,68793,45806,104101,43534
 
 #
