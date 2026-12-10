@@ -1,5 +1,7 @@
 #include "GrindTargetValue.h"
 
+#include "DeathGuard.h"
+
 #include "LootMgr.h"
 #include "ObjectMgr.h"
 #include "Playerbots.h"
@@ -11,6 +13,11 @@
 
 Unit* GrindTargetValue::Calculate()
 {
+    // Owner decision 2026-12-09: a random bot with Resurrection Sickness starts no fight on its own; it still fights back
+    // (attackers come through the combat strategies, not through this pick).
+    if (!bot->GetGroup() && DeathGuard::Sick(bot))
+        return nullptr;
+
     uint32 memberCount = 1;
     Group* group = bot->GetGroup();
     if (group)

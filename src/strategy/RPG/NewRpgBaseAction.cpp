@@ -69,6 +69,7 @@
 #include "QuestHandInPolicy.h"
 #include "QuestPoiHeight.h"  // BT-926
 #include "QuestEnderGonePolicy.h"  // BT-931
+#include "DeathGuard.h"  // owner decision 2026-12-09
 #include "RoamPolicy.h"
 #include "PlaystylePolicy.h"
 #include "QuestLevelingPolicy.h"
@@ -1980,6 +1981,11 @@ WorldPosition NewRpgBaseAction::SelectRandomGrindPos(Player* bot)
     WorldPosition scenarioPoint;
     if (BotScenario::GrindPoint(bot, scenarioPoint))
         return scenarioPoint;
+
+    // Owner decision 2026-12-09: no grind spot in a zone the bot just kept dying in (Manager/DeathGuard.h); grind spots
+    // are picked in the bot's own zone, so it does other work (quests, travel) until the avoidance ends.
+    if (DeathGuard::Avoided(bot, bot->GetZoneId()))
+        return WorldPosition();
 
     std::vector<WorldLocation> const& locs = sTravelMgr.GetLocsPerLevelCache(bot->getLevel());
     float hiRange = 500.0f;

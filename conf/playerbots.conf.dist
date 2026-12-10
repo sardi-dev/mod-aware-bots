@@ -1902,6 +1902,21 @@ AiPlayerbot.QuestBacklog.FlightWaitHours = 24
 #    Default: 3 (days)
 AiPlayerbot.QuestBacklog.AbandonDays = 3
 
+# Owner decision 2026-12-09 (fork only): death guardrails for random bots.
+#   - SicknessErrands: while Resurrection Sickness is on, the bot does town errands (a camp hub or the NPCs around it,
+#     repair, sell, rest) and starts no fight; it still fights back when attacked ("[DEATHGUARD] ... sick").
+#   - LoopDeaths within LoopMinutes in one zone: the bot drops the quest it was on (held from retaking for a day, like
+#     the backlog drop) and keeps out of that zone's grind spots for AvoidMinutes ("[DEATHGUARD] ... death loop").
+# LoopDeaths 0 or AvoidMinutes 0 turns that part off.
+#    Default: 0
+AiPlayerbot.DeathGuard.SicknessErrands = 0
+#    Default: 0 (deaths, at most 16)
+AiPlayerbot.DeathGuard.LoopDeaths = 0
+#    Default: 15 (minutes)
+AiPlayerbot.DeathGuard.LoopMinutes = 15
+#    Default: 30 (minutes)
+AiPlayerbot.DeathGuard.AvoidMinutes = 30
+
 # #218 (BEYOND AC, this fork only): roaming bots take boats, zeppelins, elevators, trams and flight paths on their own,
 # over the travel-node graph (EnableTravelNodes). AC never leaves the map in NewRpg and teleports a bot that is stuck
 # for 90 s; with this on, a bot stuck for 30 s whose graph route has an elevator / tram / boat / zeppelin / flight /

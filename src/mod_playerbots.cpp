@@ -23,6 +23,7 @@
 #include "Group.h"
 #include "LikingStore.h"
 #include "MemoryTrim.h"
+#include "DeathGuard.h"
 #include "QuestBacklog.h"
 #include "Log.h"
 #include "Player.h"
@@ -477,6 +478,17 @@ public:
     void OnCreatureKill(Player* killer, Creature* killed) override
     {
         AiChat::OnBossKilled(killer, killed);
+    }
+
+    // Owner decision 2026-12-09 (Manager/DeathGuard.h): a random bot killed by a creature notes the death, its zone and
+    // the quest it was on. Unit::Kill calls this once per death of a player to a creature (or its pet or totem).
+    void OnPlayerKilledByCreature(Creature* /*killer*/, Player* killed) override
+    {
+        PlayerbotAI* botAI = GET_PLAYERBOT_AI(killed);
+        if (!botAI)
+            return;
+        auto const* questWork = std::get_if<NewRpgInfo::DoQuest>(&botAI->GetRpgInfo().data);
+        DeathGuard::NoteDeath(killed, questWork ? questWork->questId : 0);
     }
 
     // #201 (#614): duel reset for EVERY duel inside a duel spot, bots and players alike (owner decision). Gated by

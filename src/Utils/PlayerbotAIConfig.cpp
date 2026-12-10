@@ -28,6 +28,7 @@
 #include "Helper.h"
 #include "Playerbots.h"
 #include "AuctionVisitPolicy.h"
+#include "DeathGuardPolicy.h"
 #include "PvpTalentSetPolicy.h"
 #include "RandomPlayerbotMgr.h"
 #include "Factory/RandomPlayerbotFactory.h"
@@ -286,6 +287,13 @@ bool PlayerbotAIConfig::Initialize()
     questBacklogFlightWaitHours =
         std::clamp(sConfigMgr->GetIntDefault("AiPlayerbot.QuestBacklog.FlightWaitHours", 24), 0, 13 * 24);
     questBacklogAbandonDays = std::clamp(sConfigMgr->GetIntDefault("AiPlayerbot.QuestBacklog.AbandonDays", 3), 0, 13);
+    // Owner decision 2026-12-09: off by default until the tests and a soak pass (owner rule 2026-11-22). The death count
+    // is capped by the size of the history ring (DeathGuardPolicy::HISTORY_CAPACITY).
+    deathGuardSicknessErrands = sConfigMgr->GetBoolDefault("AiPlayerbot.DeathGuard.SicknessErrands", false);
+    deathGuardLoopDeaths = std::clamp(sConfigMgr->GetIntDefault("AiPlayerbot.DeathGuard.LoopDeaths", 0), 0,
+                                      int(DeathGuardPolicy::HISTORY_CAPACITY));
+    deathGuardLoopMinutes = std::clamp(sConfigMgr->GetIntDefault("AiPlayerbot.DeathGuard.LoopMinutes", 15), 1, 120);
+    deathGuardAvoidMinutes = std::clamp(sConfigMgr->GetIntDefault("AiPlayerbot.DeathGuard.AvoidMinutes", 30), 0, 24 * 60);
 
     // #201 (#612 #614 #615 #618): duel spots (AC has no equivalent; follows AC's RpgStatusProbWeight pattern above,
     // AC PlayerbotAIConfig.cpp:737). Weight is 0 in code (off); the MoP conf.dist sets 10. SPEC section 1.

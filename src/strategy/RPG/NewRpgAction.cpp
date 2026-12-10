@@ -42,6 +42,8 @@
 #include "BotRepair.h"  // #BT-015
 #include "BankAction.h"
 #include "BotSale.h"  // BT-149
+#include "DeathGuard.h"  // owner decision 2026-12-09
+#include "QuestEnderGonePolicy.h"
 #include "BotAuction.h"  // design decision 0033
 #include "BotCrafting.h"  // BT-776
 #include "GearErrand.h"
@@ -531,6 +533,54 @@ bool StartRpgDoQuestAction::Execute(Event event)
     return false;
 }
 
+// Owner decision 2026-12-09 (Manager/DeathGuard.h). A death loop first: the quest the bot kept dying on is dropped and
+// held for a day, its zone avoided for a while, and the bot goes to a camp. Then Resurrection Sickness: work that means
+// fighting (grinding, quest objectives, wandering into mobs, outdoor PvP, duel spots, gathering) gives way to a town
+// errand. A hand-in trip goes on (no fight at an ender). True when the status was changed.
+bool NewRpgStatusUpdateAction::DeathGuardStep(NewRpgStatus status)
+{
+    NewRpgInfo& info = botAI->GetRpgInfo();
+    DeathGuardPolicy::Death loop;
+    if (bot->IsAlive() && DeathGuard::TakeLoop(bot, loop))
+    {
+        bool const dropped = loop.quest && DropQuest(loop.quest, false);
+        if (dropped)
+            botAI->GetQuestRetries()[loop.quest].goneAtMs = QuestEnderGonePolicy::GoneStamp(getMSTime());
+        DeathGuard::Avoid(bot, loop.zone);
+        SF_LOG_INFO("playerbots", "[DEATHGUARD] %s death loop zone=%u quest=%u: %s, zone avoided %u min",
+                    bot->GetName().c_str(), loop.zone, loop.quest, dropped ? "quest dropped" : "no quest dropped",
+                    sPlayerbotAIConfig->deathGuardAvoidMinutes);
+        // TODO(death loop, group option): a same-quest bot nearby could be invited here once bot-to-bot quest groups exist.
+        WorldPosition const camp = SelectRandomCampPos(bot);
+        if (camp != WorldPosition())
+            info.ChangeToGoCamp(camp);
+        else
+            info.ChangeToIdle();
+        return true;
+    }
+
+    if (!DeathGuard::Sick(bot) || bot->IsInCombat())
+        return false;
+    bool const handIn = status == RPG_DO_QUEST && botAI->GetHandInTrip().active;
+    bool const fights = status == RPG_GO_GRIND || status == RPG_WANDER_RANDOM || status == RPG_OUTDOOR_PVP ||
+                        status == RPG_DUEL_SPOT || status == RPG_DO_GATHER || (status == RPG_DO_QUEST && !handIn);
+    if (!fights)
+        return false;
+    // Near a repairer or vendor: the NPCs around are the errand. Otherwise the nearest camp hub; with none, rest in place
+    // until the sickness ends rather than roam.
+    bool const nearby = BotRepair::FindNearbyRepairer(botAI, bot) || BotSale::FindNearbyVendor(botAI, bot);
+    WorldPosition const camp = nearby ? WorldPosition() : SelectRandomCampPos(bot);
+    char const* errand = nearby ? "wanders to the NPCs around" : camp != WorldPosition() ? "goes to a camp" : "rests";
+    if (nearby)
+        info.ChangeToWanderNpc();
+    else if (camp != WorldPosition())
+        info.ChangeToGoCamp(camp);
+    else
+        info.ChangeToRest(60 * 1000);
+    SF_LOG_INFO("playerbots", "[DEATHGUARD] %s sick: leaves status %u, %s", bot->GetName().c_str(), uint32(status), errand);
+    return true;
+}
+
 bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
 {
     NewRpgInfo& info = botAI->GetRpgInfo();
@@ -549,6 +599,8 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
     if (BotScenario::IsStatusLocked(bot))
         return false;
     NewRpgStatus status = info.GetStatus();
+    if (DeathGuardStep(status))
+        return true;
     // Run during ordinary roaming as well as idle, without interrupting quest work or travel.
     if (status == RPG_IDLE || status == RPG_GO_GRIND || status == RPG_WANDER_RANDOM)
         CheckQuestBacklog();
@@ -710,6 +762,9 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
                     return true;
             }
 
+            // Owner decision 2026-12-09: a sick bot stays with the town errands until the sickness is gone.
+            if (DeathGuard::Sick(bot))
+                return RandomChangeStatus({RPG_WANDER_NPC, RPG_REST});
             return RandomChangeStatus({RPG_GO_CAMP, RPG_GO_GRIND, RPG_WANDER_RANDOM, RPG_WANDER_NPC, RPG_DO_QUEST,
                                        RPG_TRAVEL_FLIGHT, RPG_REST, RPG_OUTDOOR_PVP, RPG_DUEL_SPOT, RPG_DO_GATHER});
         }

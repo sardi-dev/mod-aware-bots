@@ -53,6 +53,8 @@ public:
     bool Execute(Event event) override;
 
 protected:
+    // Owner decision 2026-12-09: death loop and Resurrection Sickness (Manager/DeathGuard.h); true when it changed status.
+    bool DeathGuardStep(NewRpgStatus status);
     const int32 statusWanderRandomDuration = 5 * MINUTE * IN_MILLISECONDS;
     // #BT-015: at most one trip to a camp hub for worn gear this often, so a zone without a repair NPC does not
     // keep pulling the bot back to camp

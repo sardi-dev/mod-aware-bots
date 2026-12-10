@@ -236,6 +236,12 @@ public:
     bool questBacklogEnable = false;
     uint32 questBacklogFlightWaitHours = 24;
     uint32 questBacklogAbandonDays = 3;
+    // Owner decision 2026-12-09 (Manager/DeathGuard.h): town errands during Resurrection Sickness, and a bot that keeps
+    // dying in one zone drops that quest and avoids the zone for a while. 0 turns a rule off.
+    bool deathGuardSicknessErrands = false;
+    uint32 deathGuardLoopDeaths = 0;
+    uint32 deathGuardLoopMinutes = 15;
+    uint32 deathGuardAvoidMinutes = 30;
 
     // Design decision 0033 points 14 to 16 (docs/social/social.md): the liking score of a bot for a human, and a lasting playstyle
     // per bot that leans the RpgStatusProbWeight table. Keys AiPlayerbot.Social.*. Both off: nothing reads these.
