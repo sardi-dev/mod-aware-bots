@@ -83,10 +83,9 @@ protected:
     // BT-931: the bot stood at the hand-in point `point` of its completed quest; true when it abandoned the quest.
     bool NoteHandInPointVisit(uint32 questId, WorldPosition const& point);
     bool QuestRetryWaiting(uint32 questId);
-    // Gear audit 2026-12-06 (QuestBacklogPolicy.h): the quest has been complete for AiPlayerbot.QuestBacklog.AbandonDays
-    // (`since` is the unix time of the first sighting) and its ender is far or on another continent: dropped like a player
-    // empties a log of old breadcrumbs. True when it was dropped.
+    // Abandon an aged completed quest only when its ender is distant and its rewards and quest type are not protected.
     bool AbandonStaleFarQuest(uint32 questId, uint32 since);
+    void CheckQuestBacklog();
     bool GetQuestPOIPosAndObjectiveIdx(uint32 questId, std::vector<POIInfo>& poiInfo, bool toComplete = false);
     /// BT-210: start (or resume) the one trip to the nearest ender spawn of a rewardable quest on this continent and
     /// switch to RPG_DO_QUEST for it. False when there is nothing to hand in that way.

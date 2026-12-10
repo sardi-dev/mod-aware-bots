@@ -17,10 +17,9 @@
 //   2. The wait for a flight path (AiPlayerbot.QuestFarTripsNeedFlightPath) ends after FLIGHT_WAIT_HOURS: the quest had a
 //      day to meet a flight master or a level that brings the ender closer; after that the bot tries the trip, and the
 //      far-trip book (BT-787) shuts an ender that fails three times.
-//   3. A quest completed for ABANDON_DAYS whose ender is far (QuestFarHandInYards or more, or on another continent) is
-//      dropped like a player empties a log of old breadcrumbs. Class and profession quests are kept (as BT-931).
-// "Completed since" is the unix time the bot's log first showed the quest complete; the module keeps it in the bot's own
-// persisted event values (RandomPlayerbotMgr::SetValue), so a restart does not restart the clock.
+//   3. On a throttled roaming check (idle, grind, wander), a completed quest with a distant or cross-zone ender is abandoned after
+//      ABANDON_DAYS. Outgrown quests wait one day; nearby enders, gear upgrades, class and profession quests are kept.
+// The first observation writes a persisted event value. Expired or missing stamps start again at the next observation.
 namespace QuestBacklogPolicy
 {
 constexpr uint32_t SECONDS_PER_HOUR = 60 * 60;
@@ -28,6 +27,24 @@ constexpr uint32_t SECONDS_PER_DAY = 24 * SECONDS_PER_HOUR;
 
 constexpr uint32_t DEFAULT_FLIGHT_WAIT_HOURS = 24;
 constexpr uint32_t DEFAULT_ABANDON_DAYS = 3;
+constexpr uint32_t OUTGROWN_WAIT_SECONDS = SECONDS_PER_DAY;
+constexpr uint32_t CHECK_INTERVAL_MS = 5 * 60 * 1000;
+constexpr float NEAR_ENDER_YARDS = 200.0f;
+
+constexpr bool CheckDue(uint32_t last, uint32_t now)
+{
+    return !last || uint32_t(now - last) >= CHECK_INTERVAL_MS;
+}
+
+constexpr bool Outgrown(int32_t botLevel, int32_t questLevel)
+{
+    return questLevel > 0 && botLevel >= questLevel + 5;
+}
+
+constexpr uint32_t WaitSeconds(uint32_t days, bool outgrown)
+{
+    return !days ? 0 : outgrown && days > 1 ? OUTGROWN_WAIT_SECONDS : days * SECONDS_PER_DAY;
+}
 
 // Whole seconds between two unix times; 0 when `since` is unknown (0) or in the future.
 constexpr uint32_t Age(uint32_t since, uint32_t now)
@@ -46,17 +63,18 @@ struct StaleFacts
 {
     uint32_t since = 0;
     uint32_t now = 0;
-    // The ender stands QuestFarHandInYards or more away, or on another continent; false when no ender spawn is known at
-    // all (the quest may be handed in some other way, so it is never judged far).
+    // A known ender is distant or in another zone, with no nearby ender. Unknown enders are kept.
     bool enderFar = false;
     // A class or profession quest (QuestEnderGonePolicy::Exempt).
     bool exempt = false;
+    bool usableGear = false;
+    bool outgrown = false;
 };
 
 constexpr bool AbandonStale(StaleFacts const& facts, uint32_t abandonDays)
 {
-    return abandonDays && facts.since && facts.enderFar && !facts.exempt &&
-           Age(facts.since, facts.now) >= abandonDays * SECONDS_PER_DAY;
+    return abandonDays && facts.since && facts.enderFar && !facts.exempt && !facts.usableGear &&
+           Age(facts.since, facts.now) >= WaitSeconds(abandonDays, facts.outgrown);
 }
 
 // The key of a quest's "completed since" value in the bot's persisted event values.

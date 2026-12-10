@@ -95,3 +95,44 @@ TEST(quest_backlog_pick_without_gear_rewards_is_the_old_nearest_first)
     CHECK(QuestHandInPolicy::PickCandidate(candidates) == 1);
     CHECK(QuestHandInPolicy::PickCandidate({}) == -1);
 }
+
+TEST(quest_backlog_sweep_is_throttled_and_handles_clock_wrap)
+{
+    CHECK(CheckDue(0, 123));
+    CHECK(!CheckDue(100, 100 + CHECK_INTERVAL_MS - 1));
+    CHECK(CheckDue(100, 100 + CHECK_INTERVAL_MS));
+    CHECK(CheckDue(0xfffffff0u, CHECK_INTERVAL_MS));
+}
+
+TEST(quest_backlog_outgrown_far_quests_wait_one_day)
+{
+    CHECK(!Outgrown(24, 20));
+    CHECK(Outgrown(25, 20));
+    CHECK(!Outgrown(25, 0));
+    StaleFacts facts;
+    facts.now = NOW;
+    facts.enderFar = true;
+    facts.outgrown = true;
+    facts.since = NOW - SECONDS_PER_DAY + 1;
+    CHECK(!AbandonStale(facts, 3));
+    --facts.since;
+    CHECK(AbandonStale(facts, 3));
+    CHECK(!AbandonStale(facts, 0));
+    facts.outgrown = false;
+    CHECK(!AbandonStale(facts, 3));
+}
+
+TEST(quest_backlog_keeps_usable_gear_even_after_the_wait)
+{
+    StaleFacts facts;
+    facts.now = NOW;
+    facts.since = NOW - 10 * SECONDS_PER_DAY;
+    facts.enderFar = true;
+    facts.outgrown = true;
+    facts.usableGear = true;
+    CHECK(!AbandonStale(facts, 3));
+    facts.usableGear = false;
+    CHECK(AbandonStale(facts, 3));
+    facts.enderFar = false;
+    CHECK(!AbandonStale(facts, 3));
+}

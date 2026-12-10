@@ -1890,10 +1890,10 @@ AiPlayerbot.QuestHandInFlight.MaxWalkToMaster = 300
 #   - a quest with a gear reward the bot can use counts as half the distance when the hand-in trip is picked;
 #   - the wait for a flight path (QuestFarTripsNeedFlightPath) ends FlightWaitHours after the quest was first seen complete,
 #     and the bot tries the trip (the far-trip book still closes an ender that fails three times);
-#   - a completed quest whose ender is QuestFarHandInYards or more away, or on another continent, is dropped after
-#     AbandonDays ("[QUEST] ... drops completed quest ..."), and not taken again for 24 hours; class and profession quests
-#     stay. The clock is kept per bot and quest in the bot's persisted event values, so a restart does not reset it; quests
-#     already complete when the switch goes on start counting then.
+#   - a completed quest with a known ender in another zone or at least QuestFarHandInYards away is dropped after
+#     AbandonDays, or after one day if the bot is at least five levels above it. Nearby enders, gear upgrades,
+#     class and profession quests are kept. Dropped quests are held from retaking for 24 hours. The clock starts when
+#     the roaming backlog check first sees a completed quest and survives logout and restart for up to 14 days.
 # FlightWaitHours 0 keeps the wait unlimited, AbandonDays 0 never drops.
 #    Default: 0
 AiPlayerbot.QuestBacklog.Enable = 0

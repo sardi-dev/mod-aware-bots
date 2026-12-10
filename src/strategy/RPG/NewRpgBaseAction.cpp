@@ -2955,11 +2955,15 @@ bool NewRpgBaseAction::AbandonStaleFarQuest(uint32 questId, uint32 since)
 {
     uint32 const days = sPlayerbotAIConfig->questBacklogAbandonDays;
     uint32 const nowSec = uint32(std::time(nullptr));
-    // The age first: the spawn lookups below run only for a quest that is old enough.
-    if (!days || QuestBacklogPolicy::Age(since, nowSec) < days * QuestBacklogPolicy::SECONDS_PER_DAY)
-        return false;
     Quest const* quest = sObjectMgr->GetQuestTemplate(questId);
-    if (!quest)
+    if (!quest || !days)
+        return false;
+    bool const outgrown = QuestBacklogPolicy::Outgrown(bot->getLevel(), bot->GetQuestLevel(quest));
+    if (QuestBacklogPolicy::Age(since, nowSec) < QuestBacklogPolicy::WaitSeconds(days, outgrown))
+        return false;
+    // Include phased spawns in the near check: a nearby alternative must not be lost.
+    if (QuestEnderIndex::SpawnNear(questId, bot->GetMapId(), bot->GetPositionX(), bot->GetPositionY(),
+                                   QuestBacklogPolicy::NEAR_ENDER_YARDS))
         return false;
 
     GameEventMgr::ActiveEvents const active = QuestHubSearch::ActiveEventsSnapshot();
@@ -2971,10 +2975,15 @@ bool NewRpgBaseAction::AbandonStaleFarQuest(uint32 questId, uint32 since)
     facts.since = since;
     facts.now = nowSec;
     facts.exempt = QuestEnderGonePolicy::Exempt(quest->GetRequiredClasses(), quest->GetRequiredSkill());
+    facts.outgrown = outgrown;
+    // Only an upgrade protects the quest: wearable but outgrown rewards would keep old breadcrumbs forever.
+    facts.usableGear = QuestPaysUsableGear(botAI, bot, quest);
     if (nearest >= 0)
     {
         yards = std::sqrt(QuestHandInPolicy::DistSq2d(here[nearest], bot->GetPositionX(), bot->GetPositionY()));
-        facts.enderFar = FarHandInPolicy::IsFar(yards, false, farYards);
+        uint32 const enderZone = sTerrainZones.ZoneIdAt(bot->GetMap(), here[nearest].x, here[nearest].y, here[nearest].z);
+        facts.enderFar = FarHandInPolicy::IsFar(yards, false, farYards) ||
+                         (enderZone && bot->GetZoneId() && enderZone != bot->GetZoneId());
     }
     else
         // No ender on this continent: far when one stands elsewhere; with none known at all the quest is left alone.
@@ -2992,6 +3001,30 @@ bool NewRpgBaseAction::AbandonStaleFarQuest(uint32 questId, uint32 since)
                 QuestBacklogPolicy::Age(since, nowSec) / QuestBacklogPolicy::SECONDS_PER_DAY, away.c_str(),
                 QuestEnderGonePolicy::GONE_HOLD_MS / (60 * 60 * 1000));
     return true;
+}
+
+void NewRpgBaseAction::CheckQuestBacklog()
+{
+    if (!QuestBacklog::Enabled() || !sRandomPlayerbotMgr->IsRandomBot(bot) || BotScenario::PickNearest(bot) ||
+        bot->InBattleground() || !bot->GetMap() || bot->GetMap()->Instanceable() || bot->IsInFlight() ||
+        bot->GetTransport() || bot->IsBeingTeleported())
+        return;
+    NewRpgInfo& info = botAI->GetRpgInfo();
+    uint32 const now = getMSTime();
+    if (!QuestBacklogPolicy::CheckDue(info.lastBacklogCheckMs, now))
+        return;
+    info.lastBacklogCheckMs = now ? now : 1;
+    for (uint16 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
+    {
+        uint32 const questId = bot->GetQuestSlotQuestId(slot);
+        if (!questId || bot->GetQuestStatus(questId) != QUEST_STATUS_COMPLETE)
+            continue;
+        uint32 const since = QuestBacklog::Stamp(bot, questId);
+        // A trip already underway must finish or fail normally.
+        if (botAI->GetHandInTrip().active && botAI->GetHandInTrip().questId == questId)
+            continue;
+        AbandonStaleFarQuest(questId, since);
+    }
 }
 
 bool NewRpgBaseAction::StartQuestHandInTrip()
@@ -3107,9 +3140,6 @@ bool NewRpgBaseAction::StartQuestHandInTrip()
     {
         uint32 const questId = bot->GetQuestSlotQuestId(slot);
         if (!questId || bot->GetQuestStatus(questId) != QUEST_STATUS_COMPLETE)
-            continue;
-        // Gear audit 2026-12-06: note since when the quest is complete, and drop one whose far ender had its days.
-        if (backlog && AbandonStaleFarQuest(questId, QuestBacklog::Stamp(bot, questId)))
             continue;
         if (QuestRetryWaiting(questId))
             continue;

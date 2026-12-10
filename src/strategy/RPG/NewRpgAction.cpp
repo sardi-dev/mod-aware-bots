@@ -549,6 +549,9 @@ bool NewRpgStatusUpdateAction::Execute(Event /*event*/)
     if (BotScenario::IsStatusLocked(bot))
         return false;
     NewRpgStatus status = info.GetStatus();
+    // Run during ordinary roaming as well as idle, without interrupting quest work or travel.
+    if (status == RPG_IDLE || status == RPG_GO_GRIND || status == RPG_WANDER_RANDOM)
+        CheckQuestBacklog();
     QuestHandInPolicy::Trip& handInFlight = botAI->GetHandInTrip();
     if (handInFlight.active && handInFlight.flightActive)
     {

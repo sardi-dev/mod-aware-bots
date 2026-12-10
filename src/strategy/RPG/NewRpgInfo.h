@@ -170,6 +170,7 @@ struct NewRpgInfo
     uint32 stillWatchSerial{0};
 
     // #BT-015: getMSTime() of the last trip to a camp hub to repair worn gear (0 = none yet)
+    uint32 lastBacklogCheckMs{0};
     uint32 lastRepairTripMs{0};
     uint32 lastAuctionTripMs{0};
     bool auctionTripFinished{false};
