@@ -42,7 +42,8 @@ namespace GearGap
     Summary Summarize(Player* bot);
 
     // Empty or very poor slots among the thirteen core slots (no off hand, no trinkets: those stay empty on purpose in many
-    // builds), the count that sends a bot shopping (GearGapPolicy::ErrandWanted).
+    // builds), the count that sends a bot shopping (GearGapPolicy::ErrandWanted). An empty main hand counts as enough gaps
+    // on its own (GearGapPolicy::ErrandGapSlots).
     uint32 ErrandGapSlots(Player* bot);
 }
 

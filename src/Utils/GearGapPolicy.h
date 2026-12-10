@@ -104,6 +104,16 @@ constexpr bool ErrandWanted(bool enabled, uint32_t botLevel, uint32_t gapSlots)
     return enabled && botLevel >= ERRAND_MIN_LEVEL && gapSlots >= ERRAND_MIN_GAP_SLOTS;
 }
 
+// A bot with nothing in its main hand fights with its fists, and for a death knight (whose starting outfit holds no weapon)
+// that also shuts the strikes: Plague Strike, Blood Strike, Heart Strike, Death Strike, Rune Strike, Obliterate, Frost Strike,
+// Scourge Strike, Festering Strike and Soul Reaper all need an equipped melee weapon (SpellEquippedItems.dbc). On 2026-12-09
+// 18 of 66 online death knight bots (14 of the 19 at level 55) had no main hand, and one empty slot is a single gap, short
+// of ERRAND_MIN_GAP_SLOTS, so they never went shopping. An empty main hand therefore counts as enough gaps for the errand.
+constexpr uint32_t ErrandGapSlots(uint32_t gapSlots, bool mainHandEmpty)
+{
+    return mainHandEmpty && gapSlots < ERRAND_MIN_GAP_SLOTS ? ERRAND_MIN_GAP_SLOTS : gapSlots;
+}
+
 // True when `thenMs` (0 = never) is at least `cooldownMs` before `nowMs`.
 constexpr bool CooldownOver(uint32_t thenMs, uint32_t nowMs, uint32_t cooldownMs)
 {

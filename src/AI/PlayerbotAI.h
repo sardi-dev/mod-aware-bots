@@ -538,4 +538,7 @@ protected:
 // ([POWERTYPE]) and, with `repair`, restores the class's power type. See PlayerbotAI.cpp.
 bool BotCheckPowerType(Player* bot, char const* stage, bool repair);
 
+// A bot alive at zero health is reported with its auras and killed (ZeroHealthPolicy.h). True when it was killed.
+bool BotCheckZeroHealth(Player* bot);
+
 #endif

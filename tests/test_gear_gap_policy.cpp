@@ -57,6 +57,23 @@ TEST(gear_gap_errand_needs_three_gaps_and_level_ten)
     CHECK(!ErrandWanted(false, 40, 8));
 }
 
+TEST(gear_gap_an_empty_main_hand_alone_sends_the_bot_shopping)
+{
+    // One gap (the weapon slot) is no errand by itself ...
+    CHECK(!ErrandWanted(true, 55, 1));
+    // ... but a bare main hand counts as the three gaps the errand wants.
+    CHECK(ErrandGapSlots(1, true) == ERRAND_MIN_GAP_SLOTS);
+    CHECK(ErrandWanted(true, 55, ErrandGapSlots(1, true)));
+    // A worn main hand changes nothing, and more gaps than the minimum are kept.
+    CHECK(ErrandGapSlots(1, false) == 1);
+    CHECK(ErrandGapSlots(0, false) == 0);
+    CHECK(ErrandGapSlots(8, true) == 8);
+    CHECK(ErrandGapSlots(3, true) == 3);
+    // The level floor and the switch still apply.
+    CHECK(!ErrandWanted(true, 9, ErrandGapSlots(1, true)));
+    CHECK(!ErrandWanted(false, 55, ErrandGapSlots(1, true)));
+}
+
 TEST(gear_gap_cooldowns_run_on_wrapping_milliseconds)
 {
     CHECK(CooldownOver(0, 5, SCAN_COOLDOWN_MS));

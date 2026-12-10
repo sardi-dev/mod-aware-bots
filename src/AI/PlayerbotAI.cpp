@@ -19,6 +19,7 @@
 #include "PlayerbotAI.h"
 #include "BugSquad.h"
 #include "SlowInactivePolicy.h"
+#include "ZeroHealthPolicy.h"
 #include "InstanceStrategyPolicy.h"
 #include "TradeChatter.h"
 
@@ -1743,7 +1744,41 @@ bool FormChangesPower(ShapeshiftForm form)
 
 std::mutex s_powerTypeLock;
 std::set<std::pair<uint32, std::string>> s_powerTypeLogged;  // (bot low guid, stage) already reported
+
+std::mutex s_zeroHealthLock;
+std::unordered_map<uint32, uint32> s_zeroHealthActedMs;  // bot low guid -> millisecond clock of the last report and kill
 }  // namespace
+
+// A bot that is alive at zero health shows as "Dead / Corpse" in the client while it walks on, and nothing heals it back
+// (ZeroHealthPolicy.h). The core kills such a player on the next hit (fork commit d7953c5533, B-0555), but a bot in a quiet
+// spot walks about for minutes first. Report it once with the auras it carries, so the writer of the zero can be named from
+// the log, and kill it, so it takes the ordinary dead-bot path (release, corpse run). True when it was killed.
+bool BotCheckZeroHealth(Player* bot)
+{
+    if (!bot || !ZeroHealthPolicy::Stuck(bot->IsAlive(), bot->GetHealth()))
+        return false;
+
+    uint32 const now = getMSTime();
+    {
+        std::lock_guard<std::mutex> guard(s_zeroHealthLock);
+        uint32& last = s_zeroHealthActedMs[bot->GetGUIDLow()];
+        if (!ZeroHealthPolicy::Due(last, now))
+            return false;
+        last = now ? now : 1;
+    }
+
+    std::string auras;
+    for (auto const& entry : bot->GetAppliedAuras())
+        auras += (auras.empty() ? "" : ",") + std::to_string(entry.first);
+    SF_LOG_INFO("playerbots",
+                "[ZEROHP] %s (class %u spec %u level %u) alive at zero health, killed: map %u zone %u pos (%.1f, %.1f, %.1f), "
+                "max health %u, in combat %u, %lld s after login, auras [%s]",
+                bot->GetName().c_str(), uint32(bot->getClass()), uint32(AiFactory::GetPlayerSpecTab(bot)), uint32(bot->getLevel()),
+                bot->GetMapId(), bot->GetZoneId(), bot->GetPositionX(), bot->GetPositionY(), bot->GetPositionZ(),
+                bot->GetMaxHealth(), bot->IsInCombat() ? 1u : 0u, (long long)(time(nullptr) - bot->m_logintime), auras.c_str());
+    bot->Kill(bot, false);
+    return true;
+}
 
 // True when the bot carried a power type its class and form do not give. Logs the first time per bot and stage with the
 // login age, the form and the aura ids, so the deploy log names the stage and the aura. With `repair` the core's own reset
@@ -1801,6 +1836,8 @@ void PlayerbotAI::UpdateAIInternal([[maybe_unused]] uint32 elapsed, bool minimal
         aiTickSerial = ++s_aiTickSerial;
 
     BotCheckPowerType(bot, "ai update", true);
+    if (BotCheckZeroHealth(bot))
+        return;
 
     // Diagnostic (issue #61): dump the roaming/AI state of AiPlayerbot.DebugBotNames every 10 s.
     // This runs on every map thread, so the last-log table is thread_local (no shared state).

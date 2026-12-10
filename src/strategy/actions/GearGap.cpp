@@ -140,5 +140,6 @@ uint32 GearGap::ErrandGapSlots(Player* bot)
     GearGapPolicy::SlotReading readings[CORE_SLOTS];
     for (uint32 i = 0; i < CORE_SLOTS; ++i)
         readings[i] = Read(bot, AUDIT_SLOT_LIST[i]);
-    return GearGapPolicy::GapSlots(readings, CORE_SLOTS, bot->getLevel());
+    return GearGapPolicy::ErrandGapSlots(GearGapPolicy::GapSlots(readings, CORE_SLOTS, bot->getLevel()),
+                                         !bot->GetItemByPos(INVENTORY_SLOT_BAG_0, EQUIPMENT_SLOT_MAINHAND));
 }

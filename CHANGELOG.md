@@ -459,6 +459,15 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Death knight bots without a weapon shop for one; a bot alive at zero health is killed (2026-12-09)**
+  - Summary: the gear errand (`AiPlayerbot.GearErrand.Enable`) now counts an empty main hand as the three gaps it needs, so a
+    bot that wields nothing goes to a town vendor for a weapon (`GearGapPolicy::ErrandGapSlots`). A new watchdog
+    (`BotCheckZeroHealth`, `ZeroHealthPolicy.h`) logs `[ZEROHP]` with the bot's auras and kills a bot that is alive at zero
+    health, so it takes the ordinary dead-bot path instead of walking about as "Dead / Corpse".
+  - Why: 18 of 66 online death knight bots (14 of the 19 at level 55) had no main hand, because the death knight starting
+    outfit holds no weapon; the strikes (Plague, Heart, Death, Rune Strike, Obliterate, Frost Strike, Scourge, Festering,
+    Soul Reaper) need one, and the empty slot was one gap, short of the errand's three. Six Blood death knight bots were seen
+    alive at zero health 23 times in the core log (2026-12-07 to 2026-12-09); the core kills such a player only on its next hit.
 - **A do-quest walk without a position names where its step stopped** (2026-12-09)
   - Summary: the do-quest action counts its runs and records where each run stops (quest giver detour, exploration,
     item fetch, interaction, a POI without a surface height, a complete quest without a hand-in position); when the
