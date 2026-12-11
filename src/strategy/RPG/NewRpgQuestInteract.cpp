@@ -96,6 +96,9 @@ ScriptedCredit const SCRIPTED_CREDITS[] = {
     {15221, Way::Gossip, 15171, "npcs_rutgar_and_frankal"},
     // Evacuate the Merchant Square (14098), gilneas.cpp: each door counts once.
     {35830, Way::OpenObject, 195327, "go_merchant_square_door"},
+    // Good Help is Hard to Find (14069), kezan.cpp: the belt shocker spellclick (66306) is a dummy cast and the
+    // credit comes from the troll script's SpellHit, so no kill-credit effect indexes the click (BT-964).
+    {34830, Way::Click, 34830, "npc_defiant_troll"},
 };
 
 std::once_flag indexOnce;
