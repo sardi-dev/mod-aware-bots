@@ -170,6 +170,19 @@ def test_decision_log_prunes_old_files(tmp_path: Path) -> None:
     assert sorted(p.name for p in tmp_path.iterdir()) == ["decisions-2026-10-17.jsonl", "notes.txt"]
 
 
+def test_decision_log_write_failure_drops_the_line_and_warns(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    log = DecisionLog(tmp_path, retention_days=90)
+    # A directory where the day's file should be makes open() fail with an OSError, also when the tests run as root.
+    log.path_for(NOW).mkdir()
+
+    with caplog.at_level("WARNING", logger="aware_ai.decision_log"):
+        log.write({"kind": "chat", "context": {"message": "private words"}}, NOW)
+
+    assert [record.levelname for record in caplog.records] == ["WARNING"]
+    assert "decisions-2026-10-17.jsonl" in caplog.text
+    assert "private words" not in caplog.text
+
+
 def test_config_from_env_hides_key_and_validates_numbers() -> None:
     config = Config.from_env({"OPENROUTER_API_KEY": " sk-secret ", "AWARE_AI_MAX_IN_FLIGHT": "4"})
 

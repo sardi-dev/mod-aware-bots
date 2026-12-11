@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 _PREFIX = "decisions-"
 _SUFFIX = ".jsonl"
+
+_LOGGER = logging.getLogger(__name__)
 
 
 class DecisionLog:
@@ -21,9 +24,19 @@ class DecisionLog:
         return self._directory / f"{_PREFIX}{now:%Y-%m-%d}{_SUFFIX}"
 
     def write(self, record: dict[str, Any], now: datetime) -> None:
+        """Append one line; a failing disk or folder costs the line, never the answer that produced it.
+
+        The record is not logged here, because it holds the human's words.
+        """
         line = json.dumps({"ts": now.isoformat(), **record}, separators=(",", ":"), default=str)
-        with self.path_for(now).open("a", encoding="utf-8") as handle:
-            handle.write(line + "\n")
+        path = self.path_for(now)
+        try:
+            with path.open("a", encoding="utf-8") as handle:
+                handle.write(line + "\n")
+        except OSError as error:
+            _LOGGER.warning(
+                "Decision log line dropped, cannot write %s: %s", path.name, error.strerror or type(error).__name__
+            )
 
     def prune(self, now: datetime) -> list[Path]:
         cutoff = (now - timedelta(days=self._retention_days)).date()

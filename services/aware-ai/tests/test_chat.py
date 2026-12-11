@@ -308,3 +308,21 @@ def test_chat_request_rejects_oversized_facts(
     enable_chat(client)
 
     assert client.post("/v1/chat", json=chat_request(**fields)).status_code == 422
+
+
+def test_chat_reply_survives_a_failing_decision_log(
+    make_client: Callable[..., TestClient], fake_openrouter: FakeOpenRouter, clock: typing.Any, tmp_path: Path
+) -> None:
+    client = make_client(chat_model=CHAT_MODEL)
+    enable_chat(client)
+    fake_openrouter.handler = llm_reply("hey there")
+    # An unwritable log must not turn a chat reply into an HTTP 500. The settings call above already created the
+    # day's file, so swap it for a directory, which open() cannot append to.
+    day_file = tmp_path / "logs" / f"decisions-{clock.now():%Y-%m-%d}.jsonl"
+    day_file.unlink()
+    day_file.mkdir()
+
+    response = client.post("/v1/chat", json=chat_request())
+
+    assert response.status_code == 200
+    assert response.json()["reply"] == "hey there"

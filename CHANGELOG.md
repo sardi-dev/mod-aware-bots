@@ -462,6 +462,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **A chat reply survives a decision log that cannot be written** (2026-12-11)
+  - Summary: the sidecar decision log drops the one line and warns (file name and error only, never the chat text) when the daily file cannot be opened for appending, instead of failing the chat request.
+  - Why: an unwritable log folder turned a chat reply into an HTTP 500 and the player got a rule fallback line instead.
 - **Death knight bots without a weapon shop for one; a bot alive at zero health is killed (2026-12-09)**
   - Summary: the gear errand (`AiPlayerbot.GearErrand.Enable`) now counts an empty main hand as the three gaps it needs, so a
     bot that wields nothing goes to a town vendor for a weapon (`GearGapPolicy::ErrandGapSlots`). A new watchdog
