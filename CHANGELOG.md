@@ -474,6 +474,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 - **Kezan bots can click the Defiant Trolls for credit** (2026-12-11)
   - Summary: `SCRIPTED_CREDITS` gains the 14069 row (credit and target 34830, click, `npc_defiant_troll`), so the interact index registers the belt shocker spellclick whose credit the script gives on SpellHit.
   - Why: spell 66306 is a dummy cast with no kill-credit effect, so the index never learned the click and bots abandoned Good Help is Hard to Find after 3 tries (22 bots; the troll is immune to players, so grinding cannot credit). The row self-disables if the troll script name changes. BT-964.
+- **Hand-in trips walk a partial path instead of giving up at the first check** (2026-12-11)
+  - Summary: `QuestHandInFlightPolicy::Decide` no longer returns GiveUp when the walk is incomplete and no flight route exists; the trip walks the partial path and the stuck machinery judges the rest.
+  - Why: flight-master hand-ins (Dungar, Doras and kin) failed instantly with "no walk path and no flight" even a few yards out, because the ender is its own taxi node so no flight can ever be selected for the last stretch (BT-967; the tower mesh seam itself is B-0586).
 - **A chat reply survives a decision log that cannot be written** (2026-12-11)
   - Summary: the sidecar decision log drops the one line and warns (file name and error only, never the chat text) when the daily file cannot be opened for appending, instead of failing the chat request.
   - Why: an unwritable log folder turned a chat reply into an HTTP 500 and the player got a rule fallback line instead.

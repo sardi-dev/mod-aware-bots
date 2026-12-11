@@ -16,7 +16,7 @@ namespace QuestHandInFlightPolicy
 {
 enum class Walk { Complete, Incomplete, Unknown };
 enum class Action { Walk, Fly, GiveUp };
-enum class Reason { Disabled, DifferentMap, ShortWalk, NoRoute, Unaffordable, Flight, NoWalkOrFlight };
+enum class Reason { Disabled, DifferentMap, ShortWalk, NoRoute, Unaffordable, Flight };
 struct Node { uint32_t id; float masterDistance; float enderDistance; };
 struct Edge { uint32_t from; uint32_t to; uint32_t fare; };
 struct Decision
@@ -86,7 +86,9 @@ inline Decision Decide(bool enabled, bool sameMap, float distance, float minDist
         }
     }
     result.reason = unaffordable ? Reason::Unaffordable : Reason::NoRoute;
-    if (walk == Walk::Incomplete) { result.action = Action::GiveUp; result.reason = Reason::NoWalkOrFlight; }
+    // An incomplete walk within the trusted distance is a partial path, not a guess: it gets closer, and the
+    // stuck machinery judges the rest. Giving up here left flight-master hand-ins with no way in at all (the
+    // ender is its own taxi node, so no flight can ever be selected for the last yards, BT-967).
     return result;
 }
 }
