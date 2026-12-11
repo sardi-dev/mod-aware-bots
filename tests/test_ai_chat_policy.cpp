@@ -3,6 +3,7 @@
  */
 
 #include "AiChatPolicy.h"
+#include "ChatFacts.h"
 #include "TestHarness.h"
 
 #include <set>
@@ -290,16 +291,24 @@ TEST(ai_chat_nearby_chance_reads_name_distance_and_personality)
     CHECK(NearbyChancePct(cue) == 74);
     cue.archetype = Archetype::FRIENDLY;
     CHECK(NearbyChancePct(cue) == 50);
-    // Named (or targeted): 75 to 90, rough low, chatty high, never certain; close keeps the cap of 90.
-    cue.veryClose = false;
-    cue.named = true;
-    cue.archetype = Archetype::ROUGH;
-    CHECK(NearbyChancePct(cue) == 75);
+    cue.openLine = true;
+    CHECK(NearbyChancePct(cue) == 60);
     cue.archetype = Archetype::CHATTY;
-    CHECK(NearbyChancePct(cue) == 90);
-    cue.archetype = Archetype::QUIET;
+    CHECK(NearbyChancePct(cue) == 74);
+    cue.veryClose = false;
+    cue.openLinePct = 80;
+    CHECK(NearbyChancePct(cue) == 80);
+    cue.openLinePct = 150;
+    CHECK(NearbyChancePct(cue) == 100);
+    cue.named = true;
+    for (auto voice : { Archetype::ROUGH, Archetype::QUIET, Archetype::FRIENDLY, Archetype::CHATTY })
+    {
+        cue.archetype = voice;
+        CHECK(NearbyChancePct(cue) == 95);
+    }
     cue.veryClose = true;
-    CHECK(NearbyChancePct(cue) == 90);
+    CHECK(NearbyChancePct(cue) == 95);
+    cue.openLine = false;
     // A base of 0 keeps unprompted lines silent even up close; a huge base stays a percentage.
     cue.named = false;
     cue.basePct = 0;
@@ -308,6 +317,15 @@ TEST(ai_chat_nearby_chance_reads_name_distance_and_personality)
     cue.archetype = Archetype::CHATTY;
     cue.veryClose = false;
     CHECK(NearbyChancePct(cue) == 100);
+}
+
+TEST(ai_chat_recognizes_open_lines)
+{
+    for (auto line : { " Hi!", "Hello there", "hey", "Yo", "sup", "hail", "Greetings,", "howdy", "Anyone around",
+        "where", "HOW", "what", "who", "why", "when", "still there?" })
+        CHECK(AiChatPolicy::IsOpenLine(line));
+    for (auto line : { "", "  ", "history", "somewhere else", "whoever", "well hello there" })
+        CHECK(!AiChatPolicy::IsOpenLine(line));
 }
 
 TEST(ai_chat_timing_is_late_now_and_then_and_holds_in_combat)
@@ -334,6 +352,10 @@ TEST(ai_chat_timing_is_late_now_and_then_and_holds_in_combat)
     CHECK(PlanTiming(cue, 1) == Timing::AFTER_COMBAT);
     // Chances that add past 100 are clamped.
     cue.whisper = false;
+    cue.addressed = true;
+    CHECK(PlanTiming(cue, 20) == Timing::AFTER_COMBAT);
+    CHECK(PlanTiming(cue, 81) == Timing::NOW);
+    cue.addressed = false;
     cue.combatSkipPct = 70;
     cue.combatWaitPct = 70;
     CHECK(PlanTiming(cue, 70) == Timing::SKIP);
@@ -587,4 +609,23 @@ TEST(ai_chat_party_line_in_a_dungeon_or_raid_uses_the_instance_chance)
     CHECK(AiChatPolicy::ShouldAsk(gate, AiChatPolicy::Kind::PARTY_MOMENT, false, 100));
     // The instance chance only changes party lines.
     CHECK(AiChatPolicy::ChancePct(gate, AiChatPolicy::Kind::NEARBY_REPLY, false) == gate.nearbyChancePct);
+}
+
+TEST(chat_facts_describe_the_current_activity)
+{
+    using ChatFacts::Activity;
+    using ChatFacts::Place;
+    constexpr int quest = 5; // NewRpgStatus as mapped by PlaystylePolicy::ActivityOfStatus
+    CHECK(Activity(quest, "The Lost Map", Place::Outdoors) == "working on the quest The Lost Map");
+    CHECK(Activity(quest, "", Place::Outdoors) == "working on a quest");
+    CHECK(Activity(quest, "The Lost Map", Place::Battleground) == "in a battleground");
+    CHECK(Activity(quest, "", Place::Dungeon) == "in a dungeon");
+    CHECK(Activity(quest, "", Place::Raid) == "in a raid");
+    CHECK(Activity(quest, "", Place::Arena) == "in an arena");
+    CHECK(Activity(0, "", Place::Outdoors) == "hanging around");
+    for (int status = 1; status <= 10; ++status)
+        CHECK(!Activity(status, "", Place::Outdoors).empty());
+    CHECK(Activity(-1, "", Place::Outdoors).empty());
+    std::string const title(75, 'a');
+    CHECK(Activity(quest, title + "éé", Place::Outdoors) == "working on the quest " + title);
 }

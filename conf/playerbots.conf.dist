@@ -4836,8 +4836,8 @@ AwareAi.Chat.DeadlineMs = 2500
 # Reply timing for answers to a human's line (design decision 0031). LateChance: percent of answers that come 30 to 90 s late,
 # like a player who was busy (not for guild lines, which go stale). While the bot is in combat: CombatSkipChance
 # percent of answers are dropped and CombatWaitChance percent wait until the fight is over (at most 2 minutes); the
-# rest are typed in the fight. A whisper is never dropped: it waits for the end of the fight and gets one late line,
-# which also answers whatever else the human wrote meanwhile. Duel and group voice moments always come at once.
+# rest are typed in the fight. For whispers and addressed nearby replies, the skip roll holds the answer for the
+# end of combat, subject to the same two-minute limit. Duel and group voice moments always come at once.
 # Conversation mode (no switch): while a human's last line to a bot is under 2 minutes old, that bot answers their say
 # and party lines as if named (the sidecar keeps it near 4 lines a minute), lines that arrive while it still reads
 # merge into one request ("line one / line two"), and lines that arrive while it types get one more answer together.
@@ -4848,11 +4848,12 @@ AwareAi.Chat.CombatSkipChance = 20
 
 # Percent chance that one nearby bot answers a human's /say line, and that one bot of the group answers a human's
 # party or raid line. NearbyChance is the base for a bot the line is not meant for, scaled by its personality (quiet
-# half, rough 0.8, chatty 1.5); a bot the human targets or names answers 75 to 90 percent of the time (rough bots
-# least, chatty most) and one standing within 5 yards of the human doubles its chance up to 90. A party or raid line
-# that names the bot is always answered. Bot voice moments (greeting, wipe, boss kill) keep the chances of
-# AiPlayerbot.Voice.*; when such a moment speaks, its words come from the sidecar. Valid range 0-100.
+# half, rough 0.8, chatty 1.5). Within 5 yards the ordinary chance doubles up to 90. OpenLineChance is a floor
+# for unaddressed questions and greetings. A named, targeted or conversation partner rolls at 95 percent.
+# A party or raid line that names the bot is always answered. Bot voice moments keep the chances of
+# AiPlayerbot.Voice.*. Valid range 0-100.
 AwareAi.Chat.NearbyChance = 25
+AwareAi.Chat.OpenLineChance = 60
 AwareAi.Chat.PartyChance = 30
 
 # PartyChance.Instance replaces PartyChance while the human is in a dungeon or raid, where party lines are about the

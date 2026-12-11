@@ -5,6 +5,7 @@
  */
 
 #include "AwareAiProtocol.h"
+#include "../Utils/ChatFacts.h"
 #include "JsonFields.h"
 #include <boost/json.hpp>
 #include <algorithm>
@@ -193,6 +194,18 @@ std::string BuildChatBody(AwareAiChatRequest const& request)
         { "message", message.empty() ? std::string(FALLBACK_MESSAGE) : message },
         { "deadline_ms", std::clamp(request.DeadlineMs, MIN_CHAT_DEADLINE_MS, MAX_CHAT_DEADLINE_MS) }
     };
+    if (!request.Activity.empty())
+        body["activity"] = Utf8Prefix(request.Activity, ChatFacts::MAX_ACTIVITY_BYTES);
+    boost::json::array equipment;
+    for (std::string const& name : request.Equipment)
+    {
+        if (!name.empty())
+            equipment.emplace_back(Utf8Prefix(name, ChatFacts::MAX_ITEM_BYTES));
+        if (equipment.size() == ChatFacts::MAX_ITEMS)
+            break;
+    }
+    if (!equipment.empty())
+        body["equipment"] = std::move(equipment);
     if (request.GuildHumanMessageAgeS)
         body["guild_human_message_age_s"] = std::max(0.0, *request.GuildHumanMessageAgeS);
     if (request.Conversation)

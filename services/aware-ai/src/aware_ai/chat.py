@@ -127,6 +127,17 @@ def describe_feeling(request: ChatRequest) -> str | None:
     return f"{BAND_FEELINGS[band]} (Your feeling for them: {band}{percent}.)".strip()
 
 
+def describe_facts(request: ChatRequest) -> str:
+    """What the bot is doing and wearing right now, or an empty string; the prompt allows no other claims about it."""
+    facts: list[str] = []
+    if request.activity:
+        facts.append(f"Right now you are {request.activity}.")
+    items = [name.strip() for name in request.equipment if name.strip()]
+    if items:
+        facts.append(f"You are wearing or wielding: {', '.join(items)}.")
+    return " ".join(facts)
+
+
 def describe_memory(memory: dict[str, int] | None, note: dict[str, object], feeling: str | None = None) -> str:
     counts = note.get("counts", {})
     assert isinstance(counts, dict)
@@ -201,6 +212,7 @@ def build_messages(
         player_class=request.player.class_name.replace("_", " "),
         relation="same faction" if request.same_faction else "enemy faction",
         memory=describe_memory(memory, note or {}, describe_feeling(request)),
+        facts=describe_facts(request),
         situation=SITUATIONS.get(request.kind, "is talking to you."),
         identity=template.identity_denying if request.deny_being_bot else template.identity_open,
     )

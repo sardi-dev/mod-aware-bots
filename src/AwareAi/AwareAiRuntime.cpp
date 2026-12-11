@@ -255,7 +255,7 @@ void AwareAiRuntime::LogEvent(std::string const& kind, std::string const& detail
 }
 
 void AwareAiRuntime::LogChat(std::string const& chatKind, std::string const& source, std::string const& reason,
-    std::string const& outcome, uint32 waitMs)
+    std::string const& outcome, uint32 waitMs, std::optional<NearbyRoll> roll)
 {
     // The writer's queue is thread-safe; bots log from their map threads.
     if (!_events.IsRunning())
@@ -263,5 +263,11 @@ void AwareAiRuntime::LogChat(std::string const& chatKind, std::string const& sou
 
     boost::json::object line{ { "ts", UtcTimestamp() }, { "kind", "chat" }, { "chat_kind", chatKind },
         { "source", source }, { "reason", reason }, { "outcome", outcome }, { "wait_ms", waitMs } };
+    if (roll)
+    {
+        line["chance_pct"] = roll->chancePct;
+        line["addressed"] = roll->addressed;
+        line["open_line"] = roll->openLine;
+    }
     _events.Write(boost::json::serialize(line));
 }

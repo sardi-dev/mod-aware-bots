@@ -263,3 +263,48 @@ def test_chat_denial_flag_reaches_the_model(
 def test_clean_reply_types_like_a_player() -> None:
     raw = "*Chuckles, cracking knuckles.* Sure \u2014 I\u2019ll take you on \u201cfriend\u201d"
     assert clean_reply(raw, "Taran") == "Sure - I'll take you on friend"
+
+
+def test_chat_prompt_carries_the_bots_own_facts() -> None:
+    template = load_chat_template(Path(__file__).resolve().parents[1] / "templates")
+    assert template is not None
+    request = ChatRequest.model_validate(
+        chat_request(activity="working on the quest Wanted: Hogger", equipment=["Worn Mace", "Linen Robe"])
+    )
+
+    system = build_messages(template, request, None, [])[0]["content"]
+
+    assert "Right now you are working on the quest Wanted: Hogger." in system
+    assert "You are wearing or wielding: Worn Mace, Linen Robe." in system
+    assert "$facts" not in system
+
+
+def test_chat_prompt_without_facts_has_no_fact_lines_but_keeps_the_rule() -> None:
+    template = load_chat_template(Path(__file__).resolve().parents[1] / "templates")
+    assert template is not None
+    request = ChatRequest.model_validate(chat_request())
+
+    system = build_messages(template, request, None, [])[0]["content"]
+
+    assert "Right now you are" not in system and "wearing or wielding" not in system
+    assert "$facts" not in system
+    assert "answer vaguely or say you do not remember" in system
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"activity": ""},
+        {"activity": "x" * 97},
+        {"equipment": ["a", "b", "c", "d", "e"]},
+        {"equipment": ["x" * 49]},
+        {"equipment": [""]},
+    ],
+)
+def test_chat_request_rejects_oversized_facts(
+    make_client: Callable[..., TestClient], fields: dict[str, typing.Any]
+) -> None:
+    client = make_client(chat_model=CHAT_MODEL)
+    enable_chat(client)
+
+    assert client.post("/v1/chat", json=chat_request(**fields)).status_code == 422

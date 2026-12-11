@@ -24,6 +24,7 @@ namespace
     constexpr uint32 MIN_CHAT_DEADLINE_MS = 500;
     constexpr uint32 MAX_CHAT_DEADLINE_MS = 5000;
     constexpr uint32 DEFAULT_CHAT_DEADLINE_MS = 2500;
+    constexpr uint32 DEFAULT_OPEN_LINE_CHANCE_PCT = 60;
     constexpr uint32 DEFAULT_NEARBY_CHANCE_PCT = 25;
     constexpr uint32 DEFAULT_PARTY_CHANCE_PCT = 30;
     constexpr uint32 DEFAULT_PARTY_INSTANCE_CHANCE_PCT = 100;
@@ -115,6 +116,7 @@ void AwareAiConfig::Load()
     ChatDenyBeingBot = sConfigMgr->GetBoolDefault("AwareAi.Chat.DenyBeingBot", false);
     ChatDeadlineMs = ReadInRange("AwareAi.Chat.DeadlineMs", DEFAULT_CHAT_DEADLINE_MS, MIN_CHAT_DEADLINE_MS,
         MAX_CHAT_DEADLINE_MS);
+    ChatOpenLineChancePct = ReadInRange("AwareAi.Chat.OpenLineChance", DEFAULT_OPEN_LINE_CHANCE_PCT, 0, MAX_PERCENT);
     ChatNearbyChancePct = ReadInRange("AwareAi.Chat.NearbyChance", DEFAULT_NEARBY_CHANCE_PCT, 0, MAX_PERCENT);
     ChatPartyChancePct = ReadInRange("AwareAi.Chat.PartyChance", DEFAULT_PARTY_CHANCE_PCT, 0, MAX_PERCENT);
     ChatPartyInstanceChancePct = ReadInRange("AwareAi.Chat.PartyChance.Instance", DEFAULT_PARTY_INSTANCE_CHANCE_PCT, 0,

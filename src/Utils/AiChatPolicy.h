@@ -244,32 +244,24 @@ inline bool ShouldAsk(Gate const& gate, Kind kind, bool certain, uint32_t roll)
     return roll <= ChancePct(gate, kind, certain);
 }
 
-// A human's /say line near bots (design decision 0031 item 1). Unprompted, a bot answers at the configured base chance scaled
-// by its personality; a line that names it (or comes while the human targets it) gets 75 to 90 percent, never certain,
-// the rough bots at the low end; standing very close doubles the chance up to 90 percent.
+// One nearby speaker rolls for the line. Open questions and greetings have a configurable floor.
 struct NearbyCue
 {
     uint32_t basePct = 25;  // AwareAi.Chat.NearbyChance
     Archetype archetype = Archetype::FRIENDLY;
     bool named = false;     // named in the line, or the human's target
     bool veryClose = false; // within VERY_CLOSE_YARDS of the human
+    bool openLine = false;
+    uint32_t openLinePct = 60;
 };
 
 constexpr float VERY_CLOSE_YARDS = 5.0f;
 constexpr uint32_t CLOSE_FACTOR = 2;
 constexpr uint32_t MAX_RAISED_NEARBY_PCT = 90;
 
-inline uint32_t NamedChancePct(Archetype archetype)
+constexpr uint32_t NamedChancePct(Archetype)
 {
-    switch (archetype)
-    {
-        case Archetype::ROUGH: return 75;
-        case Archetype::QUIET: return 80;
-        case Archetype::FRIENDLY: return 85;
-        case Archetype::CHATTY: return 90;
-    }
-
-    return 85;
+    return 95;
 }
 
 // How the personality scales the unprompted base chance, in percent of it.
@@ -288,12 +280,15 @@ inline uint32_t BaseScalePct(Archetype archetype)
 
 inline uint32_t NearbyChancePct(NearbyCue const& cue)
 {
+    if (cue.named)
+        return NamedChancePct(cue.archetype);
+
     uint32_t const scaled = std::min(cue.basePct, PERCENT) * BaseScalePct(cue.archetype) / PERCENT;
-    uint32_t pct = cue.named ? NamedChancePct(cue.archetype) : std::min(PERCENT, scaled);
+    uint32_t pct = std::min(PERCENT, scaled);
     if (cue.veryClose)
         pct = std::max(pct, std::min(pct * CLOSE_FACTOR, MAX_RAISED_NEARBY_PCT));
 
-    return pct;
+    return cue.openLine ? std::max(pct, std::min(cue.openLinePct, PERCENT)) : pct;
 }
 
 inline std::string Lower(std::string_view text)
@@ -320,6 +315,28 @@ inline std::string_view StripTrailingPunctuation(std::string_view word)
         word.remove_suffix(1);
 
     return word;
+}
+
+inline std::string FirstWord(std::string_view text)
+{
+    text = Trim(text);
+    return Lower(text.substr(0, text.find_first_of(" \t\r\n.,!?;:")));
+}
+
+inline bool IsGreetingWord(std::string_view word)
+{
+    return word == "hi" || word == "hello" || word == "hey" || word == "yo" ||
+        word == "sup" || word == "hail" || word == "greetings" || word == "howdy";
+}
+
+inline bool IsOpenLine(std::string_view text)
+{
+    if (text.find('?') != std::string_view::npos)
+        return true;
+
+    std::string const word = FirstWord(text);
+    return IsGreetingWord(word) || word == "anyone" || word == "where" || word == "how" ||
+        word == "what" || word == "who" || word == "why" || word == "when";
 }
 
 struct CommandSyntax
@@ -611,6 +628,7 @@ struct TimingCue
 {
     bool humanLine = false;    // an answer to a human's line; moments (duels, openers, voice) always come now
     bool whisper = false;
+    bool addressed = false;
     bool lateAllowed = true;   // false for guild lines, which go stale in a minute
     bool inCombat = false;
     uint32_t latePct = 7;      // AwareAi.Chat.LateChance
@@ -647,7 +665,7 @@ inline Timing PlanTiming(TimingCue const& cue, uint32_t roll)
         uint32_t const skip = std::min(cue.combatSkipPct, PERCENT);
         uint32_t const wait = std::min(cue.combatWaitPct, PERCENT - skip);
         if (roll <= skip)
-            return cue.whisper ? Timing::AFTER_COMBAT : Timing::SKIP;
+            return (cue.whisper || cue.addressed) ? Timing::AFTER_COMBAT : Timing::SKIP;
 
         if (roll <= skip + wait)
             return Timing::AFTER_COMBAT;

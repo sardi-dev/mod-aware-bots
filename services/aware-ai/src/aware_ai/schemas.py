@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 from enum import StrEnum
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -99,6 +99,10 @@ class OutcomeRequest(StrictModel):
     details: dict[str, Any] = Field(default_factory=dict)
 
 
+MAX_EQUIPMENT_ITEMS = 4
+MAX_EQUIPMENT_NAME_CHARS = 48
+
+
 class ChatCharacter(StrictModel):
     name: str = Field(min_length=1, max_length=24)
     class_name: str = Field(pattern=IDENTIFIER_PATTERN)
@@ -153,6 +157,12 @@ class ChatRequest(StrictModel):
     relation: RelationBand | None = None
     # Worldserver's AwareAi.Chat.DenyBeingBot: the bot denies being a bot when asked. Left out (false), it may admit it.
     deny_being_bot: bool = False
+    # What the bot is really doing and wearing, from worldserver: game facts only, so an answer about itself is
+    # grounded. Both are optional; absent, the prompt tells the model to stay vague about them.
+    activity: str | None = Field(default=None, min_length=1, max_length=96)
+    equipment: list[Annotated[str, Field(min_length=1, max_length=MAX_EQUIPMENT_NAME_CHARS)]] = Field(
+        default_factory=list, max_length=MAX_EQUIPMENT_ITEMS
+    )
 
 
 class ChatResponse(StrictModel):

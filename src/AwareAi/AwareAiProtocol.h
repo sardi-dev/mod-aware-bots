@@ -73,6 +73,8 @@ struct AwareAiChatRequest
     uint32 Honor = 50;
     bool SameFaction = true;
     std::string Zone;
+    std::string Activity;
+    std::vector<std::string> Equipment;
     std::string Kind;
     std::string Channel;
     // The human's line, or a short description of the moment when there is none.

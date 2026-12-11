@@ -75,6 +75,20 @@
   },
   "additionalProperties": false,
   "properties": {
+    "activity": {
+      "anyOf": [
+        {
+          "maxLength": 96,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Activity"
+    },
     "bot": {
       "$ref": "#/$defs/ChatCharacter"
     },
@@ -110,6 +124,16 @@
       "default": false,
       "title": "Deny Being Bot",
       "type": "boolean"
+    },
+    "equipment": {
+      "items": {
+        "maxLength": 48,
+        "minLength": 1,
+        "type": "string"
+      },
+      "maxItems": 4,
+      "title": "Equipment",
+      "type": "array"
     },
     "guild_human_message_age_s": {
       "anyOf": [

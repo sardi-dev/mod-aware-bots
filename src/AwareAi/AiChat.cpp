@@ -7,6 +7,9 @@
 #include "AiChat.h"
 #include "AiChatLines.h"
 #include "AiChatPolicy.h"
+#include "ChatFacts.h"
+#include "Item.h"
+#include "QuestDef.h"
 #include "AiObjectContext.h"
 #include "AwareAiClient.h"
 #include "AwareAiConfig.h"
@@ -65,6 +68,7 @@ namespace
     constexpr uint32 SECOND_GUILD_BOT_MAX_MS = 4000;
     constexpr uint32 JITTER_ROLL_MAX = 100;
     constexpr uint32 ROLL_MAX = 100;
+    constexpr uint32 GREETING_WAVE_PCT = 50;
     // Any spread works: the pools wrap the pick round.
     constexpr uint32 PICK_MAX = 1000;
     constexpr uint32 VARIATION_ROLL_MAX = 99;
@@ -75,6 +79,7 @@ namespace
         uint64 botGuid = 0;
         uint64 humanGuid = 0;
         std::string humanName;
+        bool addressed = false;
         Kind kind = Kind::WHISPER_REPLY;
         ChatChannel channel = ChatChannel::WHISPER;
         std::string fallback;
@@ -377,6 +382,7 @@ namespace
     {
         Player* bot = nullptr;
         Player* human = nullptr;
+        bool addressed = false;
         Kind kind = Kind::WHISPER_REPLY;
         ChatChannel channel = ChatChannel::WHISPER;
         std::string message;      // the human's line, or the moment described for the model
@@ -414,8 +420,45 @@ namespace
         return ticket.humanChars > 0;
     }
 
-    void SendRequest(uint64 botGuid, uint64 ticketId, AwareAiChatRequest const& request)
+    void FillFacts(AwareAiChatRequest& request, Player* bot)
     {
+        PlayerbotAI* ai = BotAiOf(bot);
+        if (!ai)
+            return;
+
+        NewRpgInfo const& rpg = ai->GetRpgInfo();
+        auto const* quest = std::get_if<NewRpgInfo::DoQuest>(&rpg.data);
+        std::string_view const title = quest && quest->quest ? std::string_view(quest->quest->GetTitle()) : std::string_view{};
+        Map const* map = bot->FindMap();
+        ChatFacts::Place place = ChatFacts::Place::Outdoors;
+        if (map && map->IsBattleArena())
+            place = ChatFacts::Place::Arena;
+        else if (bot->InBattleground())
+            place = ChatFacts::Place::Battleground;
+        else if (map && map->IsRaid())
+            place = ChatFacts::Place::Raid;
+        else if (map && map->IsDungeon())
+            place = ChatFacts::Place::Dungeon;
+        request.Activity = ChatFacts::Activity(rpg.GetStatus(), title, place);
+
+        request.Equipment.clear();
+        for (auto slot : { EQUIPMENT_SLOT_MAINHAND, EQUIPMENT_SLOT_CHEST, EQUIPMENT_SLOT_HEAD, EQUIPMENT_SLOT_OFFHAND,
+            EQUIPMENT_SLOT_SHOULDERS, EQUIPMENT_SLOT_LEGS, EQUIPMENT_SLOT_HANDS, EQUIPMENT_SLOT_FEET, EQUIPMENT_SLOT_BACK,
+            EQUIPMENT_SLOT_WAIST, EQUIPMENT_SLOT_WRISTS, EQUIPMENT_SLOT_NECK, EQUIPMENT_SLOT_FINGER1, EQUIPMENT_SLOT_FINGER2,
+            EQUIPMENT_SLOT_TRINKET1, EQUIPMENT_SLOT_TRINKET2, EQUIPMENT_SLOT_BODY, EQUIPMENT_SLOT_TABARD })
+        {
+            Item const* item = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot);
+            ItemTemplate const* proto = item ? item->GetTemplate() : nullptr;
+            if (proto && !proto->Name1.empty())
+                request.Equipment.push_back(AiChatPolicy::TruncateUtf8(proto->Name1, ChatFacts::MAX_ITEM_BYTES));
+            if (request.Equipment.size() == ChatFacts::MAX_ITEMS)
+                break;
+        }
+    }
+
+    void SendRequest(Player* bot, uint64 ticketId, AwareAiChatRequest& request)
+    {
+        uint64 const botGuid = bot->GetGUID();
         if (!LinkUp())
         {
             AwareAiResponse down;
@@ -424,6 +467,7 @@ namespace
             return;
         }
 
+        FillFacts(request, bot);
         bool const sent = sAwareAiClient.Send(AwareAiHttpMethod::Post, "/v1/chat", BuildChatBody(request),
             Milliseconds(request.DeadlineMs) + HTTP_MARGIN,
             [botGuid, ticketId](AwareAiResponse response) { StoreAnswer(botGuid, ticketId, response); });
@@ -446,11 +490,12 @@ namespace
     // Conversation mode: another line from the same human on the same channel while the bot still reads or types.
     // Before the request went out it joins it; after, it waits as a follow-up for one more answer. Caller holds
     // ticketLock.
-    bool MergeLine(Ticket& open, uint64 humanGuid, ChatChannel channel, std::string const& line, uint32 now)
+    bool MergeLine(Ticket& open, uint64 humanGuid, ChatChannel channel, std::string const& line, uint32 now, bool addressed)
     {
         if (open.humanGuid != humanGuid || open.channel != channel || !IsHumanLine(open))
             return false;
 
+        open.addressed |= addressed;
         if (!open.sent)
         {
             open.lines.push_back(line);
@@ -502,7 +547,7 @@ namespace
             std::lock_guard<std::mutex> guard(ticketLock);
             auto const itr = tickets.find(botGuid);
             if (itr != tickets.end())
-                return humanLine && MergeLine(itr->second, humanGuid, ask.channel, ask.message, now);
+                return humanLine && MergeLine(itr->second, humanGuid, ask.channel, ask.message, now, ask.addressed);
         }
 
         AwareAiChatRequest request;
@@ -535,6 +580,7 @@ namespace
         ticket.humanGuid = humanGuid;
         ticket.humanName = ask.human->GetName();
         ticket.kind = ask.kind;
+        ticket.addressed = ask.addressed;
         ticket.channel = ask.channel;
         ticket.fallback = ask.fallback;
         ticket.canned = AiChatLines::CannedLine(ask.canned, ArchetypeOfBot(ask.bot), urand(0, PICK_MAX));
@@ -578,7 +624,7 @@ namespace
 
         // A human's line goes out from the bot's update once the gathering is over.
         if (sendNow)
-            SendRequest(botGuid, ticketId, request);
+            SendRequest(ask.bot, ticketId, request);
 
         return true;
     }
@@ -753,6 +799,7 @@ namespace
         AwareAiConfig const& config = sAwareAiConfig;
         AiChatPolicy::TimingCue cue;
         cue.humanLine = IsHumanLine(ticket);
+        cue.addressed = ticket.addressed;
         cue.whisper = ticket.channel == ChatChannel::WHISPER;
         cue.lateAllowed = ticket.channel != ChatChannel::GUILD;
         cue.inCombat = bot->IsInCombat();
@@ -838,6 +885,7 @@ namespace
         ticket.humanGuid = done.humanGuid;
         ticket.humanName = done.humanName;
         ticket.kind = done.kind;
+        ticket.addressed = done.addressed;
         ticket.channel = done.channel;
         ticket.canned = done.canned;
         ticket.lines = done.followUps;
@@ -1341,8 +1389,7 @@ namespace AiChat
 
     void OnSay(Player* human, std::string const& message)
     {
-        if (!IsHuman(human) || !ChatOn() || !human->IsInWorld() ||
-            AiChatPolicy::IsCommandLike(message, Syntax(), {}))
+        if (!IsHuman(human) || !ChatOn() || !human->IsInWorld())
             return;
 
         // Only bots of the human's faction understand the line.
@@ -1351,6 +1398,12 @@ namespace AiChat
 
         if (candidates.empty())
             return;
+
+        if (AiChatPolicy::IsCommandLike(message, Syntax(), {}))
+        {
+            sAwareAiRuntime.LogChat("nearby_reply", "none", "command_like", "silent", 0);
+            return;
+        }
 
         // Who the line is for: the human's target first (the strongest signal), then a bot named in it, then the bot
         // the human is talking with; else the bot standing very close, else a talkative one. The chance comes from
@@ -1374,24 +1427,40 @@ namespace AiChat
             speaker = PickSpeaker(candidates);
 
         if (!speaker)
+        {
+            sAwareAiRuntime.LogChat("nearby_reply", "none", "no_speaker", "silent", 0);
             return;
+        }
 
         AiChatPolicy::NearbyCue cue;
         cue.basePct = sAwareAiConfig.ChatNearbyChancePct;
         cue.archetype = ArchetypeOfBot(speaker);
         cue.named = addressed;
+        cue.openLine = AiChatPolicy::IsOpenLine(message);
+        cue.openLinePct = sAwareAiConfig.ChatOpenLineChancePct;
         cue.veryClose = human->GetDistance(speaker) <= AiChatPolicy::VERY_CLOSE_YARDS;
-        if (urand(1, ROLL_MAX) > AiChatPolicy::NearbyChancePct(cue))
+        uint32 const chance = AiChatPolicy::NearbyChancePct(cue);
+        if (urand(1, ROLL_MAX) > chance)
+        {
+            sAwareAiRuntime.LogChat("nearby_reply", "none", "roll_failed", "silent", 0,
+                AwareAiRuntime::NearbyRoll{ chance, addressed, cue.openLine });
+            if (!speaker->IsInCombat() && (AiChatPolicy::IsGreetingWord(AiChatPolicy::FirstWord(message)) ||
+                AiChatLines::ClassifyTrivial(message, speaker->GetName()) == AiChatLines::Trivial::GREETING) &&
+                urand(1, ROLL_MAX) <= GREETING_WAVE_PCT)
+                speaker->HandleEmoteCommand(EMOTE_ONESHOT_WAVE);
             return;
+        }
 
         Ask ask;
         ask.bot = speaker;
         ask.human = human;
         ask.kind = Kind::NEARBY_REPLY;
+        ask.addressed = addressed;
         ask.channel = ChatChannel::SAY;
         ask.canned = AiChatLines::Canned::NEARBY;
         SetHumanLine(ask, message);
-        Send(ask);
+        if (!Send(ask))
+            sAwareAiRuntime.LogChat("nearby_reply", "none", "ticket_unavailable", "silent", 0);
     }
 
     void OnGroupChat(Group* group, Player* human, uint32 chatType, std::string const& message)
@@ -1580,7 +1649,7 @@ namespace AiChat
 
         if (request)
         {
-            SendRequest(botGuid, request->first, request->second);
+            SendRequest(bot, request->first, request->second);
             return;
         }
 

@@ -54,6 +54,8 @@ Templates in `templates/*.toml` hold the prompt and the fixed option names of on
 
 Chat is disabled until enabled by settings. Live chat also requires a configured model and key, and sends reasoning effort `none`. Kinds are `duel_challenge`, `duel_win`, `duel_loss`, `bg_win`, `bg_loss`, `bg_capture`, `whisper_reply`, `nearby_reply`, `party_moment`, and `guild_reply`. Guild replies require `guild_human_message_age_s` no greater than `AWARE_AI_GUILD_RECENT_S`. Rate-limited requests return `rate_limited` for rule fallback. Fake mode works without a key and does not require a chat model; without a key or fake mode the reason is `no_api_key`.
 
+Chat requests can include two optional game facts. `activity` is a phrase of 1 to 96 characters describing what the bot is doing, such as `working on the quest Wanted: Hogger`. `equipment` lists up to four equipped item names, each 1 to 48 characters. Omit either field when the corresponding facts are unknown. When asked about its activities or gear, the bot uses the supplied facts and gives a vague answer for missing details.
+
 ## Model comparison
 
 Set `OPENROUTER_API_KEY` in the environment and run `python tools/chat_ab.py --output results [model-id ...]`. It sends the same 30 prompts from `tools/chat_prompts.json` to each model and writes `comparison.md` and `results.json` with replies, latency, tokens and reported cost. This makes live, billable provider requests. The key is read from the environment and is not printed.

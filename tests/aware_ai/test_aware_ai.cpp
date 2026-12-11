@@ -295,6 +295,23 @@ TEST(chat_body_carries_the_liking_fields_only_when_set)
     CHECK(!JsonFields::ParseObject(BuildChatBody(request))->contains("relation"));
 }
 
+TEST(chat_body_carries_only_available_bounded_facts)
+{
+    AwareAiChatRequest request;
+    auto body = JsonFields::ParseObject(BuildChatBody(request));
+    CHECK(!body->contains("activity"));
+    CHECK(!body->contains("equipment"));
+    request.Activity = std::string(95, 'a') + "é";
+    request.Equipment = { "", "Knife", std::string(47, 'b') + "é", "Cap", "Boots", "Gloves" };
+    body = JsonFields::ParseObject(BuildChatBody(request));
+    CHECK(JsonFields::String(*body, "activity") == std::string(95, 'a'));
+    auto const& items = body->at("equipment").as_array();
+    CHECK(items.size() == 4);
+    CHECK(items.at(0) == "Knife");
+    CHECK(std::string(items.at(1).as_string()) == std::string(47, 'b'));
+    CHECK(items.at(3) == "Boots");
+}
+
 TEST(chat_body_carries_the_bot_denial_only_when_set)
 {
     AwareAiChatRequest request;

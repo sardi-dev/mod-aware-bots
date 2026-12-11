@@ -12,6 +12,7 @@
 #include "JsonlWriter.h"
 #include <atomic>
 #include <mutex>
+#include <optional>
 #include <string>
 
 // Shared AI-layer state: the link to the sidecar (settings push and status polling every 30 s), the cached status,
@@ -39,10 +40,17 @@ public:
     [[nodiscard]] int64 StatusAgeMs();
     // One JSON line in the events log: {"ts":...,"kind":kind,"detail":detail}.
     void LogEvent(std::string const& kind, std::string const& detail);
+    struct NearbyRoll
+    {
+        uint32 chancePct;
+        bool addressed;
+        bool openLine;
+    };
+
     // One chat request (AiChat.cpp, any thread): {"ts":...,"kind":"chat","chat_kind":...,"source":"ai|fake|rules",
     // "reason":...,"outcome":...,"wait_ms":...}. Never the chat text.
     void LogChat(std::string const& chatKind, std::string const& source, std::string const& reason,
-        std::string const& outcome, uint32 waitMs);
+        std::string const& outcome, uint32 waitMs, std::optional<NearbyRoll> roll = std::nullopt);
 
 private:
     AwareAiRuntime() = default;

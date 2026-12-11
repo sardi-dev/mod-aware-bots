@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Nearby questions, greetings and facts about the speaker** (2026-12-11)
+  - Summary: a named, targeted or conversing bot rolls at 95 percent in local chat. Other questions and greetings have a configurable 60 percent floor. A skipped combat roll holds an addressed reply. Failed greeting rolls can produce a wave outside combat. The event log records silent decisions, and the chat request supplies current activity and up to four equipped items.
+  - Why: players could get silence from a bot they addressed or receive an invented answer about its quest or gear.
 - **Bug Squad, phase 1: roster, accounts, guilds and keeping to itself** (2026-12-09)
   - Summary: `AiPlayerbot.BugSquad.Enable` (default 0) makes 20 test bots on their own accounts (`.AccountPrefix`): per
     continent a team (`.Size.<Continent>`: 5, 5, 5, 3, 2) with a tank, a healer and damage dealers per group of five and all 11
