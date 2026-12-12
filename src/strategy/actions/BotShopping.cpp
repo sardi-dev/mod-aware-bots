@@ -364,8 +364,8 @@ bool BotShopping::BuyBagAt(PlayerbotAI* botAI, Player* bot, Creature* vendor)
         GearStat::Bump(counters.bagsReplaced);
     counters.bagSpend.fetch_add(moneyBefore - bot->GetMoney(), std::memory_order_relaxed);
     SF_LOG_INFO("playerbots", "[BAG] bot=%s level=%u item=%u slots=%u price=%llu dest=%u replaced=%u money=%u",
-                bot->GetName().c_str(), level, itemId, bestSize, unsigned long long(moneyBefore - bot->GetMoney()), destIndex,
-                oldGuid ? 1 : 0, uint32(bot->GetMoney()));
+                bot->GetName().c_str(), level, itemId, bestSize, static_cast<unsigned long long>(moneyBefore - bot->GetMoney()),
+                destIndex, oldGuid ? 1 : 0, uint32(bot->GetMoney()));
 
     // The replaced bag now sits in the backpack where the new one was: sell it here, at this vendor.
     if (oldBag && oldBag->GetTemplate()->SellPrice > 0)
