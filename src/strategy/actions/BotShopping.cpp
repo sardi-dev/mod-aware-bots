@@ -6,7 +6,11 @@
 #include "BotShopping.h"
 
 #include "BotGuid.h"
+#include "Bag.h"
+#include "BagPolicy.h"
 #include "BotAuction.h"
+#include "BotSale.h"
+#include "SellAction.h"
 #include "RecipePurchasePolicy.h"
 #include "GearEarnPolicy.h"
 #include "GearGap.h"
@@ -38,6 +42,7 @@
 #include <mutex>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace
 {
@@ -228,12 +233,62 @@ bool BotShopping::BuyUpgradesAt(PlayerbotAI* botAI, Player* bot, Creature* vendo
 
 bool BotShopping::BuyBagAt(PlayerbotAI* botAI, Player* bot, Creature* vendor)
 {
-    bool empty = false;
-    for (uint8 slot = INVENTORY_SLOT_BAG_START; slot < INVENTORY_SLOT_BAG_END; ++slot)
-        if (!bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
-            empty = true;
+    if (!sPlayerbotAIConfig->bagsFirstEnable)
+    {
+        bool empty = false;
+        for (uint8 slot = INVENTORY_SLOT_BAG_START; slot < INVENTORY_SLOT_BAG_END; ++slot)
+            if (!bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
+                empty = true;
+        VendorItemData const* items = vendor->GetVendorItems();
+        if (!empty || !items)
+            return false;
+
+        uint64 const budget = botAI->GetAiObjectContext()->GetValue<uint32>("free money for", uint32(NeedMoneyFor::gear))->Get();
+        uint32 bestSlot = 0, bestSize = 0;
+        uint64 bestPrice = 0;
+        for (uint32 slot = 0; slot < items->GetItemCount(); ++slot)
+        {
+            VendorItem const* entry = items->GetItem(slot);
+            if (!entry || entry->Type != ITEM_VENDOR_TYPE_ITEM || entry->ExtendedCost)
+                continue;
+            ItemTemplate const* proto = sObjectMgr->GetItemTemplate(entry->item);
+            if (!proto || proto->Class != ITEM_CLASS_CONTAINER || proto->SubClass != ITEM_SUBCLASS_CONTAINER ||
+                bot->CanUseItem(proto) != EQUIP_ERR_OK || !CanPayFor(botAI, bot, vendor, entry, proto))
+                continue;
+            uint64 const price = uint64(std::floor(proto->BuyPrice * bot->GetReputationPriceDiscount(vendor)));
+            if (GearEarnPolicy::BetterBag(proto->ContainerSlots, price, budget, bestSize, bestPrice))
+            {
+                bestSlot = slot;
+                bestSize = proto->ContainerSlots;
+                bestPrice = price;
+            }
+        }
+        if (!bestSize)
+            return false;
+        VendorItem const* entry = items->GetItem(bestSlot);
+        uint32 const itemId = entry->item;
+        uint32 const before = bot->GetItemCount(itemId, true);
+        bot->BuyItemFromVendorSlot(vendor->GetGUID(), bestSlot, itemId, 1, NULL_BAG, NULL_SLOT);
+        if (bot->GetItemCount(itemId, true) <= before)
+            return false;
+        botAI->DoSpecificAction("equip upgrades packet action");
+        return true;
+    }
+
+    // Bags first (BT-971): fill empty bag slots up to the level target, and replace the smallest bag with a bigger
+    // one. The budget stays "free money for gear" (money above the repair, training and travel reserves).
+    if (!RandomBotsEnabled() || BotSale::FreeBagSlots(bot) == 0)
+        return false;
+
+    uint32 bagSizes[BagPolicy::BAG_SLOTS] = {};
+    for (uint32 i = 0; i < BagPolicy::BAG_SLOTS; ++i)
+        if (Bag* bag = static_cast<Bag*>(bot->GetItemByPos(INVENTORY_SLOT_BAG_0, INVENTORY_SLOT_BAG_START + i)))
+            bagSizes[i] = bag->GetBagSize();
+    BagPolicy::State const state = BagPolicy::StateOf(bagSizes);
+    uint32_t const level = bot->getLevel();
+
     VendorItemData const* items = vendor->GetVendorItems();
-    if (!empty || !items)
+    if (!items)
         return false;
 
     uint64 const budget = botAI->GetAiObjectContext()->GetValue<uint32>("free money for", uint32(NeedMoneyFor::gear))->Get();
@@ -246,7 +301,8 @@ bool BotShopping::BuyBagAt(PlayerbotAI* botAI, Player* bot, Creature* vendor)
             continue;
         ItemTemplate const* proto = sObjectMgr->GetItemTemplate(entry->item);
         if (!proto || proto->Class != ITEM_CLASS_CONTAINER || proto->SubClass != ITEM_SUBCLASS_CONTAINER ||
-            bot->CanUseItem(proto) != EQUIP_ERR_OK || !CanPayFor(botAI, bot, vendor, entry, proto))
+            bot->CanUseItem(proto) != EQUIP_ERR_OK || !CanPayFor(botAI, bot, vendor, entry, proto) ||
+            !BagPolicy::WorthBuying(proto->ContainerSlots, state, level))
             continue;
         uint64 const price = uint64(std::floor(proto->BuyPrice * bot->GetReputationPriceDiscount(vendor)));
         if (GearEarnPolicy::BetterBag(proto->ContainerSlots, price, budget, bestSize, bestPrice))
@@ -258,13 +314,62 @@ bool BotShopping::BuyBagAt(PlayerbotAI* botAI, Player* bot, Creature* vendor)
     }
     if (!bestSize)
         return false;
+
     VendorItem const* entry = items->GetItem(bestSlot);
     uint32 const itemId = entry->item;
-    uint32 const before = bot->GetItemCount(itemId, true);
+    uint32 const destIndex = BagPolicy::DestinationSlot(bagSizes);
+    uint8 const destSlot = INVENTORY_SLOT_BAG_START + destIndex;
+    Item* const oldBag = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, destSlot);
+    uint64 const oldGuid = oldBag ? oldBag->GetGUID() : 0;
+
+    // The bought bag is the instance of this entry that was not there before (the bot may own the same bag already).
+    std::unordered_set<uint64> knownGuids;
+    auto collectGuids = [&knownGuids, itemId](Item* item)
+    {
+        if (item->GetTemplate()->ItemId == itemId)
+            knownGuids.insert(item->GetGUID());
+    };
+    auto forEachBagItem = [&bot, &collectGuids](auto&& visit)
+    {
+        for (uint8 slot = INVENTORY_SLOT_ITEM_START; slot < INVENTORY_SLOT_ITEM_END; ++slot)
+            if (Item* item = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
+                visit(item);
+        for (uint8 bagSlot = INVENTORY_SLOT_BAG_START; bagSlot < INVENTORY_SLOT_BAG_END; ++bagSlot)
+            if (Bag* bag = static_cast<Bag*>(bot->GetItemByPos(INVENTORY_SLOT_BAG_0, bagSlot)))
+                for (uint32 i = 0; i < bag->GetBagSize(); ++i)
+                    if (Item* item = bag->GetItemByPos(i))
+                        visit(item);
+    };
+    forEachBagItem(collectGuids);
+
+    uint64 const moneyBefore = bot->GetMoney();
     bot->BuyItemFromVendorSlot(vendor->GetGUID(), bestSlot, itemId, 1, NULL_BAG, NULL_SLOT);
-    if (bot->GetItemCount(itemId, true) <= before)
+    Item* newBag = nullptr;
+    forEachBagItem([&knownGuids, itemId, &newBag](Item* item)
+    {
+        if (item->GetTemplate()->ItemId == itemId && !knownGuids.count(item->GetGUID()))
+            newBag = item;
+    });
+    if (!newBag)
         return false;
-    botAI->DoSpecificAction("equip upgrades packet action");
+
+    uint16 const dstpos = uint16(destSlot) | (uint16(INVENTORY_SLOT_BAG_0) << 8);
+    bot->SwapItem(newBag->GetPos(), dstpos);
+    if (newBag->GetPos() != dstpos)
+        return false;
+
+    GearStat::Counters& counters = GearStat::Totals();
+    GearStat::Bump(counters.bagsBought);
+    if (oldGuid)
+        GearStat::Bump(counters.bagsReplaced);
+    counters.bagSpend.fetch_add(moneyBefore - bot->GetMoney(), std::memory_order_relaxed);
+    SF_LOG_INFO("playerbots", "[BAG] bot=%s level=%u item=%u slots=%u price=%llu dest=%u replaced=%u money=%u",
+                bot->GetName().c_str(), level, itemId, bestSize, unsigned long long(moneyBefore - bot->GetMoney()), destIndex,
+                oldGuid ? 1 : 0, uint32(bot->GetMoney()));
+
+    // The replaced bag now sits in the backpack where the new one was: sell it here, at this vendor.
+    if (oldBag && oldBag->GetTemplate()->SellPrice > 0)
+        SellAction(botAI).Sell(oldBag);
     return true;
 }
 

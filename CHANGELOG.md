@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Bags first: bots buy and replace bags before gear** (2026-12-11)
+  - Summary: with `AiPlayerbot.BagsFirst.Enable` (off by default in the module, on in the hub tmpl), a random bot on a sale or repair trip fills empty bag slots up to a level target (2 below 30, 3 at 30, 4 at 40) and replaces its smallest bag with a bigger vendor bag, selling the replaced one at that vendor. The budget stays the gear budget above the repair, training and travel reserves; purchases log `[BAG]` and count in [GEARSTAT].
+  - Why: the old bag buying only filled an empty slot and never replaced a small bag, and the repair trip never bought bags, so bots stayed on the 16-slot backpack for levels (gear realism WP1/WP2, BT-971).
 - **Gear realism measurement** (2026-12-11)
   - Summary: the [GEARSTAT] band line now also shows the average worn item level, average free bag slots and median carried gold, and the event counters count looted items by quality, loot skipped with near-full bags, hand-ins blocked by bag space, and equips done or failed. A rate-limited [EQUIP] line records slot and old/new item level.
   - Why: the gear realism audit showed under-geared level 30-39 bots without the numbers to see which part of the earning loop (bags, selling, drops, equipping) actually fails; measurement first, no behaviour change in this step.

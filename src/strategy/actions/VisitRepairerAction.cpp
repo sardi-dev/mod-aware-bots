@@ -62,6 +62,8 @@ bool VisitRepairerAction::Execute(Event /*event*/)
     {
         BotSale::BuySupplies(botAI, bot, repairer);
         BotSale::BuyTools(bot, repairer);  // BT-219
+        // Gear realism WP2 (BT-971): a bag before gear, after supplies and tools (owner 2026-12-11).
+        BotShopping::BuyBagAt(botAI, bot, repairer);
         // Parity item 4: and a gear upgrade this vendor sells, out of the gear budget (repairs come first).
         BotShopping::BuyUpgradesAt(botAI, bot, repairer);
         BotShopping::BuyRecipesAt(botAI, bot, repairer);

@@ -69,6 +69,11 @@ struct Counters
     std::atomic<uint64_t> handInBlockedBags{0};    // a reward refused for bag space after the base check passed (per check)
     std::atomic<uint64_t> equipsDone{0};           // a bag item moved into its equipment slot
     std::atomic<uint64_t> equipFailures{0};        // the swap did not move the item into the slot
+
+    // Bags-first buying (WP2, BT-971): purchases on sale and repair trips.
+    std::atomic<uint64_t> bagsBought{0};           // bags bought from a vendor
+    std::atomic<uint64_t> bagsReplaced{0};         // bought bags that replaced a smaller equipped bag
+    std::atomic<uint64_t> bagSpend{0};             // copper spent on bags
 };
 
 inline Counters& Totals()

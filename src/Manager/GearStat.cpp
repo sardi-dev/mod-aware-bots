@@ -54,6 +54,9 @@ namespace
             { "handInBlockedBags", load(c.handInBlockedBags) },
             { "equipsDone", load(c.equipsDone) },
             { "equipFailures", load(c.equipFailures) },
+            { "bagsBought", load(c.bagsBought) },
+            { "bagsReplaced", load(c.bagsReplaced) },
+            { "bagSpend", load(c.bagSpend) },
         };
     }
 

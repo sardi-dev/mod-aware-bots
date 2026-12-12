@@ -1852,6 +1852,15 @@ AiPlayerbot.GearErrand.Enable = 0
 #    Default: 0
 AiPlayerbot.BotSale.SmartKeep = 0
 
+# Gear realism WP2 (BT-971): bags before gear on the trips the bot already makes. With 1, a random bot buys a bag on
+# the sale trip (already first there) and on the repair trip (after supplies and tools, before gear): it fills empty
+# bag slots up to a level target (2 below 30, 3 at 30, 4 at 40) and replaces the smallest equipped bag with a bigger
+# one, selling the replaced bag at that vendor. The budget stays the gear budget (money above the repair, training
+# and travel reserves); the bot needs a free bag slot to receive the purchase. Lines "[BAG] ...", counters bagsBought,
+# bagsReplaced and bagSpend in the [GEARSTAT] events. With 0 only an empty bag slot is filled, as before.
+#    Default: 0
+AiPlayerbot.BagsFirst.Enable = 0
+
 # Gear audit 2026-12-06 (fork only): the "[GEARSTAT]" summary. Every Minutes the world thread reads the online random bots
 # and logs, per level band of 10, "bots", "filledSlots" (average worn pieces of the 16 slots without shirt and tabard),
 # "avgLevelGap" (average bot level minus the required level of its worn pieces), "gapSlots" (average empty or very poor

@@ -307,6 +307,7 @@ public:
     // and counts a piece for an empty slot as an upgrade when it buys. Off by default.
     bool auctionGearHoldEnable = false;
     bool botSaleSmartKeep = false; // gear realism WP1 (BT-970): keep materials only for actively leveled professions, capped by bag space
+    bool bagsFirstEnable = false;  // gear realism WP2 (BT-971): buy a bag before gear, replace the smallest bag too, on sale and repair trips
     // Gear audit 2026-12-06 (Utils/GearGapPolicy.h): a bot with 3 or more empty or very poor slots shops in town, and a piece
     // for an empty slot counts as an upgrade at a vendor. Off by default.
     bool gearErrandEnable = false;
