@@ -1248,7 +1248,8 @@ bool NewRpgBaseAction::TurnInQuest(Quest const* quest, BotGuid guid)
 
     if (!bot->CanRewardQuest(quest, rewardItemId, false))
     {
-        // The base check above passed, so this refusal is the reward item's bag-space check (gear realism counter).
+        // The base check above passed, so this refusal is the reward re-check (bag space for the reward item, or an
+        // invalid reward choice): counted per check, as the other pick counters are (gear realism counter).
         GearStat::Bump(GearStat::Totals().handInBlockedBags);
         return false;
     }

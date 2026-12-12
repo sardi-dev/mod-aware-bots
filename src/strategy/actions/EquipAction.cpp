@@ -135,6 +135,8 @@ void EquipToSlot(Player* bot, Item* item, uint8 slot)
         static std::unordered_map<uint64, uint32> lastLogMs;
         uint32 const now = getMSTime();
         std::lock_guard<std::mutex> guard(logLock);
+        if (lastLogMs.size() > 8192)
+            lastLogMs.clear();
         auto const itr = lastLogMs.find(bot->GetGUIDLow());
         if (itr == lastLogMs.end() || getMSTimeDiff(itr->second, now) >= 60000)
         {

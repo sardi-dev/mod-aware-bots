@@ -125,9 +125,27 @@ TEST(sale_policy_smart_keep_caps_scale_with_bag_space)
     CHECK(!ProfessionActivelyLeveled(0));
     CHECK(!ProfessionActivelyLeveled(1));
     CHECK(ProfessionActivelyLeveled(2));
+    CHECK(ACTIVE_PROFESSION_MIN_SKILL == 2);
+    CHECK(ProfessionActivelyLeveled(ACTIVE_PROFESSION_MIN_SKILL));
+    CHECK(!ProfessionActivelyLeveled(ACTIVE_PROFESSION_MIN_SKILL - 1));
     // Surplus stacks past the cap are sold: keep only while under it.
     CHECK(KeepStack(7, MaterialKeepCap(16)));
     CHECK(!KeepStack(8, MaterialKeepCap(16)));
+}
+
+TEST(sale_policy_over_cap_surplus_sells_at_normal_quality)
+{
+    // BT-970 review fix: clearing the keep flags alone sold nothing, because a normal-quality stack is neither
+    // poor, gathered nor unwanted. The surplus flag sells it, and the protections still win over it.
+    BotSalePolicy::ItemFacts surplus;
+    surplus.hasSellPrice = true;
+    surplus.overCapSurplus = true;
+    CHECK(BotSalePolicy::ShouldSell(surplus));
+    surplus.questItem = true;
+    CHECK(!BotSalePolicy::ShouldSell(surplus));
+    surplus.questItem = false;
+    surplus.hasSellPrice = false;
+    CHECK(!BotSalePolicy::ShouldSell(surplus));
 }
 
 TEST(sale_policy_bags_almost_full_at_eighty_percent)

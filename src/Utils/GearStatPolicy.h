@@ -92,19 +92,20 @@ inline double Average(uint64_t sum, uint64_t count)
 }
 
 // "band=30-39 bots=125 filledSlots=10.60 avgLevelGap=21.40 gapSlots=5.40 completedQuests=11.20 avgIlvl=24.10
-// bagFree=3.40 goldMed=12.34": filledSlots, gapSlots, completedQuests and bagFree are averages per bot; avgLevelGap and
-// avgIlvl are averages over all worn pieces of the band (bot level minus the piece's required level, and the piece's item
-// level); goldMed is the median carried gold.
+// bagFree=3.40 bagCap=28.00 goldMed=12.34": filledSlots, gapSlots, completedQuests, bagFree and bagCap are averages per
+// bot; avgLevelGap and avgIlvl are averages over all worn pieces of the band (bot level minus the piece's required
+// level, and the piece's item level); goldMed is the median carried gold.
 inline std::string FormatBand(uint32_t band, BandTotals const& totals)
 {
-    char text[320];
+    char text[384];
     double const gap = totals.filledSlots ? double(totals.levelGapSum) / double(totals.filledSlots) : 0.0;
     double const avgIlvl = totals.filledSlots ? double(totals.wornItemLevelSum) / double(totals.filledSlots) : 0.0;
     std::snprintf(text, sizeof(text),
-                  "band=%s bots=%u filledSlots=%.2f avgLevelGap=%.2f gapSlots=%.2f completedQuests=%.2f avgIlvl=%.2f bagFree=%.2f goldMed=%.2f",
+                  "band=%s bots=%u filledSlots=%.2f avgLevelGap=%.2f gapSlots=%.2f completedQuests=%.2f avgIlvl=%.2f bagFree=%.2f bagCap=%.2f goldMed=%.2f",
                   BandLabel(band).c_str(), totals.bots, Average(totals.filledSlots, totals.bots), gap,
                   Average(totals.gapSlots, totals.bots), Average(totals.completedQuests, totals.bots), avgIlvl,
-                  Average(totals.bagFreeSlots, totals.bots), double(MedianMoney(totals)) / 10000.0);
+                  Average(totals.bagFreeSlots, totals.bots), Average(totals.bagCapacity, totals.bots),
+                  double(MedianMoney(totals)) / 10000.0);
     return text;
 }
 

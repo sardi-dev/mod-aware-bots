@@ -11,6 +11,7 @@
 #include "BotVoice.h"
 #include "Config.h"
 #include "Event.h"
+#include "GearStatCounters.h"
 #include "ItemUsageValue.h"
 #include "Playerbots.h"
 #include "Timer.h"
@@ -226,6 +227,20 @@ bool LootRollWonChatAction::Execute(Event event)
 
     // Read whatever the etiquette says: the AI layer's memory notes passed and ninja loot (AiChat::OnLootRollWon).
     AiChat::OnLootRollWon(bot, uint64(winner), itemId, rollType);
+
+    // Gear realism measurement: a won group-loot item is stored by the core, outside LootAction, so count it here
+    // (only the winning bot's own copy of the packet runs this action for itself).
+    if (uint64(winner) == bot->GetGUID())
+        if (ItemTemplate const* won = sObjectMgr->GetItemTemplate(itemId))
+        {
+            GearStat::Counters& counters = GearStat::Totals();
+            if (won->Quality == ITEM_QUALITY_POOR)
+                GearStat::Bump(counters.lootPoor);
+            else if (won->Quality == ITEM_QUALITY_NORMAL)
+                GearStat::Bump(counters.lootNormal);
+            else
+                GearStat::Bump(counters.lootUncommonPlus);
+        }
     if (!settings.enabled)
         return false;
 

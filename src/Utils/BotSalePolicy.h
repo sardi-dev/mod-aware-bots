@@ -28,6 +28,9 @@ struct ItemFacts
     bool poorQuality = false;
     bool gatheredMaterial = false;
     bool unwantedLoot = false;
+    // Smart keep only (BT-970): a material or supply stack beyond the bag-scaled keep cap. It sells despite its
+    // quality, but the protections above still win (a quest item or a tool is never surplus).
+    bool overCapSurplus = false;
 };
 
 inline bool ShouldSell(ItemFacts const& item)
@@ -36,7 +39,7 @@ inline bool ShouldSell(ItemFacts const& item)
         item.reagent || item.usableFoodOrDrink || item.usefulGear || item.precious)
         return false;
 
-    return item.hasSellPrice && (item.poorQuality || item.gatheredMaterial || item.unwantedLoot);
+    return item.hasSellPrice && (item.overCapSurplus || item.poorQuality || item.gatheredMaterial || item.unwantedLoot);
 }
 
 // The trade skills of a bot, one bit each; the caller fills it from Player::HasSkill.
@@ -108,8 +111,11 @@ inline bool KeepStack(uint32_t keptSoFar, uint32_t cap) { return keptSoFar < cap
 // Smart keep (gear realism WP1, BT-970): materials are kept only for a profession the bot actively levels, and only up
 // to a cap that grows with the bag space, so a bot with exercise-book professions and full bags sells its surplus
 // instead of hoarding it forever (the old rule kept every material of any known profession, with no cap applied in
-// the sale selection: 33 eggs at cooking 1 included).
-inline bool ProfessionActivelyLeveled(uint32_t skillValue) { return skillValue > 1; }
+// the sale selection: 33 eggs at cooking 1 included). Caps apply per stack: a stack that starts under the cap is
+// kept whole, so the kept amount can overshoot by less than one stack.
+constexpr uint32_t ACTIVE_PROFESSION_MIN_SKILL = 2;
+
+inline bool ProfessionActivelyLeveled(uint32_t skillValue) { return skillValue >= ACTIVE_PROFESSION_MIN_SKILL; }
 
 inline uint32_t MaterialKeepCap(uint32_t bagCapacity)
 {
@@ -120,7 +126,7 @@ inline uint32_t MaterialKeepCap(uint32_t bagCapacity)
 inline uint32_t FoodKeepCap(uint32_t bagCapacity)
 {
     uint32_t const scaled = MaterialKeepCap(bagCapacity) * 2;
-    return scaled < 10 ? 10 : (scaled > FOOD_DRINK_KEEP_MAX ? FOOD_DRINK_KEEP_MAX : scaled);
+    return scaled > FOOD_DRINK_KEEP_MAX ? FOOD_DRINK_KEEP_MAX : scaled;
 }
 
 // The "bags almost full" level: the same 80 percent at which gathering stops.

@@ -1848,15 +1848,17 @@ AiPlayerbot.GearErrand.Enable = 0
 # only up to a cap that grows with the bag space (half the bag slots, 6 to 20; food and drink up to twice that, at
 # most 40). Everything beyond that is sold, so a bot with exercise-book professions and full bags actually has
 # something to sell and the sale trip can start. With 0 the old rules apply (materials of any known profession kept
-# without a cap in the sale selection).
+# without a cap in the sale selection). The bank deposit and auction listing keep rules are unchanged (vendor trip only).
 #    Default: 0
 AiPlayerbot.BotSale.SmartKeep = 0
 
 # Gear audit 2026-12-06 (fork only): the "[GEARSTAT]" summary. Every Minutes the world thread reads the online random bots
 # and logs, per level band of 10, "bots", "filledSlots" (average worn pieces of the 16 slots without shirt and tabard),
 # "avgLevelGap" (average bot level minus the required level of its worn pieces), "gapSlots" (average empty or very poor
-# slots, a piece 15 levels or more below the bot) and "completedQuests" (average quests complete in the log, not handed
-# in); then the counters of the gear sources, as the change since the last line and as the total since the start:
+# slots, a piece 15 levels or more below the bot), "completedQuests" (average quests complete in the log, not handed
+# in), "avgIlvl" (average worn item level, gear realism WP0 2026-12-11), "bagFree" and "bagCap" (average free slots
+# and capacity of backpack plus equipped bags) and "goldMed" (median carried gold); then the counters of the gear
+# sources, as the change since the last line and as the total since the start:
 #   handInGearPicks, flightWaitCappedPicks, staleQuestsDropped      quest backlog (QuestBacklog.Enable); a "pick" is one idle
 #                                                                    decision of a bot, so a bot is counted once per decision
 #   ahGearHeldBack, ahGearListed, ahGearBought                      auction house (Auction.GearHold.Enable): pieces
@@ -1871,6 +1873,12 @@ AiPlayerbot.BotSale.SmartKeep = 0
 #   buyNotUpgrade, buyWornIsBetter, buySlotDone, buyBudget, buyRefused, buyBought
 #                                                                    the buy action's reading of each armor or weapon item of
 #                                                                    every vendor in range (it scans them all), first reason
+#   lootPoor, lootNormal, lootUncommonPlus, lootSkippedBagsFull, handInBlockedBags, equipsDone, equipFailures
+#                                                                    gear realism WP0: items stored by quality (direct loot and
+#                                                                    group-loot wins), max-stack-1 stacks skipped with near-full
+#                                                                    bags, reward re-check refusals after the base check passed
+#                                                                    (per check), equips done and failed swaps; the [EQUIP] line
+#                                                                    logs slot and old/new item level at most once a minute per bot
 #   Default: 1, 30
 AiPlayerbot.GearStat.Enable = 1
 AiPlayerbot.GearStat.Minutes = 30

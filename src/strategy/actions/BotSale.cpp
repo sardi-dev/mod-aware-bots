@@ -860,7 +860,7 @@ std::vector<Item*> BotSale::SelectItemsToSell(PlayerbotAI* botAI, Player* bot)
 {
     // Smart keep (BT-970): materials count as kept only for a profession above skill 1, capped by the bag space.
     bool const smartKeep = sPlayerbotAIConfig->botSaleSmartKeep;
-    uint32 const professions = smartKeep ? ::ProfessionsOf(bot, 2) : ProfessionsOf(bot);
+    uint32 const professions = smartKeep ? ::ProfessionsOf(bot, BotSalePolicy::ACTIVE_PROFESSION_MIN_SKILL) : ProfessionsOf(bot);
     uint32 const bagCapacity = smartKeep ? GearGap::Summarize(bot).bagCapacity : 0;
     static QuestItems const questItems = BuildQuestItems();
     // How many of an entry the bot already keeps in this pass, for the caps on materials and food.
@@ -877,8 +877,6 @@ std::vector<Item*> BotSale::SelectItemsToSell(PlayerbotAI* botAI, Player* bot)
     ForEachBagItem(bot, [&](Item* item)
     {
         ItemTemplate const* proto = item->GetTemplate();
-        auto const inserted = keptByEntry.emplace(proto->ItemId, bot->GetItemCount(proto->ItemId, true) - bot->GetItemCount(proto->ItemId, false));
-        uint32& kept = inserted.first->second;
 
         ItemFacts facts = FactsOf(bot, item, professions, !smartKeep);
         if (smartKeep)
@@ -889,14 +887,20 @@ std::vector<Item*> BotSale::SelectItemsToSell(PlayerbotAI* botAI, Player* bot)
                 uint32& keptHere = keptSmartByEntry[proto->ItemId];
                 if (keptHere < cap)
                     keptHere += item->GetCount();
-                else if (facts.professionMaterial)
-                    facts.professionMaterial = false;
                 else
+                {
+                    // Beyond the cap the stack sells even at normal quality (overCapSurplus); the protections in
+                    // ShouldSell still win for quest items, tools and the like.
+                    facts.overCapSurplus = true;
+                    facts.professionMaterial = false;
                     facts.usableFoodOrDrink = false;
+                }
             }
         }
         else
         {
+            auto const inserted = keptByEntry.emplace(proto->ItemId, bot->GetItemCount(proto->ItemId, true) - bot->GetItemCount(proto->ItemId, false));
+            uint32& kept = inserted.first->second;
             facts.usableFoodOrDrink = facts.usableFoodOrDrink && KeepStack(kept, FOOD_DRINK_KEEP_MAX);
 
             if (facts.professionMaterial || facts.usableFoodOrDrink)

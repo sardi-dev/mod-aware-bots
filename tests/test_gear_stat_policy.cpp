@@ -28,6 +28,7 @@ TEST(gear_stat_a_band_averages_its_bots)
     first.completedQuests = 12;
     first.wornItemLevelSum = 110; // ten pieces averaging item level 11
     first.bagFreeSlots = 3;
+    first.bagCapacity = 20;
     first.money = 30000;          // 3 gold
     BotReading second;
     second.level = 35;
@@ -37,6 +38,7 @@ TEST(gear_stat_a_band_averages_its_bots)
     second.completedQuests = 10;
     second.wornItemLevelSum = 144; // twelve pieces averaging item level 12
     second.bagFreeSlots = 5;
+    second.bagCapacity = 36;
     second.money = 50000;          // 5 gold
     Add(bands, first);
     Add(bands, second);
@@ -44,7 +46,7 @@ TEST(gear_stat_a_band_averages_its_bots)
     CHECK(bands[4].bots == 0);
     CHECK(FormatBand(3, bands[3]) ==
           "band=30-39 bots=2 filledSlots=11.00 avgLevelGap=14.55 gapSlots=4.00 completedQuests=11.00 avgIlvl=11.55 "
-          "bagFree=4.00 goldMed=5.00");
+          "bagFree=4.00 bagCap=28.00 goldMed=5.00");
 }
 
 TEST(gear_stat_an_empty_band_prints_zeros_without_dividing_by_zero)
@@ -52,7 +54,7 @@ TEST(gear_stat_an_empty_band_prints_zeros_without_dividing_by_zero)
     BandTotals empty;
     CHECK(FormatBand(5, empty) ==
           "band=50-59 bots=0 filledSlots=0.00 avgLevelGap=0.00 gapSlots=0.00 completedQuests=0.00 avgIlvl=0.00 bagFree=0.00 "
-          "goldMed=0.00");
+          "bagCap=0.00 goldMed=0.00");
 }
 
 TEST(gear_stat_median_gold_is_the_middle_bot)
