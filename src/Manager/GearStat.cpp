@@ -47,6 +47,13 @@ namespace
             { "vendorNoUpgrade", load(c.vendorNoUpgrade) },
             { "vendorBuyActions", load(c.vendorBuyActions) },
             { "vendorSpent", load(c.vendorSpent) },
+            { "lootPoor", load(c.lootPoor) },
+            { "lootNormal", load(c.lootNormal) },
+            { "lootUncommonPlus", load(c.lootUncommonPlus) },
+            { "lootSkippedBagsFull", load(c.lootSkippedBagsFull) },
+            { "handInBlockedBags", load(c.handInBlockedBags) },
+            { "equipsDone", load(c.equipsDone) },
+            { "equipFailures", load(c.equipFailures) },
         };
     }
 
@@ -95,6 +102,10 @@ namespace
             reading.filledSlots = gear.filled;
             reading.levelGapSum = gear.levelGapSum;
             reading.gapSlots = gear.gapSlots;
+            reading.wornItemLevelSum = gear.wornItemLevelSum;
+            reading.bagCapacity = gear.bagCapacity;
+            reading.bagFreeSlots = gear.bagFreeSlots;
+            reading.money = bot->GetMoney();
             for (uint16 slot = 0; slot < MAX_QUEST_LOG_SIZE; ++slot)
             {
                 uint32 const questId = bot->GetQuestSlotQuestId(slot);

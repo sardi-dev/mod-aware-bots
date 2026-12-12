@@ -52,6 +52,8 @@
 
 #include <cctype>
 #include <cstring>
+#include <mutex>
+#include <unordered_map>
 
 namespace
 {
@@ -112,7 +114,37 @@ void EquipToSlot(Player* bot, Item* item, uint8 slot)
     uint16 dstpos = uint16(slot) | (uint16(INVENTORY_SLOT_BAG_0) << 8);
     if (item->GetPos() == dstpos)
         return;
+
+    // Gear realism measurement (2026-12-11): count only a bag item newly equipped (internal weapon swaps of
+    // already-worn pieces are not equips), and log it at most once a minute per bot.
+    bool const wasEquipped = item->IsEquipped();
+    uint32 oldIlvl = 0;
+    if (!wasEquipped)
+        if (Item* const old = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
+            oldIlvl = old->GetTemplate()->ItemLevel;
+
     bot->SwapItem(item->GetPos(), dstpos);
+
+    if (wasEquipped)
+        return;
+
+    if (item->GetPos() == dstpos)
+    {
+        GearStat::Bump(GearStat::Totals().equipsDone);
+        static std::mutex logLock;
+        static std::unordered_map<uint64, uint32> lastLogMs;
+        uint32 const now = getMSTime();
+        std::lock_guard<std::mutex> guard(logLock);
+        auto const itr = lastLogMs.find(bot->GetGUIDLow());
+        if (itr == lastLogMs.end() || getMSTimeDiff(itr->second, now) >= 60000)
+        {
+            lastLogMs[bot->GetGUIDLow()] = now;
+            SF_LOG_INFO("playerbots", "[EQUIP] bot=%s slot=%u oldIlvl=%u newIlvl=%u", bot->GetName().c_str(), slot, oldIlvl,
+                        item->GetTemplate()->ItemLevel);
+        }
+    }
+    else
+        GearStat::Bump(GearStat::Totals().equipFailures);
 }
 }
 

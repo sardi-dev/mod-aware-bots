@@ -1247,7 +1247,11 @@ bool NewRpgBaseAction::TurnInQuest(Quest const* quest, BotGuid guid)
     }
 
     if (!bot->CanRewardQuest(quest, rewardItemId, false))
+    {
+        // The base check above passed, so this refusal is the reward item's bag-space check (gear realism counter).
+        GearStat::Bump(GearStat::Totals().handInBlockedBags);
         return false;
+    }
 
     // PORT: SkyFire's PlayDistanceSound needs a target and plays to that player only; a bot has no client.
     bot->PlayDistanceSound(621, bot);

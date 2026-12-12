@@ -4,6 +4,7 @@
 
 #include "GearGap.h"
 
+#include "Bag.h"
 #include "GearGapPolicy.h"
 #include "Item.h"
 #include "ItemVisitors.h"
@@ -126,8 +127,21 @@ GearGap::Summary GearGap::Summarize(Player* bot)
         {
             ++summary.filled;
             summary.levelGapSum += int64(level) - int64(reading.requiredLevel ? reading.requiredLevel : 1);
+            if (Item* item = bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
+                summary.wornItemLevelSum += item->GetTemplate()->ItemLevel;
         }
     }
+
+    summary.bagCapacity = INVENTORY_SLOT_ITEM_END - INVENTORY_SLOT_ITEM_START;
+    for (uint8 slot = INVENTORY_SLOT_ITEM_START; slot < INVENTORY_SLOT_ITEM_END; ++slot)
+        if (!bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot))
+            ++summary.bagFreeSlots;
+    for (uint8 slot = INVENTORY_SLOT_BAG_START; slot < INVENTORY_SLOT_BAG_END; ++slot)
+        if (Bag* bag = static_cast<Bag*>(bot->GetItemByPos(INVENTORY_SLOT_BAG_0, slot)))
+        {
+            summary.bagCapacity += bag->GetBagSize();
+            summary.bagFreeSlots += bag->GetFreeSlots();
+        }
     GearGapPolicy::SlotReading readings[AUDIT_SLOTS];
     for (uint32 i = 0; i < AUDIT_SLOTS; ++i)
         readings[i] = Read(bot, AUDIT_SLOT_LIST[i]);

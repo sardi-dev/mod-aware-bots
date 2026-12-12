@@ -7,6 +7,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Gear realism measurement** (2026-12-11)
+  - Summary: the [GEARSTAT] band line now also shows the average worn item level, average free bag slots and median carried gold, and the event counters count looted items by quality, loot skipped with near-full bags, hand-ins blocked by bag space, and equips done or failed. A rate-limited [EQUIP] line records slot and old/new item level.
+  - Why: the gear realism audit showed under-geared level 30-39 bots without the numbers to see which part of the earning loop (bags, selling, drops, equipping) actually fails; measurement first, no behaviour change in this step.
 - **Nearby questions, greetings and facts about the speaker** (2026-12-11)
   - Summary: a named, targeted or conversing bot rolls at 95 percent in local chat. Other questions and greetings have a configurable 60 percent floor. A skipped combat roll holds an addressed reply. Failed greeting rolls can produce a wave outside combat. The event log records silent decisions, and the chat request supplies current activity and up to four equipped items.
   - Why: players could get silence from a bot they addressed or receive an invented answer about its quest or gear.

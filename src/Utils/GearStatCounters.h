@@ -60,6 +60,15 @@ struct Counters
     std::atomic<uint64_t> buyBudget{0};               // more than the gear budget
     std::atomic<uint64_t> buyRefused{0};              // the core refused the purchase (stock, reputation, extended cost, bags)
     std::atomic<uint64_t> buyBought{0};               // bought
+
+    // Loot, equips and bag-blocked hand-ins (gear realism measurement, 2026-12-11).
+    std::atomic<uint64_t> lootPoor{0};             // grey items stored from a corpse
+    std::atomic<uint64_t> lootNormal{0};           // white items stored
+    std::atomic<uint64_t> lootUncommonPlus{0};     // green or better items stored
+    std::atomic<uint64_t> lootSkippedBagsFull{0};  // non-upgrade stacks skipped by the near-full-bag rule
+    std::atomic<uint64_t> handInBlockedBags{0};    // a reward refused for bag space after the base check passed (per check)
+    std::atomic<uint64_t> equipsDone{0};           // a bag item moved into its equipment slot
+    std::atomic<uint64_t> equipFailures{0};        // the swap did not move the item into the slot
 };
 
 inline Counters& Totals()

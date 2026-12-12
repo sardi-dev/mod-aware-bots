@@ -13,6 +13,7 @@
 #include "BroadcastHelper.h"
 #include "GatherLog.h"  // BT-779
 #include "BotSale.h"
+#include "GearStatCounters.h"
 #include "Item.h"
 #include "ObjectMgr.h"
 #include "Config.h"
@@ -506,7 +507,10 @@ bool StoreLootAction::Execute(Event /*event*/)
                 bool const bag = proto && proto->Class == ITEM_CLASS_CONTAINER &&
                     proto->SubClass == ITEM_SUBCLASS_CONTAINER && bot->CanUseItem(proto) == EQUIP_ERR_OK;
                 if (maxStack == 1 && !needed && !bag)
+                {
+                    GearStat::Bump(GearStat::Totals().lootSkippedBagsFull);
                     continue;
+                }
             }
 
             ItemTemplate const* incoming = sObjectMgr->GetItemTemplate(item->itemid);
@@ -529,6 +533,17 @@ bool StoreLootAction::Execute(Event /*event*/)
                         SF_LOG_INFO("playerbots", "[GEAR] bot=%s made room: destroyed %s x%u for %s",
                                     bot->GetName().c_str(), name.c_str(), count, incoming->Name1.c_str());
                     }
+            }
+
+            if (storage == EQUIP_ERR_OK && incoming)
+            {
+                GearStat::Counters& counters = GearStat::Totals();
+                if (incoming->Quality == ITEM_QUALITY_POOR)
+                    GearStat::Bump(counters.lootPoor);
+                else if (incoming->Quality == ITEM_QUALITY_NORMAL)
+                    GearStat::Bump(counters.lootNormal);
+                else
+                    GearStat::Bump(counters.lootUncommonPlus);
             }
 
             // Store each item before evaluating the next one so the bag state is current.

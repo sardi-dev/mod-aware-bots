@@ -36,6 +36,9 @@ namespace GearGap
         uint32 filled = 0;          // slots with a piece in them
         int64 levelGapSum = 0;      // over the filled slots: bot level minus the piece's required level (a piece of 0 counts as 1)
         uint32 gapSlots = 0;        // empty slots and very poor pieces (GearGapPolicy::IsPoorItem), the audit slots
+        uint64 wornItemLevelSum = 0; // over the filled slots: the pieces' item levels (the [GEARSTAT] average worn item level)
+        uint32 bagCapacity = 0;      // backpack plus equipped bags (the gear realism audit, 2026-12-11)
+        uint32 bagFreeSlots = 0;     // empty slots in the backpack and the equipped bags
     };
 
     // Reads the bot's equipment once.
