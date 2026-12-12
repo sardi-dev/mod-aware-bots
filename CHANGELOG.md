@@ -465,6 +465,9 @@ and this project follows [Semantic Versioning](https://semver.org/).
   - Why: Every feature the module has is named in the README, marked Ready or In development.
 
 ### Fixed
+- **Bots stop hoarding low-skill profession materials in full bags** (2026-12-11)
+  - Summary: with `AiPlayerbot.BotSale.SmartKeep` (off by default in the module, on in this hub), the vendor trip keeps profession materials only for a profession above skill 1, capped by the bag space (materials 6 to 20, food and drink up to twice that), and sells the surplus. Level 30-39 bots were sitting on full bags of eggs and herbs for professions stuck at skill 1, with nothing sellable, so no sale trip ever started and the earning loop stalled.
+  - Why: gear realism audit 2026-12-11 (BT-970): full bags block loot, quest rewards and hand-ins; the keep rules are the first cause to fix before buying bags or gear.
 - **A chat reply survives a decision log that cannot be written** (2026-12-11)
   - Summary: the sidecar decision log drops the one line and warns (file name and error only, never the chat text) when the daily file cannot be opened for appending, instead of failing the chat request.
   - Why: an unwritable log folder turned a chat reply into an HTTP 500 and the player got a rule fallback line instead.

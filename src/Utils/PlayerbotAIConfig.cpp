@@ -513,6 +513,7 @@ bool PlayerbotAIConfig::Initialize()
     auctionParticipantPercent = uint32(std::min(100, std::max(0, sConfigMgr->GetIntDefault("AiPlayerbot.Auction.ParticipantPercent", 0))));
     auctionMinLevel = uint32(std::max(0, sConfigMgr->GetIntDefault("AiPlayerbot.Auction.MinLevel", 10)));
     auctionGearHoldEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.Auction.GearHold.Enable", false);
+    botSaleSmartKeep = sConfigMgr->GetBoolDefault("AiPlayerbot.BotSale.SmartKeep", false);
     gearErrandEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.GearErrand.Enable", false);
     gearStatEnable = sConfigMgr->GetBoolDefault("AiPlayerbot.GearStat.Enable", true);
     gearStatMinutes = uint32(std::min(1440, std::max(1, sConfigMgr->GetIntDefault("AiPlayerbot.GearStat.Minutes", 30))));

@@ -126,9 +126,12 @@ namespace
                         visit(item);
     }
 
-    bool HasTradeSkill(Player* bot, uint32 skill) { return bot->HasSkill(skill) && bot->GetSkillValue(skill) > 0; }
+    bool HasTradeSkill(Player* bot, uint32 skill, uint32 minValue = 1)
+    {
+        return bot->HasSkill(skill) && bot->GetSkillValue(skill) >= minValue;
+    }
 
-    uint32 ProfessionsOf(Player* bot)
+    uint32 ProfessionsOf(Player* bot, uint32 minSkillValue)
     {
         struct SkillBit
         {
@@ -145,7 +148,7 @@ namespace
 
         uint32 mask = PROFESSION_NONE;
         for (SkillBit const& entry : skills)
-            if (HasTradeSkill(bot, entry.skill))
+            if (HasTradeSkill(bot, entry.skill, minSkillValue))
                 mask |= entry.bit;
         // First Aid only uses its cloth when random bots craft for skill (BT-776); otherwise the cloth is sold as before
         if (!BotCrafting::SkillEnabled())
@@ -596,10 +599,10 @@ uint32 BotSale::SupplyHeld(Player* bot, ItemTemplate const* proto)
 
 uint32 BotSale::ProfessionsOf(Player* bot)
 {
-    return ::ProfessionsOf(bot);
+    return ::ProfessionsOf(bot, 1);
 }
 
-ItemFacts BotSale::FactsOf(Player* bot, Item* item, uint32 professions)
+ItemFacts BotSale::FactsOf(Player* bot, Item* item, uint32 professions, bool gatheringKeeps)
 {
     ItemTemplate const* proto = item->GetTemplate();
     MaterialKind const kind = MaterialKindOf(proto);
@@ -616,9 +619,9 @@ ItemFacts BotSale::FactsOf(Player* bot, Item* item, uint32 professions)
     facts.gatheredMaterial = IsGatheredMaterial(kind);
     facts.unwantedLoot = IsUnwantedLootClass(proto);
     facts.professionMaterial = ProfessionUses(professions, kind) ||
-        (kind == MaterialKind::Herb && HasTradeSkill(bot, SKILL_HERBALISM)) ||
-        (kind == MaterialKind::Metal && HasTradeSkill(bot, SKILL_MINING)) ||
-        (kind == MaterialKind::Leather && HasTradeSkill(bot, SKILL_SKINNING));
+        (gatheringKeeps && ((kind == MaterialKind::Herb && HasTradeSkill(bot, SKILL_HERBALISM)) ||
+            (kind == MaterialKind::Metal && HasTradeSkill(bot, SKILL_MINING)) ||
+            (kind == MaterialKind::Leather && HasTradeSkill(bot, SKILL_SKINNING))));
     facts.usableFoodOrDrink = !SupplyKindOf(bot, proto).empty();
     return facts;
 }
@@ -855,10 +858,14 @@ bool BotSale::IsUsableSupply(Player* bot, ItemTemplate const* proto)
 
 std::vector<Item*> BotSale::SelectItemsToSell(PlayerbotAI* botAI, Player* bot)
 {
-    uint32 const professions = ProfessionsOf(bot);
+    // Smart keep (BT-970): materials count as kept only for a profession above skill 1, capped by the bag space.
+    bool const smartKeep = sPlayerbotAIConfig->botSaleSmartKeep;
+    uint32 const professions = smartKeep ? ::ProfessionsOf(bot, 2) : ProfessionsOf(bot);
+    uint32 const bagCapacity = smartKeep ? GearGap::Summarize(bot).bagCapacity : 0;
     static QuestItems const questItems = BuildQuestItems();
     // How many of an entry the bot already keeps in this pass, for the caps on materials and food.
     std::unordered_map<uint32, uint32> keptByEntry;
+    std::unordered_map<uint32, uint32> keptSmartByEntry;
     std::vector<Item*> toSell;
     // Gear audit 2026-12-06: bind-on-equip gear a participant of the auction house can list waits for it (HoldForAuction).
     bool const holdForAuction = sPlayerbotAIConfig->auctionGearHoldEnable && sPlayerbotAIConfig->auctionEnable &&
@@ -873,11 +880,28 @@ std::vector<Item*> BotSale::SelectItemsToSell(PlayerbotAI* botAI, Player* bot)
         auto const inserted = keptByEntry.emplace(proto->ItemId, bot->GetItemCount(proto->ItemId, true) - bot->GetItemCount(proto->ItemId, false));
         uint32& kept = inserted.first->second;
 
-        ItemFacts facts = FactsOf(bot, item, professions);
-        facts.usableFoodOrDrink = facts.usableFoodOrDrink && KeepStack(kept, FOOD_DRINK_KEEP_MAX);
+        ItemFacts facts = FactsOf(bot, item, professions, !smartKeep);
+        if (smartKeep)
+        {
+            if (facts.professionMaterial || facts.usableFoodOrDrink)
+            {
+                uint32 const cap = facts.professionMaterial ? MaterialKeepCap(bagCapacity) : FoodKeepCap(bagCapacity);
+                uint32& keptHere = keptSmartByEntry[proto->ItemId];
+                if (keptHere < cap)
+                    keptHere += item->GetCount();
+                else if (facts.professionMaterial)
+                    facts.professionMaterial = false;
+                else
+                    facts.usableFoodOrDrink = false;
+            }
+        }
+        else
+        {
+            facts.usableFoodOrDrink = facts.usableFoodOrDrink && KeepStack(kept, FOOD_DRINK_KEEP_MAX);
 
-        if (facts.professionMaterial || facts.usableFoodOrDrink)
-            kept += item->GetCount();
+            if (facts.professionMaterial || facts.usableFoodOrDrink)
+                kept += item->GetCount();
+        }
 
         bool const junk = IsJunk(botAI, bot, item);
         if (!junk && questItems.find(proto->ItemId) != questItems.end())

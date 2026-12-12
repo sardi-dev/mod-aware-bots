@@ -105,6 +105,24 @@ constexpr uint32_t FOOD_DRINK_KEEP_MAX = 40;
 
 inline bool KeepStack(uint32_t keptSoFar, uint32_t cap) { return keptSoFar < cap; }
 
+// Smart keep (gear realism WP1, BT-970): materials are kept only for a profession the bot actively levels, and only up
+// to a cap that grows with the bag space, so a bot with exercise-book professions and full bags sells its surplus
+// instead of hoarding it forever (the old rule kept every material of any known profession, with no cap applied in
+// the sale selection: 33 eggs at cooking 1 included).
+inline bool ProfessionActivelyLeveled(uint32_t skillValue) { return skillValue > 1; }
+
+inline uint32_t MaterialKeepCap(uint32_t bagCapacity)
+{
+    uint32_t const scaled = bagCapacity / 2;
+    return scaled < 6 ? 6 : (scaled > 20 ? 20 : scaled);
+}
+
+inline uint32_t FoodKeepCap(uint32_t bagCapacity)
+{
+    uint32_t const scaled = MaterialKeepCap(bagCapacity) * 2;
+    return scaled < 10 ? 10 : (scaled > FOOD_DRINK_KEEP_MAX ? FOOD_DRINK_KEEP_MAX : scaled);
+}
+
 // The "bags almost full" level: the same 80 percent at which gathering stops.
 constexpr uint32_t BAGS_ALMOST_FULL_PERCENT = 80;
 

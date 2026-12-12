@@ -48,8 +48,9 @@ namespace BotSale
     uint32 ProfessionsOf(Player* bot);
 
     // The protections of one bag item as the vendor trip reads them, before the keep caps on materials and food (a caller
-    // that looks at several stacks applies the caps across them, as BotAuctionPolicy::IsListable does).
-    BotSalePolicy::ItemFacts FactsOf(Player* bot, Item* item, uint32 professions);
+    // that looks at several stacks applies the caps across them, as BotAuctionPolicy::IsListable does). With
+    // gatheringKeeps off (smart keep, BT-970) a gathering skill alone does not protect its material.
+    BotSalePolicy::ItemFacts FactsOf(Player* bot, Item* item, uint32 professions, bool gatheringKeeps = true);
 
     // The item usage value's veto on selling what ShouldSell lets go: a quest item, gear to equip or replace, a recipe the
     // bot can learn or use. Asked only for items that would be sold, since the value is not free.

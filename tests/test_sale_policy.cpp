@@ -111,6 +111,25 @@ TEST(sale_policy_keep_cap_sells_the_surplus_stacks)
     CHECK(!KeepStack(PROFESSION_MATERIAL_KEEP_MAX, PROFESSION_MATERIAL_KEEP_MAX));
 }
 
+TEST(sale_policy_smart_keep_caps_scale_with_bag_space)
+{
+    using namespace BotSalePolicy;
+    // BT-970: a starter bag keeps a few materials, a full set of bags keeps more, never the old unbounded amount.
+    CHECK(MaterialKeepCap(4) == 6);
+    CHECK(MaterialKeepCap(16) == 8);
+    CHECK(MaterialKeepCap(20) == 10);
+    CHECK(MaterialKeepCap(48) == 20);
+    CHECK(FoodKeepCap(4) == 12);
+    CHECK(FoodKeepCap(16) == 16);
+    CHECK(FoodKeepCap(48) == FOOD_DRINK_KEEP_MAX);
+    CHECK(!ProfessionActivelyLeveled(0));
+    CHECK(!ProfessionActivelyLeveled(1));
+    CHECK(ProfessionActivelyLeveled(2));
+    // Surplus stacks past the cap are sold: keep only while under it.
+    CHECK(KeepStack(7, MaterialKeepCap(16)));
+    CHECK(!KeepStack(8, MaterialKeepCap(16)));
+}
+
 TEST(sale_policy_bags_almost_full_at_eighty_percent)
 {
     CHECK(!BotSalePolicy::BagsAlmostFull(0));

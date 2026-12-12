@@ -1843,6 +1843,15 @@ AiPlayerbot.QuestAbandonGoneEnderEnable = 1
 #    Default: 0
 AiPlayerbot.GearErrand.Enable = 0
 
+# Gear realism WP1 (BT-970): the vendor trip's keep rules. With 1, profession materials are kept only for a crafting
+# profession the bot actively levels (skill above 1; a gathering skill alone no longer protects its material), and
+# only up to a cap that grows with the bag space (half the bag slots, 6 to 20; food and drink up to twice that, at
+# most 40). Everything beyond that is sold, so a bot with exercise-book professions and full bags actually has
+# something to sell and the sale trip can start. With 0 the old rules apply (materials of any known profession kept
+# without a cap in the sale selection).
+#    Default: 0
+AiPlayerbot.BotSale.SmartKeep = 0
+
 # Gear audit 2026-12-06 (fork only): the "[GEARSTAT]" summary. Every Minutes the world thread reads the online random bots
 # and logs, per level band of 10, "bots", "filledSlots" (average worn pieces of the 16 slots without shirt and tabard),
 # "avgLevelGap" (average bot level minus the required level of its worn pieces), "gapSlots" (average empty or very poor
